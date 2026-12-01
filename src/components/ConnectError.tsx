@@ -3,7 +3,11 @@ import { Link } from 'react-router-dom'
 import { getCustomClientID } from 'utils'
 import ModalContext from 'contexts/modal'
 import { RedditOrLocalLink } from 'components/ui/Links'
-import { ExtensionLinks, isMobileDevice } from 'components/ui/Extensions'
+import {
+  ExtensionLinks,
+  browserStore,
+  isMobileDevice,
+} from 'components/ui/Extensions'
 import {
   getTransportSummary,
   getTransportStatus,
@@ -15,6 +19,18 @@ import { useExtensionStatus } from 'api/reddit/extensionStatus'
 const whatHappenedLink = (
   <RedditOrLocalLink to="/about/faq/#errors">What happened?</RedditOrLocalLink>
 )
+
+// A private window starts without the extension's last sighting
+// (extensionStatus.ts), so one where the browser doesn't run the extension
+// looks the same as a browser that never had it
+const privateWindowHint =
+  browserStore === 'f'
+    ? 'Already have it? In a private window, Firefox runs it only if you allow that: open about:addons, choose Reveddit Real-Time, set Run in Private Windows to Allow, and reload this page.'
+    : browserStore === 'e'
+      ? "Already have it? In an InPrivate window, Edge runs it only if you allow that: open Reveddit Real-Time's Details on edge://extensions, tick Allow in InPrivate, and reload this page."
+      : browserStore === 'c'
+        ? "Already have it? In an incognito or private window, your browser runs it only if you allow that: open Reveddit Real-Time's Details on your browser's extensions page, allow it in incognito, and reload this page."
+        : null
 
 // The one connect-failure message, shared by the error modal
 // (RevdditFetcher) and the user page so they never drift apart. It leads with
@@ -102,6 +118,7 @@ export const ConnectErrorContent = ({ pageError = '' }) => {
           posts and comments are removed.
         </p>
         {storeLinks}
+        {privateWindowHint && <p>{privateWindowHint}</p>}
       </>
     )
   }
