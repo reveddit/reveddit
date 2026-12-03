@@ -19,7 +19,7 @@ const About_extensionPrivacy = props => {
               fontSize: '0.9em',
             }}
           >
-            Last updated December 1, 2026
+            Last updated December 2, 2026
           </p>
           <p>
             This covers the <Link to="/add-ons/direct">Reveddit Real-Time</Link>{' '}
@@ -90,16 +90,16 @@ const About_extensionPrivacy = props => {
             Reddit threads, if you turn it on in its options. The copy stays in
             your browser, in the extension's own storage. It is never sent to
             reveddit.com, to the developer or to anyone else, and reveddit.com
-            can't read it. It holds each comment's words, author and time, and
-            which threads you read and when. A copy goes once you haven't seen
-            its comment for 30 days (or 7 or 90, as you choose), and the copies
-            are kept under about 250 MB. Clearing your browser's history or site
-            data doesn't remove them: use "clear saved comments" in the
-            extension's options. Keeping them makes no extra requests to Reddit.
-            When a thread you open no longer shows a comment you read, the
-            extension reads that comment's own page on Reddit, logged out and
-            with no cookies, a few at a time, to tell a moderator's removal from
-            its author's deletion.
+            can't read it. It holds each comment's words, author, score and
+            time, and which threads you read and when. A copy goes once you
+            haven't seen its comment for 30 days (or 7 or 90, as you choose),
+            and the copies are kept under about 250 MB. Clearing your browser's
+            history or site data doesn't remove them: use "clear saved comments"
+            in the extension's options. Keeping them makes no extra requests to
+            Reddit. When a thread you open no longer shows a comment you read,
+            the extension reads that comment's own page on Reddit, logged out
+            and with no cookies, a few at a time, to tell a moderator's removal
+            from its author's deletion.
           </p>
           <h3>Removing it</h3>
           <p>
