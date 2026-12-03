@@ -96,9 +96,10 @@ const About_extensionPrivacy = props => {
             are kept under about 250 MB. Clearing your browser's history or site
             data doesn't remove them: use "clear saved comments" in the
             extension's options. Keeping them makes no extra requests to Reddit.
-            When a thread no longer shows a comment you read, the extension
-            offers to check it, and only if you click "check" does it read that
-            comment's own page on Reddit, logged out.
+            When a thread you open no longer shows a comment you read, the
+            extension reads that comment's own page on Reddit, logged out and
+            with no cookies, a few at a time, to tell a moderator's removal from
+            its author's deletion.
           </p>
           <h3>Removing it</h3>
           <p>
