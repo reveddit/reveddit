@@ -32,7 +32,7 @@
   "store_versions": {
     "chrome": "0.0.5.39",
     "edge": "0.0.5.39",
-    "firefox": "0.0.5.39"
+    "firefox": "0.0.6.0"
   },
   "options": {
     "mechanisms": {
