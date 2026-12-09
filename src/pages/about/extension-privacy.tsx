@@ -19,7 +19,7 @@ const About_extensionPrivacy = props => {
               fontSize: '0.9em',
             }}
           >
-            Last updated December 4, 2026
+            Last updated December 9, 2026
           </p>
           <p>
             This covers the <Link to="/add-ons/direct">Reveddit Real-Time</Link>{' '}
@@ -74,32 +74,59 @@ const About_extensionPrivacy = props => {
             </li>
             <li>
               The extension downloads a small settings file from reveddit.com.
-              Besides asking Reddit about the items it checks, it sends nothing
-              about you to Reveddit or anyone else on its own: no analytics and
-              no tracking. Links you open to reveddit.com carry the ids or
-              username they show.
+              Besides asking Reddit about the items it checks and the people you
+              watch, it sends nothing about you to Reveddit or anyone else on
+              its own: no analytics and no tracking. Links you open to
+              reveddit.com carry the ids or username they show.
             </li>
             <li>
               The diagnostic log only leaves your browser if you copy it
-              yourself, for example into a problem report.
+              yourself, for example into a problem report. A note you copy for
+              the author of a removed post or comment goes only where you paste
+              it.
             </li>
           </ul>
-          <h3>Comments you read</h3>
+          <h3>Posts and comments you read</h3>
           <p>
-            The extension can keep a private copy of the comments you read on
-            Reddit threads, if you turn it on in its options. The copy stays in
-            your browser, in the extension's own storage. It is never sent to
-            reveddit.com, to the developer or to anyone else, and reveddit.com
-            can't read it. It holds each comment's words, author, score and
-            time, and which threads you read and when. A copy goes once you
-            haven't seen its comment for 30 days (or 7 or 90, as you choose),
-            and the copies are kept under about 250 MB. Clearing your browser's
-            history or site data doesn't remove them: use "clear saved comments"
-            in the extension's options. Keeping them makes no extra requests to
-            Reddit. When a thread you open no longer shows a comment you read,
-            the extension reads that comment's own page on Reddit, logged out
-            and with no cookies, a few at a time, to tell a moderator's removal
-            from its author's deletion.
+            The extension can keep a private copy of the posts and comments you
+            read on Reddit, if you turn it on in its options. It keeps them from
+            threads, from a community's pages of posts and old Reddit's page of
+            its newest comments, and from profile pages if you turn that on too,
+            or those of people you watch. The copies stay in your browser, in
+            the extension's own storage. They are never sent to reveddit.com, to
+            the developer or to anyone else, and reveddit.com can't read them.
+            They hold each post's title, link and text and each comment's words,
+            with the author, community, score and time of each, and which
+            threads, community pages and profiles you read and when. Private and
+            incognito windows keep none. A copy goes once you haven't seen it
+            for 30 days (or 7 or 90, as you choose), and the copies are kept
+            under about 250 MB. Clearing your browser's history or site data
+            doesn't remove them: use "clear saved posts and comments" in the
+            extension's options, or forget a single copy, or all of a watched
+            person's, on its removals page.
+          </p>
+          <p>
+            Keeping what you read makes no extra requests to Reddit. When a page
+            you open no longer shows a post or comment you read, the extension
+            reads that post's or comment's own page on Reddit, a few at a time,
+            to tell a moderator's removal from its author's deletion: as your
+            second account if one is connected, otherwise with your Reddit
+            login, or logged out if you have none. If its author deleted it, the
+            extension deletes the copy's words and author.
+          </p>
+          <p>
+            You can also choose people to watch. The extension then reads each
+            one's newest posts and comments about 4 times a day, signed in: as
+            your second account if one is connected, otherwise with your login.
+            It keeps them with your copies, shown only once moderators or Reddit
+            remove them, checks any that disappear as above, and looks again at
+            each removal found about once a week. With a second account, it also
+            reads their newest comments with your own login once a day, to check
+            that Reddit still shows them to you. The people you watch, like the
+            copies, stay in this browser and never sync. If Reddit stops showing
+            a watched person's profile, the extension deletes what it kept of
+            theirs, except the removals already found, and keeps nothing more of
+            theirs until you start again.
           </p>
           <h3>Removing it</h3>
           <p>
