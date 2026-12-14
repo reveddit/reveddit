@@ -13,12 +13,15 @@ const KeptWords = ({ html }: { html: string }) => {
 const toSeconds = (ms: number) => Math.floor(ms / 1000)
 
 // Anyone can click and then take a screenshot, so the box itself says whose
-// copy it is, beside the words
+// copy it is, beside the words, and a long copy says it at its end too, so a
+// picture of its lower part still does
+const LABEL =
+  'Local copy, kept by your Reveddit Real-Time extension in this browser'
+const LONG_COPY = 1200
+
 export const LocalCopyBox = ({ copy }: { copy: Copy }) => (
   <div className="local-copy">
-    <div className="local-copy-label">
-      Local copy, kept by your Reveddit Real-Time extension in this browser
-    </div>
+    <div className="local-copy-label">{LABEL}</div>
     <div className="local-copy-byline">
       <span className="local-copy-author">{copy.author || '[unknown]'}</span>
       {Number.isFinite(copy.score) && (
@@ -32,6 +35,9 @@ export const LocalCopyBox = ({ copy }: { copy: Copy }) => (
       <Time created_utc={toSeconds(copy.readAt)} prefix="kept " />
     </div>
     <KeptWords html={copy.html} />
+    {copy.html.length >= LONG_COPY && (
+      <div className="local-copy-label local-copy-end">{LABEL}</div>
+    )}
   </div>
 )
 
