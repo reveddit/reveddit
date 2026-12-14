@@ -72,8 +72,8 @@ const About_extensionPrivacy = props => {
               for them. It reads that data with your Reddit login, and hands the
               data, never the login, to the page in your browser. A thread,
               profile or community page can also ask which removed comments on
-              it the extension kept copies of, and gets a copy's words only when
-              you click to show it, as described below.
+              it the extension kept copies of, and asks for a copy's words only
+              when you click to show it, as described below.
             </li>
             <li>
               The extension downloads a small settings file from reveddit.com.
@@ -117,13 +117,16 @@ const About_extensionPrivacy = props => {
             the extension which of the removed comments it shows you have copies
             of. So the page learns which of them you read, or, on the profile of
             someone you watch, which ones the extension kept. Those comments get
-            a button there, and the extension hands a copy's words to the page
-            in your browser only when you click its button. Nothing is stored on
-            any reveddit server. In private and incognito windows and Firefox's
-            container tabs, and while keeping copies is off, the extension
-            answers as if it kept nothing, so its answer doesn't say which case
-            it is. A container tab still shows as one, since the extension
-            doesn't load Reddit data for pages in container tabs.
+            a button there, and the page asks the extension for a copy's words
+            only when you click its button. The extension answers for the page
+            your tab's address shows when it's asked, so code running on
+            reveddit.com could ask without a click, or change that address to
+            ask about another page. Nothing is stored on any reveddit server. In
+            private and incognito windows and Firefox's container tabs, and
+            while keeping copies is off, the extension answers as if it kept
+            nothing, so its answer doesn't say which case it is. A container tab
+            still shows as one, since the extension doesn't load Reddit data for
+            pages in container tabs.
           </p>
           <p>
             Keeping what you read makes no extra requests to Reddit. When a page
