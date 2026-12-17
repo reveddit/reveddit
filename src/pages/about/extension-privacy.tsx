@@ -147,9 +147,13 @@ const About_extensionPrivacy = props => {
             reads their newest comments with your own login once a day, to check
             that Reddit still shows them to you. The people you watch, like the
             copies, stay in this browser and never sync. If Reddit stops showing
-            a watched person's profile, the extension deletes what it kept of
-            theirs, except the removals already found, and keeps nothing more of
-            theirs until you start again.
+            a watched person's profile, the extension keeps nothing more of
+            theirs, and tries again 1 to 4 times a day until the profile is
+            back. The removals already found stay, and everything else it kept
+            of theirs stays for the days you chose. If Reddit shows that one of
+            you blocked the other, everything but those removals is deleted, and
+            the extension reads and keeps nothing more of theirs until you start
+            again.
           </p>
           <h3>Removing it</h3>
           <p>
