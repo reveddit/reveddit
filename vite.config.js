@@ -161,6 +161,11 @@ export default defineConfig(({ mode }) => {
       },
     },
 
+    // yarn test: unit tests beside the code, in Node
+    test: {
+      include: ['**/*.test.ts'],
+    },
+
     server: {
       host: '0.0.0.0',
       port: 8080,

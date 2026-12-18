@@ -12,6 +12,8 @@
 //   externally_connectable
 // - Firefox (no externally_connectable), and builds with another ID (Edge
 //   Add-ons, unpacked): window.postMessage relayed by the content script
+// The local copies client (localCopies.ts) sends its messages the same way
+// (sendToExtension).
 
 import { recordTransport } from './status'
 import {
@@ -35,9 +37,11 @@ export const getExtensionVersion = (): string | null =>
 export const extensionSupportsBridge = (): boolean =>
   extensionVersionAtLeast(BRIDGE_MIN_VERSION)
 
-const extensionVersionAtLeast = (min: number[]): boolean => {
+export const extensionVersionAtLeast = (
+  min: number[],
+  v = getExtensionVersion()
+): boolean => {
   try {
-    const v = getExtensionVersion()
     if (!v) {
       return false
     }
@@ -78,7 +82,7 @@ const chromeRuntime = (): any => {
 const NO_RECEIVER =
   'Could not establish connection. Receiving end does not exist.'
 
-const sendViaChrome = (url: string): Promise<any> =>
+const sendViaChrome = (message: object): Promise<any> =>
   new Promise((resolve, reject) => {
     const runtime = chromeRuntime()
     if (!runtime) {
@@ -89,22 +93,18 @@ const sendViaChrome = (url: string): Promise<any> =>
       BRIDGE_TIMEOUT_MS
     )
     try {
-      runtime.sendMessage(
-        EXTENSION_ID,
-        { action: 'bridge-fetch', url },
-        (resp: any) => {
-          clearTimeout(timer)
-          // lastError must be read to avoid an unchecked-error console warning
-          const err = (window as any).chrome?.runtime?.lastError
-          if (err?.message === NO_RECEIVER) {
-            return reject(new Error(NO_RECEIVER))
-          }
-          if (err || !resp) {
-            return reject(new Error('bridge unavailable'))
-          }
-          resolve(resp)
+      runtime.sendMessage(EXTENSION_ID, message, (resp: any) => {
+        clearTimeout(timer)
+        // lastError must be read to avoid an unchecked-error console warning
+        const err = (window as any).chrome?.runtime?.lastError
+        if (err?.message === NO_RECEIVER) {
+          return reject(new Error(NO_RECEIVER))
         }
-      )
+        if (err || !resp) {
+          return reject(new Error('bridge unavailable'))
+        }
+        resolve(resp)
+      })
     } catch {
       clearTimeout(timer)
       reject(new Error('bridge unavailable'))
@@ -115,10 +115,12 @@ let relayListening = false
 let nextRelayID = 1
 const relayPending = new Map<
   number,
-  { resolve: (r: any) => void; timer: any }
+  { type: string; resolve: (r: any) => void; timer: any }
 >()
 
-const sendViaRelay = async (url: string): Promise<any> => {
+// relay names the content script's channel: it takes `${relay}-request` and
+// answers `${relay}-response` with the same id
+const sendViaRelay = async (relay: string, fields: object): Promise<any> => {
   // The content script starts relaying at document_idle, which can be well
   // after the extension's mark showed it running
   if (!(await extensionRelayReady())) {
@@ -129,16 +131,11 @@ const sendViaRelay = async (url: string): Promise<any> => {
       relayListening = true
       window.addEventListener('message', e => {
         const d: any = e.data
-        if (
-          e.source !== window ||
-          !d ||
-          d.type !== 'reveddit-bridge-response' ||
-          typeof d.id !== 'number'
-        ) {
+        if (e.source !== window || !d || typeof d.id !== 'number') {
           return
         }
         const entry = relayPending.get(d.id)
-        if (entry) {
+        if (entry && d.type === entry.type) {
           relayPending.delete(d.id)
           clearTimeout(entry.timer)
           entry.resolve(d)
@@ -150,9 +147,9 @@ const sendViaRelay = async (url: string): Promise<any> => {
       relayPending.delete(id)
       reject(new Error('bridge unavailable'))
     }, BRIDGE_TIMEOUT_MS)
-    relayPending.set(id, { resolve, timer })
+    relayPending.set(id, { type: `${relay}-response`, resolve, timer })
     window.postMessage(
-      { type: 'reveddit-bridge-request', id, url },
+      { type: `${relay}-request`, id, ...fields },
       window.location.origin
     )
   })
@@ -162,10 +159,17 @@ const sendViaRelay = async (url: string): Promise<any> => {
 // straight to the relay, which every build runs
 let relayOnly = false
 
-const sendRequest = async (url: string): Promise<any> => {
+// One message to the extension: at EXTENSION_ID while something answers there,
+// else through the relay, whose response unwrap reads as the answer
+export const sendToExtension = async (
+  message: object,
+  relay: string,
+  fields: object,
+  unwrap: (response: any) => any = response => response
+): Promise<any> => {
   if (chromeRuntime() && !relayOnly) {
     try {
-      return await sendViaChrome(url)
+      return await sendViaChrome(message)
     } catch (e: any) {
       if (e?.message !== NO_RECEIVER) {
         throw e
@@ -173,7 +177,7 @@ const sendRequest = async (url: string): Promise<any> => {
       relayOnly = true
     }
   }
-  return sendViaRelay(url)
+  return unwrap(await sendViaRelay(relay, fields))
 }
 
 // Response-like result so existing .then(response => response.json()) chains
@@ -209,7 +213,11 @@ export const bridgeFetch = async (
   }
   let resp
   try {
-    resp = await sendRequest(url)
+    resp = await sendToExtension(
+      { action: 'bridge-fetch', url },
+      'reveddit-bridge',
+      { url }
+    )
   } catch (e) {
     bridgeAbsentUntil = Date.now() + BRIDGE_ABSENT_RETRY_MS
     recordTransport('bridge', 'no response')

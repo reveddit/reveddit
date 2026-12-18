@@ -46,6 +46,7 @@
     "eslint-plugin-react-hooks": "^7.1.1",
     "eslint-plugin-react-refresh": "^0.5.2",
     "husky": "^9.1.7",
+    "linkedom": "^0.18.0",
     "lint-staged": "^16.3.2",
     "prettier": "^3.7.4",
     "sass": "^1.69.7",
@@ -53,7 +54,8 @@
     "typescript": "^5.9.3",
     "typescript-eslint": "^8.56.1",
     "vite": "^6.0.0",
-    "vite-plugin-pwa": "^0.21.0"
+    "vite-plugin-pwa": "^0.21.0",
+    "vitest": "^4.1.0"
   },
   "scripts": {
     "start": "lsof -ti:8080 | xargs kill -9 2>/dev/null || true; vite",
@@ -63,6 +65,7 @@
     "clean": "del 'dist/x-files/' 'dist/index.html' 'dist/service-worker.js' 'dist/service-worker.js.map'",
     "format": "prettier --write 'src/**/*.{ts,tsx}' 'scripts/**/*.js'",
     "lint": "eslint src/",
+    "test": "vitest run",
     "lint:fix": "eslint src/ --fix",
     "prepare": "husky"
   },

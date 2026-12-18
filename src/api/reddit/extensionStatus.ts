@@ -272,7 +272,7 @@ export const getShownExtensionStatus = (): ShownExtensionStatus =>
 export const getKnownExtensionVersion = (): string | null => version
 
 // The version running in this browser, once the check has settled on running
-const getRunningExtensionVersion = (): string | null =>
+export const getRunningExtensionVersion = (): string | null =>
   status === 'running' ? version : null
 
 // The store whose build is running, when its mark says so

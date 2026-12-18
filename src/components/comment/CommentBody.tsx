@@ -19,6 +19,8 @@ import { NewWindowLink } from 'components/ui/Links'
 import { UserNameEntry } from 'components/Misc'
 import { LabelWithModal, RESTORED } from 'components/common/RemovedBy'
 import { usePageType } from 'contexts/page'
+import LocalCopy from 'components/comment/LocalCopy'
+import { useHasLocalCopy, COPY_PAGES } from 'api/reddit/localCopies'
 
 const notices = {
   orphaned: 'hideOrphanedNotice',
@@ -43,6 +45,14 @@ if (!hasVisitedUserPage) {
 const CommentBody = props => {
   const global = useGlobalStore()
   const page_type = usePageType()
+  // some older pushshift data does not have name
+  const fullname = props.name || `t1_${props.id}`
+  // Only a removal by moderators or Reddit, never its author's deletion, and
+  // only on the pages the extension answers
+  const hasLocalCopy = useHasLocalCopy(
+    fullname,
+    Boolean(props.removed && !props.deleted && COPY_PAGES.has(page_type))
+  )
   let innerHTML = '',
     actionDescription = '',
     searchAuthorsForm = '',
@@ -164,6 +174,7 @@ const CommentBody = props => {
       {restoredTag}
       <div dangerouslySetInnerHTML={{ __html: innerHTML }} />
       {removedMessage}
+      {hasLocalCopy && <LocalCopy id={fullname} />}
       {searchAuthorsForm}
       {hideUnarchivedButton}
     </div>
