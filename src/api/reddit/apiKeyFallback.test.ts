@@ -13,10 +13,11 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 // Every read must then get what a visitor without a key gets, from the public
 // transports. After a refusal Reddit makes plain (the token request, a 401, or
 // a 403 the key check confirms) the rest of the visit stays there. A network
-// error can also be an offline moment, so it only rests the key for ten
-// minutes. Reddit is a fake: the token request and oauth.reddit.com answer
-// window.fetch, JSONP on www.reddit.com answers through a fake frame, and the
-// extension's bridge is a mock that fetches www.reddit.com.
+// error can also be an offline moment, so it only rests the key: for a minute
+// at first, doubling while the key keeps failing, up to ten, and ending when
+// the key answers. Reddit is a fake: the token request and oauth.reddit.com
+// answer window.fetch, JSONP on www.reddit.com answers through a fake frame,
+// and the extension's bridge is a mock that fetches www.reddit.com.
 
 // utils pulls in the site's components; these cut that short
 vi.mock('snuownd', () => ({
@@ -60,6 +61,7 @@ const KEY = 'a-personal-key'
 const TOKEN = 'token-for-the-key'
 const MINT = 'https://www.reddit.com/api/v1/access_token'
 const OAUTH = 'https://oauth.reddit.com/'
+const WWW = 'https://www.reddit.com/'
 const KEY_CHECK = OAUTH + 'api/info?id=t3_1a2b3c'
 
 const respond = (
@@ -247,6 +249,8 @@ const load = async ({
   // whether the extension is there, and whether reddit serves JSONP
   extension = true,
   jsonp = true,
+  // how long JSONP takes to answer a URL; the page gives up after 20 s
+  jsonpDelay = (_url: string): number => 0,
 } = {}) => {
   vi.resetModules()
   const store = new Map<string, string>()
@@ -282,18 +286,20 @@ const load = async ({
       sent.jsonp.push(msg.url)
       const data =
         !jsonp || NOT_JSONP.test(msg.url) ? undefined : content(msg.url)
-      setTimeout(() =>
-        dispatch(
-          frame,
-          data === undefined
-            ? {
-                type: 'jsonp-response',
-                id: msg.id,
-                ok: false,
-                error: 'script error',
-              }
-            : { type: 'jsonp-response', id: msg.id, ok: true, data }
-        )
+      setTimeout(
+        () =>
+          dispatch(
+            frame,
+            data === undefined
+              ? {
+                  type: 'jsonp-response',
+                  id: msg.id,
+                  ok: false,
+                  error: 'script error',
+                }
+              : { type: 'jsonp-response', id: msg.id, ok: true, data }
+          ),
+        jsonpDelay(msg.url)
       )
     },
   }
@@ -502,6 +508,67 @@ describe('a visitor without a key', () => {
     const result = await baseline(name, read)
     expect(result).toHaveProperty('value')
     expect(result.value ?? null).not.toBeNull()
+  })
+})
+
+// Reddit's JSONP can't serve these, so they go straight to the extension's
+// bridge. A JSONP attempt for one fails, and every read for the next 10
+// minutes would then lead with the bridge (jsonpRecentlyBlocked).
+describe("what JSONP can't serve", () => {
+  const MORE_READS: typeof READS = [
+    ["an account's about (getUserAbout)", r => r.getUserAbout('someone')],
+    [
+      'moderated subreddits (getModeratedSubreddits)',
+      r => r.getModeratedSubreddits('someone'),
+    ],
+    // not its moderated subreddits, though the path ends the same way
+    [
+      'the overview of u/moderated_subreddits (queryUserPage)',
+      r => r.queryUserPage({ user: 'moderated_subreddits', kind: '' }),
+    ],
+  ]
+  const BRIDGE_FIRST: Record<string, string[]> = {
+    'author info (getAuthorInfoByName)': ['/api/user_data_by_account_ids.json'],
+    'moderator log, comments (getModlogsComments)': [
+      '/r/sub/about/spam/.json',
+      '/r/sub/about/log/.json',
+    ],
+    'moderator log, posts (getModlogsPosts)': [
+      '/r/sub/about/spam/.json',
+      '/r/sub/about/log/.json',
+    ],
+    'random commenter (selectRandomCommenter)': [
+      '/api/user_data_by_account_ids.json',
+    ],
+    'username check (usernameAvailable)': ['/api/username_available.json'],
+    'moderated subreddits (getModeratedSubreddits)': [
+      '/user/someone/moderated_subreddits/.json',
+    ],
+  }
+
+  it.each([...READS, ...MORE_READS])(
+    '%s tries JSONP first unless JSONP cannot serve it',
+    async (name, read) => {
+      const page = await load({ key: null })
+      await outcome(read(page.reddit))
+      const bridgeFirst = bridge.urls.filter(
+        url => !page.sent.jsonp.includes(url)
+      )
+      expect([
+        ...new Set(bridgeFirst.map(url => new URL(url).pathname)),
+      ]).toEqual(BRIDGE_FIRST[name] ?? [])
+    }
+  )
+
+  it('leaves JSONP untried, so the next read still tries it first', async () => {
+    const page = await load({ key: null })
+    await run(page.reddit.getModeratedSubreddits('someone'))
+    await run(page.reddit.getModlogsComments({ subreddit: 'sub' }))
+    expect(page.sent.jsonp).toEqual([])
+    expect(page.status.getTransportStatus('jsonp')).toBe('untried')
+    await run(page.reddit.getItems({ ids: ['t1_c1'] }))
+    expect(page.sent.jsonp).toEqual([WWW + 'api/info.json?id=t1_c1&raw_json=1'])
+    expect(bridge.urls.filter(url => url.includes('api/info'))).toEqual([])
   })
 })
 
@@ -718,36 +785,46 @@ describe('a refused key', () => {
   })
 })
 
+// The real user page code (data_processing/user.ts), opened on an account's
+// comments. state() is what the page shows.
+const openUserPage = async (user = 'someone') => {
+  const { getRevdditUserItems } = await import('data_processing/user')
+  let state: any = {
+    sort: 'new',
+    before: '',
+    after: '',
+    t: '',
+    limit: 100,
+    all: false,
+    items: [],
+    userCommentsByPost: {},
+    num_pages: 0,
+    userNext: null,
+  }
+  const update = async (s: any = {}) => {
+    state = { ...state, ...s }
+    return state
+  }
+  const global = {
+    getState: () => state,
+    setState: update,
+    setError: (s: any = {}) => update({ ...s, error: true }),
+    setSuccess: update,
+    returnSuccess: update,
+    setLoading: update,
+  }
+  return {
+    done: getRevdditUserItems(user, 'comments', global, true),
+    state: () => state,
+  }
+}
+
 describe("what a key holder's user page says", () => {
   const userPage = async (refusal: Refusal, user = 'someone') => {
     const page = await load({ refusal })
-    const { getRevdditUserItems } = await import('data_processing/user')
-    let state: any = {
-      sort: 'new',
-      before: '',
-      after: '',
-      t: '',
-      limit: 100,
-      all: false,
-      items: [],
-      userCommentsByPost: {},
-      num_pages: 0,
-      userNext: null,
-    }
-    const update = async (s: any = {}) => {
-      state = { ...state, ...s }
-      return state
-    }
-    const global = {
-      getState: () => state,
-      setState: update,
-      setError: (s: any = {}) => update({ ...s, error: true }),
-      setSuccess: update,
-      returnSuccess: update,
-      setLoading: update,
-    }
-    await run(getRevdditUserItems(user, 'comments', global, true))
-    return { state, page }
+    const opened = await openUserPage(user)
+    await run(opened.done)
+    return { state: opened.state(), page }
   }
 
   it.each(WAYS)(
@@ -1003,5 +1080,114 @@ describe('a key holder with no public route (no extension, JSONP refused)', () =
     ).toMatchObject(couldNotConnect)
     expect(page.sent.oauth.slice(oauthBefore)).toEqual([])
     expect(page.status.getTransportStatus('apikey')).toBe('HTTP 401')
+  })
+})
+
+// When a user page's listing fails, queryUserPage asks whether the account is
+// gone: its about fails too, while a control read works. Only a failure of
+// the public transports gets there (redditFetch sends a read to them when the
+// key is refused, resting, or fails on the network), so the check reads over
+// them too, for key holders as for visitors without a key. A key that answers
+// says nothing about them. The key's rest can end during the check: a key
+// read on its way answers, or the minute runs out.
+describe('the check whether an account is gone', () => {
+  const listing = (user: string) => WWW + `user/${user}/comments.json?limit=100`
+  const about = (user: string) => WWW + `user/${user}/about/.json`
+  const CONTROL = WWW + 'api/info.json?id=t3_1a2b3c&raw_json=1'
+  const CONTROL_OVER_KEY = OAUTH + 'api/info?id=t3_1a2b3c&raw_json=1'
+
+  it('reports an account gone for a visitor without a key when only the control read works', async () => {
+    const page = await load({ key: null })
+    expect(
+      await run(
+        page.reddit.queryUserPage({ user: 'suspended', kind: 'comments' })
+      )
+    ).toEqual({ items: [], after: null, error: 404, message: 'Not Found' })
+    expect(page.sent.jsonp).toEqual([listing('suspended'), about('suspended')])
+    expect(bridge.urls).toEqual([
+      listing('suspended'),
+      about('suspended'),
+      CONTROL,
+    ])
+    expect(page.sent.oauth).toEqual([])
+  })
+
+  it('leaves a visitor without a key the error when the control read fails too', async () => {
+    const page = await load({ key: null, extension: false, jsonp: false })
+    const result: any = await run(
+      page.reddit.queryUserPage({ user: 'someone', kind: 'comments' })
+    )
+    expect(result).toBeInstanceOf(Error)
+    expect(result.message).toMatch(/^Could not connect/)
+    expect(page.sent.jsonp).toEqual([
+      listing('someone'),
+      about('someone'),
+      CONTROL,
+    ])
+    expect(page.sent.oauth).toEqual([])
+  })
+
+  it("doesn't call a healthy account gone when a key read answers during the check", async () => {
+    // no public route, and the account's about fails 1.5 s after it's asked
+    const page = await load({
+      extension: false,
+      jsonp: false,
+      jsonpDelay: url => (url.includes('/about/') ? 1500 : 0),
+    })
+    page.net.fails = url => url.includes('blip')
+    // the slow read is on its way when the other read fails and rests the
+    // key. Its answer at 1 s ends the rest while the page checks the account
+    const inFlight = Promise.all([
+      settle(page.reddit.getItems({ ids: ['t1_slow'] })),
+      settle(page.reddit.getItems({ ids: ['t1_fastblip'] })),
+    ])
+    await vi.advanceTimersByTimeAsync(200)
+    const opened = await openUserPage()
+    await run(Promise.all([opened.done, inFlight]))
+    expect(opened.state().userIssueDescription).toBe('transport_failed')
+    expect(page.sent.jsonp).toContain(CONTROL)
+    expect(page.sent.oauth).not.toContain(CONTROL_OVER_KEY)
+  })
+
+  it("doesn't call a healthy account gone when the key's rest runs out during the check", async () => {
+    // no extension, and JSONP never answers, so each read gives up after 20 s
+    const page = await load({
+      extension: false,
+      jsonpDelay: () => 25 * SECOND,
+    })
+    const start = Date.now()
+    // a read that hides its errors fails: the key rests until 60 s
+    page.net.fails = () => true
+    expect(await run(page.reddit.getSticky('sub', 1))).toBe('')
+    page.net.fails = () => false
+    // opened at 30 s: the listing gives up at 50 s, the account's about at 70 s
+    await at(start, 30 * SECOND)
+    const opened = await openUserPage()
+    await at(start, 2 * MINUTE)
+    await run(opened.done)
+    expect(opened.state().userIssueDescription).toBe('transport_failed')
+    expect(page.sent.jsonp).toContain(CONTROL)
+    expect(page.sent.oauth).not.toContain(CONTROL_OVER_KEY)
+  })
+
+  it('still reports an account gone from the public view when the rest ends before its listing fails', async () => {
+    // Reddit shows u/suspended to no one logged out, and its listing fails
+    // 1.5 s after it's asked
+    const page = await load({
+      jsonpDelay: url => (url.includes('/comments.json') ? 1500 : 0),
+    })
+    page.net.fails = url => url.includes('blip')
+    const inFlight = Promise.all([
+      settle(page.reddit.getItems({ ids: ['t1_slow'] })),
+      settle(page.reddit.getItems({ ids: ['t1_fastblip'] })),
+    ])
+    await vi.advanceTimersByTimeAsync(200)
+    // the listing goes out while the key rests, over the public transports,
+    // and fails after the slow read's answer ended the rest
+    const opened = await openUserPage('suspended')
+    await run(Promise.all([opened.done, inFlight]))
+    // what a visitor without a key gets
+    expect(opened.state().userIssueDescription).toBe('deleted_shadowbanned')
+    expect(bridge.urls).toContain(CONTROL)
   })
 })

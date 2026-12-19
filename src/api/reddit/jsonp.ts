@@ -222,8 +222,11 @@ const jsonpResponse = (data: any) => ({
 // Endpoints reddit's JSONP support cannot serve (script error every time);
 // only the extension bridge can. Everything else tries JSONP first so page
 // traffic spends the page's own budget, not the extension's monitoring budget.
+// The site asks for some with a slash before .json, and the bridge takes both
+// forms. moderated_subreddits only under user/<name>/: the overview of an
+// account by that name, /user/moderated_subreddits/.json, is JSONP-able.
 const BRIDGE_ONLY_PATHS =
-  /\/(api\/(user_data_by_account_ids|username_available|morechildren)|moderated_subreddits|about\/(log|spam))\.json$/
+  /\/(api\/(user_data_by_account_ids|username_available|morechildren)|user\/[^/]+\/moderated_subreddits|about\/(log|spam))\/?\.json$/
 
 // JSONP, with the extension bridge (bridge.ts) for what JSONP cannot serve
 // and as fallback
