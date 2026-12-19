@@ -286,23 +286,29 @@ export const queryUserPage = async ({
       auth
     )
   } catch (e: any) {
-    // a read the key was refused for already went to the public transports
-    // (redditFetch), so this failure is theirs
-    if (!getCustomClientID() || customKeyMintFailed()) {
-      // JSONP hides the HTTP status, so distinguish "account gone" (about.json
-      // also fails: nonexistent, suspended, or shadowbanned) from a transient
-      // failure (about.json succeeds) to keep the shadowban-check flow working
-      const about = await getUserAbout(user).catch(() => null)
-      if (!about) {
-        // control request: only report account-gone when reddit is otherwise
-        // reachable, else a rate-limited IP (e.g. CGNAT/cellular) would
-        // misreport every account as possibly shadowbanned
-        const controlOk = await getItems({ ids: ['t3_1a2b3c'] })
-          .then(r => Object.keys(r).length > 0)
-          .catch(() => false)
-        if (controlOk) {
-          return { ...EmptyUserPageResult, error: 404, message: 'Not Found' }
-        }
+    // Only a failure of the public transports gets here. redditFetch sends a
+    // read to them when the key is refused, resting, or fails on the network.
+    // So the check below reads over them too, with a key or without one,
+    // whatever the key's rest says by now.
+    // JSONP hides the HTTP status, so distinguish "account gone" (about.json
+    // also fails: nonexistent, suspended, or shadowbanned) from a transient
+    // failure (about.json succeeds) to keep the shadowban-check flow working
+    const about = await getUserAbout(user).catch(() => null)
+    if (!about) {
+      // control request: only report account-gone when reddit is otherwise
+      // reachable, else a rate-limited IP (e.g. CGNAT/cellular) would
+      // misreport every account as possibly shadowbanned. Over www, as the
+      // listing went: a key that answers says nothing of those transports.
+      const controlOk = await queryByID(
+        ['t3_1a2b3c'],
+        'name',
+        {},
+        www_reddit_slash
+      )
+        .then(r => Object.keys(r).length > 0)
+        .catch(() => false)
+      if (controlOk) {
+        return { ...EmptyUserPageResult, error: 404, message: 'Not Found' }
       }
     }
     return e
