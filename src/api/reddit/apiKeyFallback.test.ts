@@ -1,0 +1,1007 @@
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+
+// A visitor who entered their own Reddit API key in Settings, once Reddit
+// stops accepting it (unregistered Data API apps start losing access on
+// 2027-01-12). The refusal can show three ways:
+// - the token request is refused. Reddit leaves CORS headers off that error,
+//   so the page sees a rejected fetch, or it reads an answer with no token.
+// - a token is issued, then oauth.reddit.com answers reads with a 401 or 403
+//   the page can read.
+// - a token is issued, then reads fail as network errors because the refusal
+//   has no CORS headers: "Failed to fetch" (Chrome), "NetworkError when
+//   attempting to fetch resource." (Firefox), "Load failed" (Safari).
+// Every read must then get what a visitor without a key gets, from the public
+// transports. After a refusal Reddit makes plain (the token request, a 401, or
+// a 403 the key check confirms) the rest of the visit stays there. A network
+// error can also be an offline moment, so it only rests the key for ten
+// minutes. Reddit is a fake: the token request and oauth.reddit.com answer
+// window.fetch, JSONP on www.reddit.com answers through a fake frame, and the
+// extension's bridge is a mock that fetches www.reddit.com.
+
+// utils pulls in the site's components; these cut that short
+vi.mock('snuownd', () => ({
+  default: { getParser: () => ({ render: (s: string) => s }) },
+}))
+vi.mock('components/ui/Links', () => ({ NewWindowLink: () => null }))
+vi.mock('api/reveddit', () => ({
+  getModerators: async () => ({}),
+  getUmodlogsPosts: async () => ({}),
+  getUmodlogsComments: async () => ({}),
+  getMissingComments: async () => ({ comments: {} }),
+}))
+
+const bridge = vi.hoisted(() => ({
+  // whether the extension is there
+  supported: true,
+  answer: (_url: string): any => undefined,
+  urls: [] as string[],
+}))
+vi.mock('./bridge', () => ({
+  bridgeFetch: async (url: string) => {
+    bridge.urls.push(url)
+    if (!bridge.supported) {
+      throw new Error('bridge unavailable')
+    }
+    const data = bridge.answer(url)
+    if (data === undefined) {
+      throw new Error('bridge refused: 403')
+    }
+    return {
+      ok: true,
+      status: 200,
+      json: async () => data,
+      headers: { get: () => null },
+    }
+  },
+  extensionSupportsBridge: () => bridge.supported,
+}))
+
+const KEY = 'a-personal-key'
+const TOKEN = 'token-for-the-key'
+const MINT = 'https://www.reddit.com/api/v1/access_token'
+const OAUTH = 'https://oauth.reddit.com/'
+const KEY_CHECK = OAUTH + 'api/info?id=t3_1a2b3c'
+
+const respond = (
+  status: number,
+  body: any,
+  headers: Record<string, string> = {}
+) => ({
+  ok: status >= 200 && status < 300,
+  status,
+  json: async () => body,
+  headers: { get: (name: string) => headers[name.toLowerCase()] ?? null },
+})
+
+const thing = (fullname: string, extra: Record<string, any> = {}) => {
+  const [kind, id] = fullname.split('_')
+  const common = {
+    id,
+    name: fullname,
+    author: 'someone',
+    author_fullname: 't2_a',
+    subreddit: 'sub',
+    created_utc: 1765000000,
+  }
+  return kind === 't1'
+    ? {
+        kind,
+        data: {
+          ...common,
+          body: 'words',
+          link_id: 't3_p1',
+          parent_id: 't3_p1',
+          permalink: `/r/sub/comments/p1/a_title/${id}/`,
+          ...extra,
+        },
+      }
+    : {
+        kind,
+        data: {
+          ...common,
+          title: 'a title',
+          url: `https://example.com/${id}`,
+          domain: 'example.com',
+          num_comments: 1,
+          stickied: false,
+          permalink: `/r/sub/comments/${id}/a_title/`,
+          ...extra,
+        },
+      }
+}
+const listing = (children: any[]) => ({
+  kind: 'Listing',
+  data: { after: null, children },
+})
+
+// What reddit serves for a read, on either host: undefined when it refuses
+// (a suspended account's listing, a private subreddit)
+const content = (url: string): any => {
+  const u = new URL(url)
+  const path = u.pathname.replace(/\.json$/, '').replace(/\/$/, '')
+  const parts = path.split('/').filter(Boolean)
+  if (path === '/api/info') {
+    if (u.searchParams.get('url')) {
+      return listing([thing('t3_pu')])
+    }
+    const ids = (u.searchParams.get('id') || '').split(',').filter(Boolean)
+    return listing(ids.map(id => thing(id)))
+  }
+  if (path === '/search') {
+    return listing([thing('t3_ps')])
+  }
+  if (path === '/api/user_data_by_account_ids') {
+    return {
+      t2_a: {
+        name: 'someone',
+        link_karma: 1,
+        comment_karma: 2,
+        created_utc: 1500000000,
+      },
+    }
+  }
+  if (path === '/api/username_available') {
+    return false
+  }
+  if (
+    parts[0] === 'comments' ||
+    (parts[0] === 'r' && parts[2] === 'comments')
+  ) {
+    const id = parts[0] === 'comments' ? parts[1] : parts[3]
+    return [listing([thing('t3_' + id)]), listing([thing('t1_c1')])]
+  }
+  if (parts[0] === 'user') {
+    const [, user, what] = parts
+    if (user.startsWith('suspended')) {
+      return undefined
+    }
+    if (what === 'about') {
+      return { kind: 't2', data: { name: user } }
+    }
+    if (what === 'moderated_subreddits') {
+      return { kind: 'ModeratedList', data: [{ sr: 'sub' }] }
+    }
+    return listing([thing('t1_c1')])
+  }
+  if (parts[0] === 'r') {
+    const [, sub, what, more] = parts
+    if (sub === 'private') {
+      return undefined
+    }
+    if (what === 'about' && more === 'log') {
+      return listing([
+        {
+          kind: 'modaction',
+          data: {
+            action: 'removecomment',
+            mod: 'amod',
+            target_fullname: 't1_c2',
+            target_permalink: '/r/sub/comments/p1/a_title/c2/',
+            created_utc: 1765000100,
+          },
+        },
+      ])
+    }
+    if (what === 'about' && more === 'spam') {
+      return listing([])
+    }
+    if (what === 'about') {
+      return {
+        kind: 't5',
+        data: { display_name: sub, over18: false, quarantine: false },
+      }
+    }
+    if (what === 'hot') {
+      return listing([thing('t3_p1', { stickied: true }), thing('t3_p2')])
+    }
+    return listing([thing('t3_p1'), thing('t3_p2')])
+  }
+  return undefined
+}
+
+// Reddit's JSONP support can't serve these (script error every time)
+const NOT_JSONP =
+  /moderated_subreddits|about\/(log|spam)|user_data_by_account_ids|username_available/
+
+// oauth.reddit.com with a working key: the same content, with its own answers
+// for what it refuses
+const oauthAnswer = (url: string) => {
+  const ratelimit = {
+    'x-ratelimit-reset': '300',
+    'x-ratelimit-remaining': '90',
+    'x-ratelimit-used': '10',
+  }
+  if (url === OAUTH) {
+    return respond(200, listing([thing('t3_p1')]), ratelimit)
+  }
+  const path = new URL(url).pathname
+  if (path.startsWith('/user/suspended')) {
+    return respond(403, { message: 'Forbidden', error: 403 })
+  }
+  if (path.startsWith('/user/ratelimited/')) {
+    return respond(
+      429,
+      { message: 'Too Many Requests', error: 429 },
+      { ...ratelimit, 'x-ratelimit-remaining': '0' }
+    )
+  }
+  if (path.startsWith('/r/private/')) {
+    return respond(403, { reason: 'private', message: 'Forbidden', error: 403 })
+  }
+  return respond(200, content(url))
+}
+
+type Refusal = {
+  // how the token request is refused
+  mint?: 'network error' | 'no token'
+  // how oauth.reddit.com refuses reads: a status the page can read, or what
+  // fetch rejects with
+  reads?: number | Error
+  // headers on a readable refusal
+  headers?: Record<string, string>
+}
+
+const load = async ({
+  key = KEY as string | null,
+  refusal = {} as Refusal,
+  // whether the extension is there, and whether reddit serves JSONP
+  extension = true,
+  jsonp = true,
+} = {}) => {
+  vi.resetModules()
+  const store = new Map<string, string>()
+  if (key) {
+    store.set('REVEDDIT_USER_CUSTOM_CLIENT_ID', JSON.stringify(key))
+  }
+  // the subreddits with public moderator logs, as api.reveddit.com listed
+  // them a moment ago
+  store.set(
+    'modlogs-subreddits',
+    JSON.stringify({
+      data: { sub: { pml: true } },
+      updated: Math.floor(Date.now() / 1000),
+    })
+  )
+  const sent = {
+    mint: 0,
+    oauth: [] as string[],
+    oauthWithoutToken: [] as string[],
+    jsonp: [] as string[],
+  }
+  bridge.urls = []
+  bridge.supported = extension
+  bridge.answer = url => content(url)
+  // which oauth.reddit.com requests fail as network errors: offline, or an
+  // answer without CORS headers
+  const net = { fails: (_url: string) => false }
+  const listeners: Array<(e: any) => void> = []
+  const dispatch = (source: any, data: any) =>
+    listeners.forEach(fn => fn({ source, data }))
+  const frame: any = {
+    postMessage: (msg: any) => {
+      sent.jsonp.push(msg.url)
+      const data =
+        !jsonp || NOT_JSONP.test(msg.url) ? undefined : content(msg.url)
+      setTimeout(() =>
+        dispatch(
+          frame,
+          data === undefined
+            ? {
+                type: 'jsonp-response',
+                id: msg.id,
+                ok: false,
+                error: 'script error',
+              }
+            : { type: 'jsonp-response', id: msg.id, ok: true, data }
+        )
+      )
+    },
+  }
+  const fetch = vi.fn(async (url: string, init: any = {}) => {
+    if (url === MINT) {
+      sent.mint++
+      if (refusal.mint === 'network error') {
+        throw new TypeError('Failed to fetch')
+      }
+      if (refusal.mint === 'no token') {
+        return respond(401, { message: 'Unauthorized', error: 401 })
+      }
+      return respond(200, {
+        access_token: TOKEN,
+        token_type: 'bearer',
+        expires_in: 86400,
+        scope: '*',
+      })
+    }
+    if (url.startsWith(OAUTH)) {
+      sent.oauth.push(url)
+      if (init.headers?.Authorization !== `bearer ${TOKEN}`) {
+        sent.oauthWithoutToken.push(url)
+        throw new TypeError('Failed to fetch')
+      }
+      if (/fast|slow/.test(url)) {
+        // reads on their way together: the slow one comes back after the
+        // fast one has been dealt with
+        const ms = url.includes('slow') ? 1000 : 100
+        await new Promise(resolve => setTimeout(resolve, ms))
+      }
+      if (net.fails(url) || refusal.reads instanceof Error) {
+        throw refusal.reads instanceof Error
+          ? refusal.reads
+          : new TypeError('Failed to fetch')
+      }
+      if (refusal.reads) {
+        return respond(
+          refusal.reads,
+          {
+            message: {
+              401: 'Unauthorized',
+              403: 'Forbidden',
+              429: 'Too Many Requests',
+            }[refusal.reads],
+            error: refusal.reads,
+          },
+          refusal.headers
+        )
+      }
+      return oauthAnswer(url)
+    }
+    throw new TypeError('Failed to fetch')
+  })
+  const win: any = {
+    localStorage: {
+      getItem: (k: string) => store.get(k) ?? null,
+      setItem: (k: string, v: string) => store.set(k, String(v)),
+      removeItem: (k: string) => store.delete(k),
+    },
+    location: {
+      search: '',
+      hash: '',
+      origin: 'https://www.reveddit.com',
+      pathname: '/y/someone/comments/',
+    },
+    history: { replaceState: () => {} },
+    navigator: { userAgent: 'Mozilla/5.0 Firefox/146.0' },
+    addEventListener: (type: string, fn: any) => {
+      if (type === 'message') {
+        listeners.push(fn)
+      }
+    },
+    btoa: (s: string) => globalThis.btoa(s),
+    fetch,
+  }
+  vi.stubGlobal('window', win)
+  vi.stubGlobal('fetch', fetch)
+  vi.stubGlobal('navigator', win.navigator)
+  vi.stubGlobal('document', {
+    createElement: () => ({
+      setAttribute: () => {},
+      style: {},
+      srcdoc: '',
+      contentWindow: frame,
+    }),
+    body: {
+      appendChild: () =>
+        setTimeout(() => dispatch(frame, { type: 'jsonp-ready' })),
+    },
+    documentElement: { dataset: {} },
+    readyState: 'complete',
+  })
+  const reddit = await import('./index')
+  const status = await import('./status')
+  return { reddit, status, sent, win, net }
+}
+
+// Runs the page's timers until the read settles. The vite config parses .ts
+// as tsx, so no generic arrow here
+async function run<T>(promise: Promise<T>): Promise<T> {
+  let done = false
+  promise.then(
+    () => (done = true),
+    () => (done = true)
+  )
+  for (let i = 0; i < 200 && !done; i++) {
+    await vi.advanceTimersByTimeAsync(200)
+  }
+  return promise
+}
+
+// A read's outcome, kept comparable: what it returned, or the error it threw
+const outcome = (promise: Promise<any>) =>
+  run(promise).then(
+    value => ({ value }),
+    e => ({ threw: String(e?.message ?? JSON.stringify(e)) })
+  )
+
+beforeEach(() => {
+  vi.useFakeTimers()
+})
+
+afterEach(() => {
+  vi.clearAllTimers()
+  vi.useRealTimers()
+  vi.unstubAllGlobals()
+})
+
+type Reddit = Awaited<ReturnType<typeof load>>['reddit']
+
+// Every read that can go to oauth.reddit.com
+const READS: Array<[string, (reddit: Reddit) => Promise<any>]> = [
+  [
+    'user page (queryUserPage)',
+    r => r.queryUserPage({ user: 'someone', kind: 'comments', sort: 'new' }),
+  ],
+  ['api/info by id (getItems)', r => r.getItems({ ids: ['t1_c1', 't3_p1'] })],
+  ['posts by id (getPosts)', r => r.getPosts({ ids: ['p1', 'p2'] })],
+  [
+    'posts by URL (getPostsForURLs)',
+    r => r.getPostsForURLs(['https://example.com/pu']),
+  ],
+  [
+    'thread (getPostWithComments)',
+    r => r.getPostWithComments({ threadID: 'p1' }),
+  ],
+  ['subreddit about (getSubredditAbout)', r => r.getSubredditAbout('sub')],
+  [
+    'subreddit listing (querySubredditPage)',
+    r => r.querySubredditPage({ subreddit: 'sub', sort: 'new' }),
+  ],
+  ['search (querySearch)', r => r.querySearch({ urls: ['example.com/a'] })],
+  ['author info (getAuthorInfoByName)', r => r.getAuthorInfoByName(['t2_a'])],
+  [
+    'moderator log, comments (getModlogsComments)',
+    r => r.getModlogsComments({ subreddit: 'sub' }),
+  ],
+  [
+    'moderator log, posts (getModlogsPosts)',
+    r => r.getModlogsPosts({ subreddit: 'sub', link_id: 'p1' }),
+  ],
+  ['sticky post (getSticky)', r => r.getSticky('sub', 1)],
+  [
+    'random commenter (selectRandomCommenter)',
+    r => r.selectRandomCommenter({ subreddit: 'sub', id: 'p1' }, 'new', {}),
+  ],
+  ['username check (usernameAvailable)', r => r.usernameAvailable('someone')],
+]
+
+const WAYS: Array<[string, Refusal]> = [
+  ['the token request fails as a network error', { mint: 'network error' }],
+  ['the token request answers without a token', { mint: 'no token' }],
+  ['reads answer 403', { reads: 403 }],
+  ['reads answer 401', { reads: 401 }],
+  [
+    'reads fail with "Failed to fetch" (Chrome)',
+    { reads: new TypeError('Failed to fetch') },
+  ],
+  [
+    'reads fail with "NetworkError" (Firefox)',
+    { reads: new TypeError('NetworkError when attempting to fetch resource.') },
+  ],
+  [
+    'reads fail with "Load failed" (Safari)',
+    { reads: new TypeError('Load failed') },
+  ],
+]
+
+// What a visitor without a key gets for each read
+const baselines = new Map<string, any>()
+const baseline = async (name: string, read: (r: Reddit) => Promise<any>) => {
+  if (!baselines.has(name)) {
+    const page = await load({ key: null })
+    const result = await outcome(read(page.reddit))
+    expect(page.sent.mint).toBe(0)
+    expect(page.sent.oauth).toEqual([])
+    vi.clearAllTimers()
+    baselines.set(name, result)
+  }
+  return baselines.get(name)
+}
+
+describe('a visitor without a key', () => {
+  it.each(READS)('%s comes from the public transports', async (name, read) => {
+    const result = await baseline(name, read)
+    expect(result).toHaveProperty('value')
+    expect(result.value ?? null).not.toBeNull()
+  })
+})
+
+describe('a key Reddit still accepts', () => {
+  it('reads oauth.reddit.com, not the public transports', async () => {
+    const page = await load()
+    expect(
+      Object.keys(await run(page.reddit.getItems({ ids: ['t1_c1'] })))
+    ).toEqual(['t1_c1'])
+    expect(page.sent.oauth).toEqual([OAUTH + 'api/info?id=t1_c1&raw_json=1'])
+    expect(page.sent.oauthWithoutToken).toEqual([])
+    expect(page.sent.jsonp).toEqual([])
+    expect(bridge.urls).toEqual([])
+    expect(page.status.getTransportStatus('apikey')).toBe('ok')
+  })
+
+  it("keeps a suspended account's 403 as the read's answer, and keeps the key", async () => {
+    const page = await load()
+    expect(
+      await run(
+        page.reddit.queryUserPage({ user: 'suspended', kind: 'comments' })
+      )
+    ).toEqual({ items: [], after: null, message: 'Forbidden', error: 403 })
+    await run(page.reddit.getItems({ ids: ['t1_c1'] }))
+    expect(page.sent.oauth.at(-1)).toBe(OAUTH + 'api/info?id=t1_c1&raw_json=1')
+    expect(page.sent.jsonp).toEqual([])
+  })
+
+  it("keeps a private subreddit's 403 as the read's answer, and keeps the key", async () => {
+    const page = await load()
+    expect(await run(page.reddit.getSubredditAbout('private'))).toEqual({
+      reason: 'private',
+      message: 'Forbidden',
+      error: 403,
+    })
+    await run(page.reddit.getItems({ ids: ['t1_c1'] }))
+    expect(page.sent.oauth.at(-1)).toBe(OAUTH + 'api/info?id=t1_c1&raw_json=1')
+    expect(page.sent.jsonp).toEqual([])
+  })
+
+  it('takes a 429 as a rate limit, as before: no key check, and the key stays', async () => {
+    const page = await load()
+    expect(
+      await run(
+        page.reddit.queryUserPage({ user: 'ratelimited', kind: 'comments' })
+      )
+    ).toEqual({
+      items: [],
+      after: null,
+      message: 'Too Many Requests',
+      error: 429,
+    })
+    expect(page.sent.oauth).not.toContain(KEY_CHECK)
+    await run(page.reddit.getItems({ ids: ['t1_c1'] }))
+    expect(page.sent.oauth.at(-1)).toBe(OAUTH + 'api/info?id=t1_c1&raw_json=1')
+    expect(page.sent.jsonp).toEqual([])
+  })
+
+  it('reads the rate limit headers from oauth.reddit.com', async () => {
+    const page = await load()
+    expect(await run(page.reddit.fetchRatelimitHeaders())).toEqual({
+      reset: 300,
+      remaining: 90,
+      used: 10,
+    })
+  })
+})
+
+describe.each(WAYS)('when %s', (_way, refusal) => {
+  it.each(READS)(
+    '%s gets what a visitor without a key gets, and the next read skips oauth.reddit.com',
+    async (name, read) => {
+      const expected = await baseline(name, read)
+      const page = await load({ refusal })
+      expect(await outcome(read(page.reddit))).toEqual(expected)
+      expect(page.sent.oauthWithoutToken).toEqual([])
+      // the next read goes straight to the public transports
+      const oauthBefore = page.sent.oauth.length
+      const mintsBefore = page.sent.mint
+      expect(
+        Object.keys(await run(page.reddit.getItems({ ids: ['t1_c9'] })))
+      ).toEqual(['t1_c9'])
+      expect(page.sent.oauth.slice(oauthBefore)).toEqual([])
+      expect(page.sent.mint).toBe(mintsBefore)
+    }
+  )
+
+  it('leaves the rate limiter a fixed budget, without asking oauth.reddit.com, after a refused read', async () => {
+    const page = await load({ refusal })
+    await outcome(page.reddit.getItems({ ids: ['t1_c1'] }))
+    const oauthBefore = page.sent.oauth.length
+    expect(await run(page.reddit.fetchRatelimitHeaders())).toEqual({
+      reset: 600,
+      used: 0,
+      remaining: 100,
+    })
+    expect(page.sent.oauth.slice(oauthBefore)).toEqual([])
+  })
+})
+
+describe('a refused key', () => {
+  it('is asked for a token once', async () => {
+    const page = await load({ refusal: { mint: 'network error' } })
+    await run(page.reddit.getItems({ ids: ['t1_c1'] }))
+    await run(page.reddit.getPostWithComments({ threadID: 'p1' }))
+    expect(page.sent.mint).toBe(1)
+    expect(page.sent.oauth).toEqual([])
+  })
+
+  it("checks once that the key still works after a suspended account's 403", async () => {
+    const page = await load()
+    await run(
+      page.reddit.queryUserPage({ user: 'suspended', kind: 'comments' })
+    )
+    expect(page.sent.oauth).toEqual([
+      OAUTH + 'user/suspended/comments.json?limit=100',
+      KEY_CHECK,
+    ])
+  })
+
+  it('costs one read and one key check when reads answer 403', async () => {
+    const page = await load({ refusal: { reads: 403 } })
+    await run(page.reddit.getItems({ ids: ['t1_c1'] }))
+    expect(page.sent.oauth).toEqual([
+      OAUTH + 'api/info?id=t1_c1&raw_json=1',
+      KEY_CHECK,
+    ])
+  })
+
+  it('shares one key check among refusals that arrive together', async () => {
+    const page = await load({ refusal: { reads: 403 } })
+    await run(page.reddit.getModlogsComments({ subreddit: 'sub' }))
+    expect(page.sent.oauth.filter(u => u === KEY_CHECK)).toHaveLength(1)
+    expect(page.sent.oauth.filter(u => u !== KEY_CHECK)).toHaveLength(3)
+  })
+
+  it('sends no second key check for a 403 that comes back after the key was found refused', async () => {
+    const page = await load({ refusal: { reads: 403 } })
+    const [fast, slow] = await run(
+      Promise.all([
+        page.reddit.getItems({ ids: ['t1_fast'] }),
+        page.reddit.getItems({ ids: ['t1_slow'] }),
+      ])
+    )
+    expect(Object.keys(fast)).toEqual(['t1_fast'])
+    expect(Object.keys(slow)).toEqual(['t1_slow'])
+    expect(page.sent.oauth).toEqual([
+      OAUTH + 'api/info?id=t1_fast&raw_json=1',
+      OAUTH + 'api/info?id=t1_slow&raw_json=1',
+      KEY_CHECK,
+    ])
+  })
+
+  it('costs one read and no key check when reads answer 401', async () => {
+    const page = await load({ refusal: { reads: 401 } })
+    await run(page.reddit.getItems({ ids: ['t1_c1'] }))
+    expect(page.sent.oauth).toEqual([OAUTH + 'api/info?id=t1_c1&raw_json=1'])
+  })
+
+  it.each([
+    [{ mint: 'network error' }, 'token mint failed (unreadable or network)'],
+    [{ mint: 'no token' }, 'token mint failed (Unauthorized)'],
+    [{ reads: 403 }, 'HTTP 403'],
+    [{ reads: 401 }, 'HTTP 401'],
+    [{ reads: new TypeError('Failed to fetch') }, 'network error'],
+  ] as Array<[Refusal, string]>)(
+    'leaves the connect-error line a reason (%o)',
+    async (refusal, apikey) => {
+      const page = await load({ refusal })
+      await outcome(page.reddit.getItems({ ids: ['t1_c1'] }))
+      expect(page.status.getTransportStatus('apikey')).toBe(apikey)
+    }
+  )
+
+  // A burst of reads (a large thread's api/info chunks) can use up the rate
+  // limiter's budget before the first refusal comes back
+  it.each([401, 403])(
+    "doesn't wait out the rate limit headers of a %s",
+    async status => {
+      const page = await load({
+        refusal: {
+          reads: status,
+          headers: {
+            'x-ratelimit-reset': '600',
+            'x-ratelimit-remaining': '0',
+            'x-ratelimit-used': '100',
+          },
+        },
+      })
+      expect(await run(page.reddit.fetchRatelimitHeaders())).toEqual({
+        reset: 600,
+        used: 0,
+        remaining: 100,
+      })
+    }
+  )
+
+  it('still waits out the rate limit headers of a 429', async () => {
+    const page = await load({
+      refusal: {
+        reads: 429,
+        headers: {
+          'x-ratelimit-reset': '200',
+          'x-ratelimit-remaining': '0',
+          'x-ratelimit-used': '100',
+        },
+      },
+    })
+    expect(await run(page.reddit.fetchRatelimitHeaders())).toEqual({
+      reset: 200,
+      remaining: 0,
+      used: 100,
+    })
+  })
+})
+
+describe("what a key holder's user page says", () => {
+  const userPage = async (refusal: Refusal, user = 'someone') => {
+    const page = await load({ refusal })
+    const { getRevdditUserItems } = await import('data_processing/user')
+    let state: any = {
+      sort: 'new',
+      before: '',
+      after: '',
+      t: '',
+      limit: 100,
+      all: false,
+      items: [],
+      userCommentsByPost: {},
+      num_pages: 0,
+      userNext: null,
+    }
+    const update = async (s: any = {}) => {
+      state = { ...state, ...s }
+      return state
+    }
+    const global = {
+      getState: () => state,
+      setState: update,
+      setError: (s: any = {}) => update({ ...s, error: true }),
+      setSuccess: update,
+      returnSuccess: update,
+      setLoading: update,
+    }
+    await run(getRevdditUserItems(user, 'comments', global, true))
+    return { state, page }
+  }
+
+  it.each(WAYS)(
+    "lists the account's comments when %s",
+    async (_way, refusal) => {
+      const { state } = await userPage(refusal)
+      expect(state.userIssueDescription).toBeUndefined()
+      expect(state.items.map(item => item.name)).toEqual(['t1_c1'])
+    }
+  )
+
+  it('still says a suspended account is suspended while Reddit accepts the key', async () => {
+    const { state } = await userPage({}, 'suspended')
+    expect(state.userIssueDescription).toBe('suspended')
+  })
+})
+
+const SECOND = 1000
+const MINUTE = 60 * SECOND
+const FIRST_REST = MINUTE
+const LONGEST_REST = 10 * MINUTE
+const FIXED_BUDGET = { reset: 600, used: 0, remaining: 100 }
+
+// Moves the page's clock to `ms` after `start`
+const at = async (start: number, ms: number) => {
+  const wait = start + ms - Date.now()
+  if (wait > 0) {
+    await vi.advanceTimersByTimeAsync(wait)
+  }
+}
+
+// A read's outcome, for reads run together inside one run()
+const settle = (promise: Promise<any>) =>
+  promise.then(
+    value => ({ value }),
+    e => ({ threw: String(e?.message ?? e) })
+  )
+
+describe('a network error rests the key, which comes back by itself', () => {
+  it('reads over the public transports while the key rests, then over the key again', async () => {
+    const page = await load()
+    const start = Date.now()
+    page.net.fails = () => true
+    expect(
+      Object.keys(await run(page.reddit.getItems({ ids: ['t1_c1'] })))
+    ).toEqual(['t1_c1'])
+    expect(page.status.getTransportStatus('apikey')).toBe('network error')
+    // the network is back, but the key rests
+    page.net.fails = () => false
+    const oauthBefore = page.sent.oauth.length
+    await at(start, 30 * SECOND)
+    expect(
+      Object.keys(await run(page.reddit.getItems({ ids: ['t1_c2'] })))
+    ).toEqual(['t1_c2'])
+    expect(await run(page.reddit.getSticky('sub', 1))).toBe(
+      '/r/sub/comments/p1/a_title/'
+    )
+    expect(await run(page.reddit.fetchRatelimitHeaders())).toEqual(FIXED_BUDGET)
+    expect(page.sent.oauth.slice(oauthBefore)).toEqual([])
+    // a minute after the network error, the key is tried again, and works
+    await at(start, FIRST_REST + 5 * SECOND)
+    expect(
+      Object.keys(await run(page.reddit.getItems({ ids: ['t1_c3'] })))
+    ).toEqual(['t1_c3'])
+    expect(page.sent.oauth.slice(oauthBefore)).toEqual([
+      OAUTH + 'api/info?id=t1_c3&raw_json=1',
+    ])
+    expect(page.status.getTransportStatus('apikey')).toBe('ok')
+    expect(page.sent.mint).toBe(1)
+  })
+
+  it('grows the rest while reads keep failing at the network level, up to 10 minutes', async () => {
+    const page = await load()
+    const start = Date.now()
+    page.net.fails = () => true
+    // reads 5 s before and 5 s after each rest should end. The rests last 1,
+    // 2, 4, 8, 10 and 10 minutes, each from the failed read that started it
+    const seconds = [0, 55, 65, 180, 190, 425, 435, 910, 920, 1515, 1525]
+    const attempts: number[] = []
+    for (const t of [...seconds, 2120, 2130]) {
+      await at(start, t * SECOND)
+      const before = page.sent.oauth.length
+      expect(
+        Object.keys(await run(page.reddit.getItems({ ids: ['t1_c1'] })))
+      ).toEqual(['t1_c1'])
+      attempts.push(page.sent.oauth.length - before)
+    }
+    expect(attempts).toEqual([1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1])
+    expect(page.sent.mint).toBe(1)
+  })
+
+  it('starts the rest short again once the key answers', async () => {
+    const page = await load()
+    const start = Date.now()
+    const attempts: number[] = []
+    const readAt = async (t: number) => {
+      await at(start, t * SECOND)
+      const before = page.sent.oauth.length
+      await run(page.reddit.getItems({ ids: ['t1_c1'] }))
+      attempts.push(page.sent.oauth.length - before)
+    }
+    // two network errors in a row: a 1-minute rest, then a 2-minute one
+    page.net.fails = () => true
+    await readAt(0)
+    await readAt(65)
+    // the key answers after the second rest
+    page.net.fails = () => false
+    await readAt(190)
+    expect(page.status.getTransportStatus('apikey')).toBe('ok')
+    // the next network error rests the key for a minute, not 4
+    page.net.fails = () => true
+    await readAt(200)
+    page.net.fails = () => false
+    await readAt(255)
+    await readAt(265)
+    expect(attempts).toEqual([1, 1, 1, 1, 0, 1])
+  })
+
+  it('keeps a 403 that comes back while the key rests, after checking the key', async () => {
+    const page = await load()
+    page.net.fails = url => url.includes('blip')
+    // the user page read is on its way when the other read fails
+    const [user, items] = await run(
+      Promise.all([
+        page.reddit.queryUserPage({ user: 'suspended_slow', kind: 'comments' }),
+        page.reddit.getItems({ ids: ['t1_fastblip'] }),
+      ])
+    )
+    expect(Object.keys(items)).toEqual(['t1_fastblip'])
+    expect(user).toEqual({
+      items: [],
+      after: null,
+      message: 'Forbidden',
+      error: 403,
+    })
+    expect(page.sent.oauth.filter(u => u === KEY_CHECK)).toHaveLength(1)
+    // the 403 was an answer from the key, so the rest is over
+    await run(page.reddit.getItems({ ids: ['t1_c1'] }))
+    expect(page.sent.oauth.at(-1)).toBe(OAUTH + 'api/info?id=t1_c1&raw_json=1')
+  })
+
+  it.each([
+    ['a 401', { reads: 401 }],
+    ['a 403 the key check confirms', { reads: 403 }],
+  ] as Array<[string, Refusal]>)(
+    'still ends the key for the visit on %s',
+    async (_name, refusal) => {
+      const page = await load({ refusal })
+      await run(page.reddit.getItems({ ids: ['t1_c1'] }))
+      const oauthBefore = page.sent.oauth.length
+      await vi.advanceTimersByTimeAsync(6 * LONGEST_REST)
+      expect(
+        Object.keys(await run(page.reddit.getItems({ ids: ['t1_c2'] })))
+      ).toEqual(['t1_c2'])
+      expect(await run(page.reddit.getSticky('sub', 1))).toBe(
+        '/r/sub/comments/p1/a_title/'
+      )
+      expect(await run(page.reddit.fetchRatelimitHeaders())).toEqual(
+        FIXED_BUDGET
+      )
+      expect(page.sent.oauth.slice(oauthBefore)).toEqual([])
+      expect(page.sent.mint).toBe(1)
+    }
+  )
+})
+
+describe('a key holder with no public route (no extension, JSONP refused)', () => {
+  const noPublicRoute = { extension: false, jsonp: false }
+  const couldNotConnect = { threw: expect.stringMatching(/^Could not connect/) }
+
+  it('reads over the key while it works', async () => {
+    const page = await load(noPublicRoute)
+    expect(
+      Object.keys(await run(page.reddit.getItems({ ids: ['t1_c1'] })))
+    ).toEqual(['t1_c1'])
+    expect(page.sent.jsonp).toEqual([])
+    expect(bridge.urls).toEqual([])
+  })
+
+  it('loses reads for at most a minute after a lone network error', async () => {
+    const page = await load(noPublicRoute)
+    const start = Date.now()
+    page.net.fails = () => true
+    expect(
+      await outcome(page.reddit.getItems({ ids: ['t1_c1'] }))
+    ).toMatchObject(couldNotConnect)
+    // the network is back; the key rests, and the public routes fail
+    page.net.fails = () => false
+    const oauthBefore = page.sent.oauth.length
+    await at(start, 30 * SECOND)
+    expect(
+      await outcome(page.reddit.getItems({ ids: ['t1_c2'] }))
+    ).toMatchObject(couldNotConnect)
+    expect(page.sent.oauth.slice(oauthBefore)).toEqual([])
+    // after the first rest, the key reads again without a reload
+    await at(start, FIRST_REST + 5 * SECOND)
+    expect(
+      Object.keys(await run(page.reddit.getItems({ ids: ['t1_c3'] })))
+    ).toEqual(['t1_c3'])
+    expect(
+      await run(page.reddit.getPostWithComments({ threadID: 'p1' }))
+    ).toHaveProperty('post')
+  })
+
+  it('loses reads for at most a minute after a read that hides its errors fails', async () => {
+    const page = await load(noPublicRoute)
+    const start = Date.now()
+    page.net.fails = () => true
+    // the sticky read shows nothing wrong when it fails
+    expect(await run(page.reddit.getSticky('sub', 1))).toBe('')
+    page.net.fails = () => false
+    await at(start, 30 * SECOND)
+    expect(
+      await outcome(page.reddit.getPostWithComments({ threadID: 'p1' }))
+    ).toHaveProperty('threw')
+    await at(start, FIRST_REST + 5 * SECOND)
+    expect(
+      await run(page.reddit.getPostWithComments({ threadID: 'p1' }))
+    ).toHaveProperty('post')
+  })
+
+  it('reads at once again when a key read in flight answers during the rest', async () => {
+    const page = await load(noPublicRoute)
+    page.net.fails = url => url.includes('blip')
+    // the slow read is on its way when the other read fails
+    const [slow, blip] = await run(
+      Promise.all([
+        settle(page.reddit.getItems({ ids: ['t1_slow'] })),
+        settle(page.reddit.getItems({ ids: ['t1_fastblip'] })),
+      ])
+    )
+    expect(blip).toMatchObject(couldNotConnect)
+    expect(Object.keys((slow as any).value)).toEqual(['t1_slow'])
+    // its answer ended the rest
+    const oauthBefore = page.sent.oauth.length
+    expect(
+      Object.keys(await run(page.reddit.getItems({ ids: ['t1_c1'] })))
+    ).toEqual(['t1_c1'])
+    expect(page.sent.oauth.slice(oauthBefore)).toEqual([
+      OAUTH + 'api/info?id=t1_c1&raw_json=1',
+    ])
+  })
+
+  it('sends nothing more to oauth.reddit.com once a 401 ends the key', async () => {
+    const page = await load({ ...noPublicRoute, refusal: { reads: 401 } })
+    expect(
+      await outcome(page.reddit.getItems({ ids: ['t1_c1'] }))
+    ).toMatchObject(couldNotConnect)
+    const oauthBefore = page.sent.oauth.length
+    await vi.advanceTimersByTimeAsync(6 * LONGEST_REST)
+    expect(
+      await outcome(page.reddit.getItems({ ids: ['t1_c2'] }))
+    ).toMatchObject(couldNotConnect)
+    expect(page.sent.oauth.slice(oauthBefore)).toEqual([])
+    expect(page.status.getTransportStatus('apikey')).toBe('HTTP 401')
+  })
+})
