@@ -232,10 +232,13 @@ const BRIDGE_ONLY_PATHS =
 // and as fallback
 const publicFetch = (url: string): Promise<any> => {
   const wwwUrl = toWwwJsonUrl(url)
-  if (
-    BRIDGE_ONLY_PATHS.test(new URL(wwwUrl).pathname) ||
-    (jsonpRecentlyBlocked() && extensionSupportsBridge())
-  ) {
+  // No JSONP for these, even when the bridge refuses one or is missing: the
+  // try would fail, and with the extension that failure would send every read
+  // to the bridge first for 10 minutes
+  if (BRIDGE_ONLY_PATHS.test(new URL(wwwUrl).pathname)) {
+    return bridgeFetch(wwwUrl)
+  }
+  if (jsonpRecentlyBlocked() && extensionSupportsBridge()) {
     return bridgeFetch(wwwUrl).catch(() =>
       jsonpFetch(wwwUrl).then(jsonpResponse)
     )

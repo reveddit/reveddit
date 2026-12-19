@@ -5,7 +5,7 @@
 // the fallback if reddit removes JSONP. The extension protects the user's own
 // monitoring: it refuses with rate_limited/busy/budget_exhausted rather than
 // queueing, and this client then falls back to JSONP (jsonp.ts), which spends
-// the page's own budget instead.
+// the page's own budget instead, for the reads JSONP can serve.
 //
 // Two transports, one message shape:
 // - Chrome/Edge: chrome.runtime.sendMessage(EXTENSION_ID, ...) via
@@ -241,7 +241,7 @@ export const bridgeFetch = async (
     // rate_limited | busy | budget_exhausted | not_logged_in (no reddit login
     // in this browser; ConnectError says so) | no_identity (older versions) |
     // invalid url | http failure — the extension exists but declined; the
-    // caller falls back to JSONP
+    // caller falls back to JSONP where JSONP can serve the read
     recordTransport('bridge', `refused (${resp.error || resp.status})`)
     throw new Error(`bridge refused: ${resp.error || resp.status}`)
   }
