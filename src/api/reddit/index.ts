@@ -61,11 +61,57 @@ export const getModeratedSubreddits = async user => {
   })
 }
 
+const userAboutUrl = user => www_reddit_slash + `user/${user}/about/.json`
+
 export const getUserAbout = async user => {
-  const host = www_reddit_slash
-  const url = host + `user/${user}/about/.json`
-  const auth = await getAuth(host)
-  return fetchWithCache(url, auth, 60 * 60 * 24).then(data => data.data)
+  const auth = await getAuth(www_reddit_slash)
+  return fetchWithCache(userAboutUrl(user), auth, 60 * 60 * 24, () =>
+    markServed(user)
+  ).then(data => data.data)
+}
+
+// When Reddit last served each account's listing or about to this page. A
+// read that fails minutes after that says more about the read than about the
+// account, so queryUserPage doesn't check whether the account is gone then.
+// Names are kept lowercased and as strings: thread pages pass an all-digit
+// name as a number (ifNumParseInt).
+const servedAt = new Map<string, number>()
+const SERVED_RECENTLY_MS = 10 * 60 * 1000
+const servedKey = user => String(user).toLowerCase()
+const markServed = user => servedAt.set(servedKey(user), Date.now())
+const servedRecently = user =>
+  Date.now() - (servedAt.get(servedKey(user)) ?? -Infinity) < SERVED_RECENTLY_MS
+
+// An account's about as Reddit serves it now, or null when the read fails.
+// getUserAbout can't say: it keeps the about for a day, and hands back that
+// copy when a read fails, so an account seen healthy then still looks healthy
+// once it's shadowbanned or deleted.
+const getUserAboutNow = async user => {
+  const auth = await getAuth(www_reddit_slash)
+  return redditFetch(userAboutUrl(user), auth)
+    .then(response => (response.ok ? response.json() : null))
+    .then(results => {
+      const about = results?.data ?? null
+      if (about) {
+        markServed(user)
+      }
+      return about
+    })
+    .catch(() => null)
+}
+
+// Whether Reddit serves a known post over www now, as an account's listing
+// goes: a key that answers says nothing of those transports. Not through
+// redditLimiter: the check also runs inside that queue's jobs (thread.ts,
+// RestoreComment.tsx), and jobs that wait for a place in the queue while
+// holding one can end up holding them all.
+const redditServesPosts = () => {
+  const params = { id: 't3_1a2b3c', raw_json: 1 }
+  const url = www_reddit_slash + 'api/info.json?' + paramString(params)
+  return getAuth(www_reddit_slash)
+    .then(auth => query(url, auth, 'name', {}))
+    .then(results => Object.keys(results).length > 0)
+    .catch(() => false)
 }
 
 export const getSubredditAbout = subreddit => {
@@ -292,28 +338,23 @@ export const queryUserPage = async ({
     // whatever the key's rest says by now.
     // JSONP hides the HTTP status, so distinguish "account gone" (about.json
     // also fails: nonexistent, suspended, or shadowbanned) from a transient
-    // failure (about.json succeeds) to keep the shadowban-check flow working
-    const about = await getUserAbout(user).catch(() => null)
-    if (!about) {
-      // control request: only report account-gone when reddit is otherwise
-      // reachable, else a rate-limited IP (e.g. CGNAT/cellular) would
-      // misreport every account as possibly shadowbanned. Over www, as the
-      // listing went: a key that answers says nothing of those transports.
-      const controlOk = await queryByID(
-        ['t3_1a2b3c'],
-        'name',
-        {},
-        www_reddit_slash
-      )
-        .then(r => Object.keys(r).length > 0)
-        .catch(() => false)
-      if (controlOk) {
-        return { ...EmptyUserPageResult, error: 404, message: 'Not Found' }
-      }
+    // failure (about.json succeeds) to keep the shadowban-check flow working.
+    if (servedRecently(user)) {
+      return e
+    }
+    // Read now: getUserAbout's copy can be from before the account was
+    // shadowbanned or deleted.
+    const about = await getUserAboutNow(user)
+    // control request: only report account-gone when reddit is otherwise
+    // reachable, else a rate-limited IP (e.g. CGNAT/cellular) would
+    // misreport every account as possibly shadowbanned.
+    if (!about && (await redditServesPosts())) {
+      return { ...EmptyUserPageResult, error: 404, message: 'Not Found' }
     }
     return e
   }
   if (json.data?.children) {
+    markServed(user)
     return {
       items: json.data.children.map(item => item.data),
       after: json.data.after,

@@ -116,6 +116,11 @@ const listing = (children: any[]) => ({
   data: { after: null, children },
 })
 
+// Accounts Reddit stopped showing during a test: shadowbanned or deleted since
+// the visitor last opened them, or answers that failed for a while. Reads of
+// them fail.
+const GONE = new Set<string>()
+
 // What reddit serves for a read, on either host: undefined when it refuses
 // (a suspended account's listing, a private subreddit)
 const content = (url: string): any => {
@@ -154,7 +159,7 @@ const content = (url: string): any => {
   }
   if (parts[0] === 'user') {
     const [, user, what] = parts
-    if (user.startsWith('suspended')) {
+    if (user.startsWith('suspended') || GONE.has(user)) {
       return undefined
     }
     if (what === 'about') {
@@ -251,9 +256,11 @@ const load = async ({
   jsonp = true,
   // how long JSONP takes to answer a URL; the page gives up after 20 s
   jsonpDelay = (_url: string): number => 0,
+  // what the browser keeps in localStorage: an earlier load's, to open the
+  // site again in the same browser
+  store = new Map<string, string>(),
 } = {}) => {
   vi.resetModules()
-  const store = new Map<string, string>()
   if (key) {
     store.set('REVEDDIT_USER_CUSTOM_CLIENT_ID', JSON.stringify(key))
   }
@@ -395,7 +402,7 @@ const load = async ({
   })
   const reddit = await import('./index')
   const status = await import('./status')
-  return { reddit, status, sent, win, net }
+  return { reddit, status, sent, win, net, store }
 }
 
 // Runs the page's timers until the read settles. The vite config parses .ts
@@ -427,6 +434,7 @@ afterEach(() => {
   vi.clearAllTimers()
   vi.useRealTimers()
   vi.unstubAllGlobals()
+  GONE.clear()
 })
 
 type Reddit = Awaited<ReturnType<typeof load>>['reddit']
@@ -570,6 +578,31 @@ describe("what JSONP can't serve", () => {
     expect(page.sent.jsonp).toEqual([WWW + 'api/info.json?id=t1_c1&raw_json=1'])
     expect(bridge.urls.filter(url => url.includes('api/info'))).toEqual([])
   })
+
+  // The extension refuses a read when Reddit answers it with an error, when
+  // it stays busy, or when its monitoring budget is spent
+  it.each([
+    ['the extension refuses them', true],
+    ['the extension is missing', false],
+  ])(
+    'leaves JSONP untried when %s, so the next read still tries it first',
+    async (_why, extension) => {
+      const page = await load({ key: null, extension })
+      bridge.answer = url => (NOT_JSONP.test(url) ? undefined : content(url))
+      await outcome(page.reddit.getModeratedSubreddits('someone'))
+      await outcome(page.reddit.getModlogsComments({ subreddit: 'sub' }))
+      await outcome(page.reddit.getAuthorInfoByName(['t2_a']))
+      await outcome(page.reddit.usernameAvailable('someone'))
+      expect(bridge.urls.length).toBeGreaterThan(0)
+      expect(page.sent.jsonp).toEqual([])
+      expect(page.status.getTransportStatus('jsonp')).toBe('untried')
+      await run(page.reddit.getItems({ ids: ['t1_c1'] }))
+      expect(page.sent.jsonp).toEqual([
+        WWW + 'api/info.json?id=t1_c1&raw_json=1',
+      ])
+      expect(bridge.urls.filter(url => url.includes('api/info'))).toEqual([])
+    }
+  )
 })
 
 describe('a key Reddit still accepts', () => {
@@ -1189,5 +1222,268 @@ describe('the check whether an account is gone', () => {
     // what a visitor without a key gets
     expect(opened.state().userIssueDescription).toBe('deleted_shadowbanned')
     expect(bridge.urls).toContain(CONTROL)
+  })
+
+  // A browser that opened an account's page keeps its about for a day
+  // (getUserAbout), and hands that copy back while reads of it fail. The
+  // account can be shadowbanned or deleted in the meantime. The check must
+  // then see what a browser that never opened the page sees.
+  describe('of an account seen healthy on an earlier visit', () => {
+    const HOUR = 60 * MINUTE
+    const VISITORS: Array<[string, Parameters<typeof load>[0]]> = [
+      ['without a key', { key: null }],
+      ['without a key or the extension', { key: null, extension: false }],
+      ['whose key Reddit refuses', { refusal: { reads: 403 } }],
+      [
+        'whose key rests after a network error',
+        { refusal: { reads: new TypeError('Failed to fetch') } },
+      ],
+    ]
+    const LATER: Array<[string, number]> = [
+      ['an hour', HOUR],
+      // past the day the copy is kept for
+      ['a day and an hour', 25 * HOUR],
+    ]
+
+    // Opens u/flipper while it's healthy, then again `ms` later in the same
+    // browser, opened as `again` says
+    const visitTwice = async ({
+      first = {} as Parameters<typeof load>[0],
+      again = first,
+      ms = HOUR,
+      gone = true,
+    }) => {
+      const page = await load(first)
+      const opened = await openUserPage('flipper')
+      await run(opened.done)
+      expect(opened.state().items.map(item => item.name)).toEqual(['t1_c1'])
+      if (gone) {
+        GONE.add('flipper')
+      }
+      vi.setSystemTime(Date.now() + ms)
+      const later = await load({ ...again, store: page.store })
+      const reopened = await openUserPage('flipper')
+      await run(reopened.done)
+      return { state: reopened.state(), later }
+    }
+
+    it.each(
+      VISITORS.flatMap(([who, options]) =>
+        LATER.map(([when, ms]) => [who, when, options, ms] as const)
+      )
+    )(
+      'reports it gone to a visitor %s, %s later',
+      async (_who, _when, first, ms) => {
+        const { state } = await visitTwice({ first, ms })
+        expect(state.userIssueDescription).toBe('deleted_shadowbanned')
+      }
+    )
+
+    it('still leaves the error when Reddit is out of reach', async () => {
+      const { state } = await visitTwice({
+        first: { key: null },
+        again: { key: null, extension: false, jsonp: false },
+        gone: false,
+      })
+      expect(state.userIssueDescription).toBe('transport_failed')
+    })
+
+    it('still leaves the error, with no control read, when only the listing fails', async () => {
+      // no extension, and the listing takes longer than JSONP waits
+      const { state, later } = await visitTwice({
+        first: { key: null },
+        again: {
+          key: null,
+          extension: false,
+          jsonpDelay: url => (url.includes('/comments.json') ? 25 * SECOND : 0),
+        },
+        gone: false,
+      })
+      expect(state.userIssueDescription).toBe('transport_failed')
+      expect(later.sent.jsonp).toContain(about('flipper'))
+      expect(later.sent.jsonp).not.toContain(CONTROL)
+    })
+  })
+
+  // Reads that fail minutes after Reddit served the account to this page, its
+  // listing or its about, are failed reads: the page leaves the error and
+  // checks nothing. Past 10 minutes it checks again.
+  describe('of an account Reddit served to this page minutes ago', () => {
+    const NOT_FOUND = {
+      items: [],
+      after: null,
+      error: 404,
+      message: 'Not Found',
+    }
+
+    // The page asks for an account's comments, by default u/flipper's next
+    // page: what it gets, and the reads it sends for them
+    const ask = async (
+      page: Awaited<ReturnType<typeof load>>,
+      { user = 'flipper' as any, after = 't1_c1' } = {}
+    ) => {
+      const sent = page.sent.jsonp.length
+      const asked = bridge.urls.length
+      const result: any = await run(
+        page.reddit.queryUserPage({ user, kind: 'comments', after })
+      )
+      return {
+        result,
+        reads: [...page.sent.jsonp.slice(sent), ...bridge.urls.slice(asked)],
+      }
+    }
+
+    // A browser that opened u/flipper an hour ago keeps its about, so the page
+    // doesn't read it when it opens the account again
+    const returning = async (again: Parameters<typeof load>[0] = {}) => {
+      const earlier = await load({ key: null })
+      const opened = await openUserPage('flipper')
+      await run(opened.done)
+      vi.setSystemTime(Date.now() + 60 * MINUTE)
+      return load({ key: null, ...again, store: earlier.store })
+    }
+
+    it('leaves the error, with no check, when its next page fails minutes after its listing', async () => {
+      const page = await returning()
+      const opened = await openUserPage('flipper')
+      await run(opened.done)
+      expect(opened.state().items.map(item => item.name)).toEqual(['t1_c1'])
+      expect(page.sent.jsonp).not.toContain(about('flipper'))
+      // reads of u/flipper fail from here on
+      GONE.add('flipper')
+      await vi.advanceTimersByTimeAsync(5 * MINUTE)
+      const { result, reads } = await ask(page)
+      expect(result).toBeInstanceOf(Error)
+      expect(reads).not.toContain(about('flipper'))
+      expect(reads).not.toContain(CONTROL)
+    })
+
+    it('leaves the error, with no check, when its listing fails after the page read its about', async () => {
+      // no extension. The listing takes longer than JSONP waits, and so does
+      // every read of the about after the page's own
+      let abouts = 0
+      const page = await load({
+        key: null,
+        extension: false,
+        jsonpDelay: url =>
+          url.includes('/comments.json') ||
+          (url.includes('/about/') && abouts++ > 0)
+            ? 25 * SECOND
+            : 0,
+      })
+      const opened = await openUserPage('flipper')
+      // past a check's reads, each given up on after 20 s
+      await vi.advanceTimersByTimeAsync(2 * MINUTE)
+      await run(opened.done)
+      expect(opened.state().userIssueDescription).toBe('transport_failed')
+      expect(page.sent.jsonp.filter(url => url === about('flipper'))).toEqual([
+        about('flipper'),
+      ])
+      expect(page.sent.jsonp).not.toContain(CONTROL)
+    })
+
+    it("doesn't check again minutes after a check read its about", async () => {
+      // no extension, and the listing takes longer than JSONP waits
+      const page = await returning({
+        extension: false,
+        jsonpDelay: url => (url.includes('/comments.json') ? 25 * SECOND : 0),
+      })
+      const opened = await openUserPage('flipper')
+      await run(opened.done)
+      expect(opened.state().userIssueDescription).toBe('transport_failed')
+      expect(page.sent.jsonp).toContain(about('flipper'))
+      GONE.add('flipper')
+      await vi.advanceTimersByTimeAsync(5 * MINUTE)
+      const { result, reads } = await ask(page, { after: '' })
+      expect(result).toBeInstanceOf(Error)
+      expect(reads).not.toContain(about('flipper'))
+      expect(reads).not.toContain(CONTROL)
+    })
+
+    it.each([
+      ['all digits, which thread pages pass as a number', 12345, '12345'],
+      ['spelled in another case', 'Flipper', 'flipper'],
+    ])('remembers an account whose name is %s', async (_how, first, later) => {
+      const page = await load({ key: null })
+      const listed = await ask(page, { user: first, after: '' })
+      expect(listed.result.items.map(item => item.name)).toEqual(['t1_c1'])
+      GONE.add(later)
+      await vi.advanceTimersByTimeAsync(5 * MINUTE)
+      const { result, reads } = await ask(page, { user: later })
+      expect(result).toBeInstanceOf(Error)
+      expect(reads).not.toContain(about(later))
+      expect(reads).not.toContain(CONTROL)
+    })
+
+    it('counts the minutes from the last time Reddit served it', async () => {
+      const page = await load({ key: null })
+      const opened = await openUserPage('flipper')
+      await run(opened.done)
+      // its next page, 8 minutes later
+      await vi.advanceTimersByTimeAsync(8 * MINUTE)
+      const next = await ask(page)
+      expect(next.result.items.map(item => item.name)).toEqual(['t1_c1'])
+      GONE.add('flipper')
+      await vi.advanceTimersByTimeAsync(5 * MINUTE)
+      const { result, reads } = await ask(page)
+      expect(result).toBeInstanceOf(Error)
+      expect(reads).not.toContain(CONTROL)
+    })
+
+    it('checks again once 10 minutes have passed', async () => {
+      const page = await load({ key: null })
+      const opened = await openUserPage('flipper')
+      await run(opened.done)
+      expect(opened.state().items.map(item => item.name)).toEqual(['t1_c1'])
+      GONE.add('flipper')
+      await vi.advanceTimersByTimeAsync(11 * MINUTE)
+      expect((await ask(page)).result).toEqual(NOT_FOUND)
+    })
+
+    it('still reports an account gone when asked again minutes later', async () => {
+      const page = await load({ key: null })
+      GONE.add('flipper')
+      expect((await ask(page, { after: '' })).result).toEqual(NOT_FOUND)
+      await vi.advanceTimersByTimeAsync(5 * MINUTE)
+      expect((await ask(page, { after: '' })).result).toEqual(NOT_FOUND)
+    })
+
+    it('remembers each account apart', async () => {
+      const page = await load({ key: null })
+      const opened = await openUserPage('flipper')
+      await run(opened.done)
+      expect(opened.state().items.map(item => item.name)).toEqual(['t1_c1'])
+      GONE.add('another')
+      await vi.advanceTimersByTimeAsync(5 * MINUTE)
+      const { result } = await ask(page, { user: 'another', after: '' })
+      expect(result).toEqual(NOT_FOUND)
+    })
+  })
+
+  it('finishes checks that run inside the queue of reads, however many run together', async () => {
+    // thread pages and Search all open accounts inside redditLimiter's jobs.
+    // As many as it runs at once, every one of them gone
+    const page = await load({ key: null, extension: false })
+    const { redditLimiter } = await import('api/common')
+    const users = Array.from({ length: 30 }, (_, i) => `suspended${i}`)
+    const results: any[] = []
+    users.forEach(user =>
+      redditLimiter
+        .schedule(() => page.reddit.queryUserPage({ user, kind: 'comments' }))
+        .then(result => results.push(result))
+    )
+    await vi.advanceTimersByTimeAsync(2 * MINUTE)
+    expect(results).toEqual(
+      users.map(() => ({
+        items: [],
+        after: null,
+        error: 404,
+        message: 'Not Found',
+      }))
+    )
+    // each check's own control read, outside the queue
+    expect(page.sent.jsonp.filter(url => url === CONTROL)).toHaveLength(
+      users.length
+    )
   })
 })

@@ -19,9 +19,9 @@ const MAX_URLS_IN_CACHE = 30
 //     updated: ... ,
 //   }
 // }
-export const fetchWithCache = async (url, options, age) => {
-  let fetch_cache = get(FETCH_CACHE, {})
-  const url_cache = fetch_cache[url] || {}
+// onRead runs when Reddit answers, not when a kept copy stands in
+export const fetchWithCache = async (url, options, age, onRead = () => {}) => {
+  const url_cache = get(FETCH_CACHE, {})[url] || {}
   const now = getNow()
   // only fetch data if it's older than age seconds
   if (!url_cache?.updated || now - url_cache.updated > age) {
@@ -31,29 +31,32 @@ export const fetchWithCache = async (url, options, age) => {
           // return stale data (or undefined) if fetch fails
           return url_cache.data
         }
-        return response.json()
+        return response.json().then(json => {
+          onRead()
+          return json
+        })
       })
       .catch(() => {
         return url_cache.data
       })
     if (url_cache.data) {
-      fetch_cache = Object.entries(fetch_cache)
-        .sort(
-          ([_akey, a]: [string, any], [_bkey, b]: [string, any]) =>
-            b.updated - a.updated
-        )
-        .slice(0, MAX_URLS_IN_CACHE - 1)
-        .reduce((obj, item) => {
-          obj[item[0]] = item[1]
-          return obj
-        }, {})
       url_cache.updated = now
       // get() again to reduce overwrites caused by simultaneous fetch. Seems to work.
       // Could guarantee no issue by storing data in separate keys, and
       // tracking & deleting old items by using a common key prefix.
-      fetch_cache = get(FETCH_CACHE, {})
-      fetch_cache[url] = url_cache
-      put(FETCH_CACHE, fetch_cache)
+      // Keep the newest copies, this one among them.
+      const newest = Object.entries(get(FETCH_CACHE, {}))
+        .filter(([key]) => key !== url)
+        .sort(
+          ([_akey, a]: [string, any], [_bkey, b]: [string, any]) =>
+            (b?.updated || 0) - (a?.updated || 0)
+        )
+        .slice(0, MAX_URLS_IN_CACHE - 1)
+      try {
+        put(FETCH_CACHE, Object.fromEntries([...newest, [url, url_cache]]))
+      } catch {
+        // localStorage is full: the page still gets the read
+      }
     }
   }
   return url_cache.data || {}
