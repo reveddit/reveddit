@@ -18,8 +18,6 @@ import { getModerators } from 'api/reveddit'
 
 const https = 'https://'
 export const oauth_reddit = https + 'oauth.reddit.com/'
-// With a user's API key, reads go to oauth.reddit.com until one fails there
-let can_use_oauth_reddit = true
 export const www_reddit = https + 'www.reddit.com'
 export const www_reddit_slash = www_reddit + '/'
 export const old_reddit = https + 'old.reddit.com'
@@ -252,9 +250,10 @@ export const kindsReverse = {
 const getHost = () => {
   // Reddit deleted Reveddit's API apps in 2026: no token for oauth.reddit.com.
   // All requests go to www.reddit.com over JSONP (jsonp.ts), unless the user
-  // supplied an API key in Settings: then to oauth.reddit.com until a read
-  // fails there.
-  if (!getCustomClientID() || !can_use_oauth_reddit) {
+  // supplied an API key in Settings: then to oauth.reddit.com until Reddit
+  // refuses the key's mint or a read with it, and not while the key rests
+  // after a network error (redditFetch).
+  if (!getCustomClientID() || customKeyMintFailed()) {
     return www_reddit_slash
   }
   return oauth_reddit
@@ -287,10 +286,8 @@ export const queryUserPage = async ({
       auth
     )
   } catch (e: any) {
-    if (host !== www_reddit_slash && e.message !== 'Forbidden') {
-      can_use_oauth_reddit = false
-      return queryUserPage({ user, kind, ...params }) // host will be www_reddit_slash for this query
-    }
+    // a read the key was refused for already went to the public transports
+    // (redditFetch), so this failure is theirs
     if (!getCustomClientID() || customKeyMintFailed()) {
       // JSONP hides the HTTP status, so distinguish "account gone" (about.json
       // also fails: nonexistent, suspended, or shadowbanned) from a transient
@@ -350,22 +347,11 @@ const queryByID = async (
   if (host === www_reddit_slash) {
     path += '.json'
   }
-  const queryForHost = host =>
-    query(host + path + '?' + paramString(params), auth, key, results)
+  // a refused key's read goes to the public transports in redditFetch
+  const url = host + path + '?' + paramString(params)
   return redditLimiter
-    .schedule(() => queryForHost(host))
-    .catch(e => {
-      // the oauth retry can only succeed when a user API key can mint a token
-      if (
-        host !== oauth_reddit &&
-        e.message !== 'Forbidden' &&
-        getCustomClientID()
-      ) {
-        can_use_oauth_reddit = false
-        return queryForHost(oauth_reddit).catch(errorHandler)
-      }
-      return errorHandler(e)
-    })
+    .schedule(() => query(url, auth, key, results))
+    .catch(errorHandler)
 }
 
 const getNumberFromHeader = (response, header) =>
@@ -387,7 +373,8 @@ export const fetchRatelimitHeaders = async () => {
     const reset = getNumberFromHeader(response, 'X-Ratelimit-Reset')
     const remaining = getNumberFromHeader(response, 'X-Ratelimit-Remaining')
     const used = getNumberFromHeader(response, 'X-Ratelimit-Used')
-    if (reset) {
+    // a refusal's headers would hold back reads that no longer use the key
+    if (reset && response.status !== 401 && response.status !== 403) {
       return { reset, remaining, used }
     }
   } catch {

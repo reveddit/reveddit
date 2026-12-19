@@ -1,6 +1,12 @@
 import { getCustomClientID } from 'utils'
 import { bridgeFetch, extensionSupportsBridge } from './bridge'
-import { customKeyMintFailed } from './auth'
+import {
+  customKeyAnswered,
+  customKeyMintFailed,
+  customKeyRefused,
+  markCustomKeyDead,
+  pauseCustomKey,
+} from './auth'
 import { recordTransport } from './status'
 
 // In 2026 Reddit deleted Reveddit's registered API apps (token requests 401
@@ -219,35 +225,9 @@ const jsonpResponse = (data: any) => ({
 const BRIDGE_ONLY_PATHS =
   /\/(api\/(user_data_by_account_ids|username_available|morechildren)|moderated_subreddits|about\/(log|spam))\.json$/
 
-// Drop-in replacement for window.fetch on reddit URLs. With a user-supplied
-// API key (Settings), oauth.reddit.com requests keep using real fetch, which
-// still has healthy CORS; only the token mint died. Everything else
-// reddit-bound goes over JSONP, with the extension bridge (bridge.ts) for
-// what JSONP cannot serve and as fallback. Non-reddit URLs pass through.
-export const redditFetch = (url: string, init: any = {}): Promise<any> => {
-  const is_oauth = url.startsWith(oauth_reddit)
-  const is_www = url.startsWith(www_reddit_slash)
-  if (!is_oauth && !is_www) {
-    return window.fetch(url, init)
-  }
-  // a dead key (mint refused) falls through to the public transports below
-  if (is_oauth && getCustomClientID() && !customKeyMintFailed()) {
-    // record the outcome so the connect-error status line can name a key-path
-    // failure (dead key, network) instead of showing every transport untried
-    return window.fetch(url, init).then(
-      response => {
-        recordTransport(
-          'apikey',
-          response.ok ? 'ok' : `HTTP ${response.status}`
-        )
-        return response
-      },
-      e => {
-        recordTransport('apikey', 'network error')
-        throw e
-      }
-    )
-  }
+// JSONP, with the extension bridge (bridge.ts) for what JSONP cannot serve
+// and as fallback
+const publicFetch = (url: string): Promise<any> => {
   const wwwUrl = toWwwJsonUrl(url)
   if (
     BRIDGE_ONLY_PATHS.test(new URL(wwwUrl).pathname) ||
@@ -260,4 +240,84 @@ export const redditFetch = (url: string, init: any = {}): Promise<any> => {
   return jsonpFetch(wwwUrl)
     .then(jsonpResponse)
     .catch(e => bridgeFetch(wwwUrl).catch(() => Promise.reject(e)))
+}
+
+// A 403 can be the read's own answer (a suspended account's listing, a
+// private or quarantined subreddit) or Reddit refusing the key. A read any
+// working key gets tells them apart; refusals that arrive together share one
+// check.
+const KEY_CHECK_URL = oauth_reddit + 'api/info?id=t3_1a2b3c'
+let keyCheck: Promise<boolean> | null = null
+const keyRefused = (init: any): Promise<boolean> => {
+  if (!keyCheck) {
+    keyCheck = window
+      .fetch(KEY_CHECK_URL, { headers: init.headers })
+      .then(
+        response => {
+          customKeyAnswered()
+          return response.status === 401 || response.status === 403
+        },
+        () => true
+      )
+      .finally(() => {
+        keyCheck = null
+      })
+  }
+  return keyCheck
+}
+
+// Drop-in replacement for window.fetch on reddit URLs. With a user-supplied
+// API key (Settings), oauth.reddit.com requests use real fetch until Reddit
+// refuses the key: its token mint (auth.ts), or a read answered 401, or 403
+// when the key check agrees. That read and every later one then go over the
+// public transports. A read that fails as a network error goes over them too.
+// That is how a refusal without CORS headers arrives, but also an offline
+// moment, a network change, or a 429 or 5xx without CORS headers, so the key
+// only rests (pauseCustomKey, auth.ts): a minute at first, longer while it
+// keeps failing. Any answer the page can read from the key ends the rest. A
+// 429 is a rate limit, not a refusal, and reaches the caller as before.
+// Everything else reddit-bound goes over JSONP, with the extension bridge for
+// what JSONP cannot serve and as fallback. Non-reddit URLs pass through.
+export const redditFetch = (url: string, init: any = {}): Promise<any> => {
+  const is_oauth = url.startsWith(oauth_reddit)
+  const is_www = url.startsWith(www_reddit_slash)
+  if (!is_oauth && !is_www) {
+    return window.fetch(url, init)
+  }
+  // a dead key (its mint or a read refused) or a resting one goes to the
+  // public transports
+  if (is_oauth && getCustomClientID() && !customKeyMintFailed()) {
+    const refused = () => {
+      markCustomKeyDead()
+      return publicFetch(url)
+    }
+    // record the outcome so the connect-error status line can name a key-path
+    // failure (dead key, network) instead of showing every transport untried
+    return window.fetch(url, init).then(
+      async response => {
+        // an answer the page can read, whatever its status, ends a rest
+        customKeyAnswered()
+        recordTransport(
+          'apikey',
+          response.ok ? 'ok' : `HTTP ${response.status}`
+        )
+        // a 403 that arrives after another read found the key refused needs
+        // no check of its own; one that arrives while the key rests does
+        if (
+          response.status === 401 ||
+          (response.status === 403 &&
+            (customKeyRefused() || (await keyRefused(init))))
+        ) {
+          return refused()
+        }
+        return response
+      },
+      () => {
+        recordTransport('apikey', 'network error')
+        pauseCustomKey()
+        return publicFetch(url)
+      }
+    )
+  }
+  return publicFetch(url)
 }
