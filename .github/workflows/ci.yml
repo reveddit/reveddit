@@ -34,6 +34,8 @@ jobs:
   socket-firewall:
     # Install-time malware gate: blocks known-malicious packages before fetch.
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@v5
 
@@ -43,8 +45,15 @@ jobs:
 
       - run: corepack enable
 
+      # Socket's own action installs a pinned firewall version with pinned
+      # checksums, retries and a mirror. The npm wrapper it replaces asked
+      # GitHub's API anonymously for the latest release on every run, and the
+      # job failed whenever GitHub refused or timed out.
       - name: Install Socket Firewall
-        run: npm install -g sfw
+        uses: socketdev/action@9ba0dc64cc8718a5e775c1cbcad779f4788bf6a6 # v1.4.0
+        with:
+          mode: firewall-free
+          shims: false
 
       - name: Install dependencies through Socket Firewall
         run: sfw yarn install --immutable
