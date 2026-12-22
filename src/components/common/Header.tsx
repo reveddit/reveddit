@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react'
-import { Link, useParams, useNavigate } from 'react-router-dom'
+import { Link, useParams } from 'react-router-dom'
 import { useGlobalStore } from 'state'
 import { Shuffle, TwitterWhite } from 'components/common/svg'
 import { usePageType } from 'contexts/page'
@@ -24,13 +24,7 @@ const toggleTheme = () => {
 const Header = props => {
   const global = useGlobalStore()
   const params = useParams()
-  const navigate = useNavigate()
   const match = { params }
-  const history = {
-    push: (to: string, state?: any) => navigate(to, { state }),
-    replace: (to: string, state?: any) =>
-      navigate(to, { replace: true, state }),
-  }
 
   const [entity_name, setEntityName] = useState(() => getEntityName(params))
   const [random, setRandom] = useState(false)
@@ -38,6 +32,20 @@ const Header = props => {
 
   useEffect(() => {
     setEntityName(getEntityName(params))
+    // Back can show this page as it was left: with the next name in the box,
+    // about to go to a random user, or with a read that leaving cut short
+    const onPageShow = e => {
+      if (e.persisted) {
+        const { storedPage, loading } = global.getState()
+        if (storedPage && loading) {
+          window.location.reload()
+        }
+        setEntityName(getEntityName(params))
+        setRandom(false)
+      }
+    }
+    window.addEventListener('pageshow', onPageShow)
+    return () => window.removeEventListener('pageshow', onPageShow)
   }, [params.user, params.subreddit, params.domain])
 
   const getForm = (
@@ -102,7 +110,8 @@ const Header = props => {
       val = (pair[1] as string).trim().toLowerCase()
     if (val !== '' && (page_type === 'thread' || val !== defaultValue)) {
       setEntityName(val)
-      history.push(`/${key}/${val}`)
+      // can't use history.push here b/c it won't reset state
+      window.location.href = `/${key}/${val}`
     }
   }
   const onClick = (e, defaultValue) => {

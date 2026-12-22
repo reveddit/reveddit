@@ -339,6 +339,9 @@ const About = ({ ...props }) => {
     )
   }
   useEffect(() => {
+    // A page loaded before this one loses its authors to those of the quotes,
+    // so it has to load again
+    global.setState({ storedPage: '' })
     getWhatPeopleSay().then(({ authors, reddit, pushshift, moderators }) => {
       const combined = combinePushshiftAndRedditComments(
         pushshift.comments,

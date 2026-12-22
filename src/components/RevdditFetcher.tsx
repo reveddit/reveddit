@@ -405,6 +405,21 @@ export const withFetch = WrappedComponent => {
       if (page_title) {
         document.title = page_title
       }
+      const page = [page_type, subreddit, domain, user, kind, threadID].join()
+      const { storedPage, error, threadPost } = global.getState()
+      if (storedPage === page && !error) {
+        // back here, e.g. from the F.A.Q.: it's all in the store, or on its way
+        if (threadPost.title) {
+          document.title = threadPost.title
+        }
+        return
+      }
+      if (storedPage !== undefined) {
+        // loading adds to what the store has, so start over with an empty one
+        window.location.reload()
+        return
+      }
+      global.setState({ storedPage: page })
       const archive_times_promise: Promise<any> = Promise.resolve({})
       global.setQueryParamsFromSavedDefaults(page_type)
       const allQueryParams = create_qparams()

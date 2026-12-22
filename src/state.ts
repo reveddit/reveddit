@@ -76,6 +76,8 @@ export interface GlobalState {
   statusImage: string | undefined
   loading: boolean
   error: boolean
+  /** The page whose data this is. undefined: no page's yet, '': the home page's too */
+  storedPage: string | undefined
   userIssueDescription: string
   id: string
   context: string
@@ -505,6 +507,7 @@ const initialState: GlobalState = {
   statusImage: undefined,
   loading: false,
   error: false,
+  storedPage: undefined,
   userIssueDescription: '',
   id: '',
   context: '',
