@@ -13,9 +13,6 @@ export const meta = {
     img: '/images/firefox-addon.png',
     att: 'f',
   },
-  subscribe: {
-    img: '/images/ext-subscribe.png',
-  },
 }
 
 export const bookmarklet = (

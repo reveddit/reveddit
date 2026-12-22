@@ -33,8 +33,6 @@ import {
 import { COLLAPSED, ORPHANED } from 'components/common/RemovedBy'
 import {
   jumpToHash,
-  get,
-  put,
   itemIsActioned,
   itemIsCollapsed,
   commentIsOrphaned,
@@ -47,7 +45,6 @@ import {
 } from 'utils'
 import { getAuthorInfoByName } from 'api/reddit'
 import { getAuth } from 'api/reddit/auth'
-import { meta } from 'pages/about/AddOns'
 import { Notice } from 'components/common/Notice'
 import { RedditOrLocalLink } from 'components/ui/Links'
 import BlankUser from 'components/BlankUser'
@@ -409,9 +406,6 @@ export const withFetch = WrappedComponent => {
         document.title = page_title
       }
       const archive_times_promise: Promise<any> = Promise.resolve({})
-      if (page_type === 'user') {
-        setTimeout(() => maybeShowSubscribeUserModal(props), 3000)
-      }
       global.setQueryParamsFromSavedDefaults(page_type)
       const allQueryParams = create_qparams()
       newUserModal(props)
@@ -590,33 +584,6 @@ export const withFetch = WrappedComponent => {
     )
   }
   return WithFetchComponent
-}
-
-const maybeShowSubscribeUserModal = props => {
-  const hasSeenSubscribeUserModal_text = 'hasSeenSubscribeUserModal'
-  const extensionSaysNoSubscriptions = get(
-    'extensionSaysNoSubscriptions',
-    false
-  )
-  const hasSeenSubscribeUserModal = get(hasSeenSubscribeUserModal_text, false)
-  if (extensionSaysNoSubscriptions && !hasSeenSubscribeUserModal) {
-    put(hasSeenSubscribeUserModal_text, true)
-    props.openGenericModal({
-      content: (
-        <>
-          <p>
-            To receive alerts when content from this user is removed, click
-            'subscribe' on the extension icon.
-          </p>
-          <img src={meta.subscribe.img} />
-          <p>
-            This pop-up appears once per session on user pages while there are
-            no subscriptions.
-          </p>
-        </>
-      ),
-    })
-  }
 }
 
 const handleError = (error, props) => {
