@@ -134,12 +134,11 @@ const UpdateHelp = props => {
       </ContentWithHeader>
       <ContentWithHeader header={`Stuck on version ${STUCK_MAX_VERSION}?`}>
         <p>
-          Around 1 in 5 Chrome installs stopped receiving updates in early
-          August 2026 and are frozen on version {STUCK_MAX_VERSION}, while
-          everyone else updates normally. Google's store is serving the update
-          correctly, so the failure happens on affected machines, and reports
-          from affected users are the fastest way to find the cause. Anything
-          newer than {STUCK_MAX_VERSION} means you are no longer stuck.
+          Google's store is serving the update correctly, so if your browser
+          keeps the extension on version {STUCK_MAX_VERSION}, the update is
+          failing on your computer. Your report is the fastest way to find the
+          cause. Anything newer than {STUCK_MAX_VERSION} means you are no longer
+          stuck.
         </p>
       </ContentWithHeader>
       <ContentWithHeader header="If it did not update, please tell us">
