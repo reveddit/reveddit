@@ -19,7 +19,7 @@ const About_extensionPrivacy = props => {
               fontSize: '0.9em',
             }}
           >
-            Last updated December 18, 2026
+            Last updated December 22, 2026
           </p>
           <p>
             This covers the <Link to="/add-ons/direct">Reveddit Real-Time</Link>{' '}
@@ -29,7 +29,7 @@ const About_extensionPrivacy = props => {
           <h3>What it keeps, in your browser</h3>
           <ul>
             <li>Your settings.</li>
-            <li>Your Reddit username, and any others you subscribe to.</li>
+            <li>Your Reddit username, and any others you follow or watch.</li>
             <li>
               The posts and comments it checks for you, with their text and a
               history of what happened to them.
@@ -108,9 +108,8 @@ const About_extensionPrivacy = props => {
             them again, in up to 50 MB of that space. Any other copy goes once
             you haven't seen it for 30 days (or 7 or 90, as you choose).
             Clearing your browser's history or site data doesn't remove them:
-            use "clear saved posts and comments" in the extension's options, or
-            forget a single copy, or all of a watched person's, on its removals
-            page.
+            clear them in the extension's options, or forget a single copy, or
+            all of a watched person's, on its removals page.
           </p>
           <p>
             A reveddit.com thread, profile or community page you open can ask

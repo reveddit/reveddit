@@ -83,7 +83,7 @@ const CommentButtonsHelp = (
                 comment addressed to the subreddit's moderators.
               </p>
               <p>
-                <b>subscribe:</b> When <ExtensionLink /> is installed, sends a
+                <b>follow:</b> When <ExtensionLink /> is installed, sends a
                 notification when this comment is removed, approved, locked or
                 unlocked.
               </p>
