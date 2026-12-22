@@ -207,7 +207,9 @@ export const getRevdditUserItems = async (
     const returnFunc = isFirstTimeLoading
       ? global.returnSuccess
       : global.setSuccess
-    return returnFunc()
+    const { items, error } = global.getState()
+    // With no items the page says "Error loading data.", so no green thumb
+    return returnFunc(items.length || error ? {} : { statusImage: undefined })
   })
 }
 
