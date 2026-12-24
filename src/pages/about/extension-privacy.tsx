@@ -19,7 +19,7 @@ const About_extensionPrivacy = props => {
               fontSize: '0.9em',
             }}
           >
-            Last updated December 22, 2026
+            Last updated December 24, 2026
           </p>
           <p>
             This covers the <Link to="/add-ons/direct">Reveddit Real-Time</Link>{' '}
@@ -164,11 +164,19 @@ const About_extensionPrivacy = props => {
             it set in the storage of reddit.com and reveddit.com pages, stay.
           </p>
           <p>
-            In Chrome and Edge, the feedback form that opens after you uninstall
-            it has its browser question filled in: your browser's name and
-            version, your system and the extension's version. Google, which
-            hosts the form, receives that with the page. Reveddit gets it only
-            if you send the form, and you can change or clear it first.
+            After you uninstall it, your browser opens a page on
+            feedback.reveddit.com that asks why. Opening it only adds one to a
+            count. If you answer, Reveddit keeps your answer with the time, your
+            browser's name and version, your system, the extension's version
+            (not in Firefox) and whether you press its link to add the extension
+            back, plus any words or email you add. The email is only used to
+            reply to you.
+          </p>
+          <p>
+            Versions 0.0.6.4 and older open a form on Google's site instead. In
+            Chrome and Edge, Google receives your browser's name and version,
+            your system and the extension's version with that page. Reveddit
+            gets them only if you send the form.
           </p>
           <h3>Questions</h3>
           <p>
