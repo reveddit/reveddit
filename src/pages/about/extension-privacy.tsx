@@ -83,10 +83,9 @@ const About_extensionPrivacy = props => {
               reveddit.com carry the ids or username they show.
             </li>
             <li>
-              The diagnostic log only leaves your browser if you copy it
-              yourself, for example into a problem report. A note you copy for
-              the author of a removed post or comment goes only where you paste
-              it.
+              The diagnostic log only leaves your browser if you send it with a
+              problem report or copy it yourself. A note you copy for the author
+              of a removed post or comment goes only where you paste it.
             </li>
           </ul>
           <h3>Posts and comments you read</h3>
@@ -155,6 +154,31 @@ const About_extensionPrivacy = props => {
             deleted, and the extension reads and keeps nothing more of theirs
             until you start again.
           </p>
+          <h3>Problem reports</h3>
+          <ul>
+            <li>
+              From version 0.0.6.5, "Report a problem" opens a form on
+              feedback.reveddit.com with some details filled in: the extension's
+              version, your browser, and the diagnostic log, which lists the ids
+              of your recent posts and comments. They never include your
+              username or login, but anyone can find your username from those
+              ids.
+            </li>
+            <li>
+              The details stay in your browser until you press Send. You can see
+              all of them on the form first, hide the ids, or leave the details
+              out.
+            </li>
+            <li>
+              A private report, and anything you add to it, is stored by the
+              form's site, on Cloudflare, and filed as an issue in a private
+              GitHub repository that only the developer can see.
+            </li>
+            <li>
+              A public report is a GitHub issue you post yourself, which anyone
+              can read. The ids are left out of it.
+            </li>
+          </ul>
           <h3>Removing it</h3>
           <p>
             Disconnecting the second account in the extension's options deletes
