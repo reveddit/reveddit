@@ -51,8 +51,8 @@ const About_redditLogin = props => {
           <h3>If something looks wrong</h3>
           <p>
             Use <b>report a problem</b> at the bottom of the extension's popup.
-            It opens a short GitHub form and copies the extension's diagnostic
-            log for you to paste.
+            It opens a short form, which shows how to send the extension's
+            diagnostic log along.
           </p>
         </ContentWithHeader>
       </Row>
