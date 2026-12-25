@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react'
+import React, { useEffect, useRef } from 'react'
 import {
   SimpleURLSearchParams,
   getCustomClientID,
@@ -6,6 +6,7 @@ import {
   isComment,
   now,
 } from 'utils'
+import { removedFilter_types } from 'state'
 import { Listing } from 'data_processing/listing'
 import { loadMoreUserItems } from 'data_processing/user'
 import { useExtensionStatus } from 'api/reddit/extensionStatus'
@@ -24,6 +25,7 @@ import { Icon } from 'components/ui/Icon'
 import { CopyButton } from 'components/ui/Links'
 import { EmptyUser, getAccountFacts } from './EmptyUser'
 import { EndOfList } from './EndOfList'
+import { HiddenAccount, getFoundHidden } from './HiddenAccount'
 import { useSearchUnderRemoved } from './SearchUnderRemoved'
 
 const POSTS = { one: 'post', many: 'posts' }
@@ -55,23 +57,37 @@ const getTimeCovered = ({
 }
 
 // Only the extension can tell which comments were removed, and only on the
-// visitor's own page. It doesn't say whose page it is, but it notes which of
-// the visitor's own comments it hasn't confirmed lately, and marks the ones it
-// knows were removed. What Reddit's staff removed says so on every page.
-// (A moderator sees marks on someone else's page too, for what was removed in
-// their own subreddits. This page can't tell those apart yet.)
-const isOwnPage = (items: any[]) =>
-  items.some(
-    item =>
-      item.reveddit_unverified ||
-      (isComment(item) && item.removed && !item.removedby_evil)
-  )
+// visitor's own page. Since 0.0.6.6 it says whether this is that page, and the
+// list is then read through it. Before, or while it doesn't know, its marks on
+// the items tell: it notes which of the visitor's own comments it hasn't
+// confirmed lately, and marks the ones it knows were removed. What Reddit's
+// staff removed says so on every page.
+// (A moderator gets marks on someone else's page too, for what was removed in
+// their own subreddits, so without the extension's word that page looks like
+// their own.)
+const showsRemovedComments = ({ items, whosePage, readAsOwner }) =>
+  whosePage.own !== 'no' &&
+  (readAsOwner ||
+    items.some(
+      item =>
+        item.reveddit_unverified ||
+        (isComment(item) && item.removed && !item.removedby_evil)
+    ))
+
+// The visitor's own account, which nobody else can see, until its owner asks
+// for the list
+const isBehindBox = ({ whosePage, showsHiddenAccount }) =>
+  whosePage.hiddenSince !== undefined && !showsHiddenAccount
 
 // On another page, the headline is about the posts
 const getFoundWithoutComments = (listing: Listing, numItems: number) => {
-  const { numMatching, numMatchingPosts } = listing
+  const { numMatching, numMatchingPosts, numRemovedPosts } = listing
   if (numMatchingPosts) {
-    return getFound({ ...listing, numMatching: numMatchingPosts }, 0, POSTS)
+    return getFound(
+      { numMatching: numMatchingPosts, numRemoved: numRemovedPosts },
+      0,
+      POSTS
+    )
   }
   return numMatching
     ? `${count(numMatching)} ${numMatching === 1 ? 'comment' : 'comments'}`
@@ -89,7 +105,8 @@ const AT_THE_END = 2
 const useLoadingAtTheEnd = ({ user, kind, global }) => {
   useEffect(() => {
     const loadMoreAtTheEnd = () => {
-      const { items, userNext, loading, error, show } = global.getState()
+      const state = global.getState()
+      const { items, userNext, loading, error, show } = state
       const left =
         document.body.offsetHeight - window.innerHeight - window.scrollY
       if (
@@ -98,6 +115,7 @@ const useLoadingAtTheEnd = ({ user, kind, global }) => {
         !loading &&
         !error &&
         !show &&
+        !isBehindBox(state) &&
         left < AT_THE_END
       ) {
         loadMoreUserItems(user, kind, global)
@@ -134,9 +152,25 @@ const User = ({
   )
   useLoadingAtTheEnd({ user, kind, global })
 
+  // Its box goes with the click on "Show my items", and whoever goes from one
+  // thing to the next with the keyboard goes on at the headline
+  const hasBox = isBehindBox(state)
+  const hadBox = useRef(false)
+  useEffect(() => {
+    const headline = document.querySelector<HTMLElement>('.headline h1')
+    if (hadBox.current && state.showsHiddenAccount && headline) {
+      headline.tabIndex = -1
+      headline.focus({ preventScroll: true })
+    }
+    hadBox.current = hasBox
+  }, [hasBox, state.showsHiddenAccount])
+
   const who = `u/${user_about?.name || user}`
   if (loading && !items.length) {
     return <Loading who={who} filters={filters} />
+  }
+  if (hasBox) {
+    return <HiddenAccount who={who} since={state.whosePage.hiddenSince} />
   }
   if (loadProblem?.isConnection && !items.length) {
     return <Problem who={who} />
@@ -156,7 +190,10 @@ const User = ({
   }
 
   const comments = items.filter(isComment)
-  const marksComments = isOwnPage(items)
+  const marksComments = showsRemovedComments(state)
+  const isOwn = marksComments || state.whosePage.own === 'yes'
+  const isHidden = state.whosePage.hiddenSince !== undefined
+  const showsAll = state.removedFilter === removedFilter_types.all
   const isOneItem = show && (after || before)
   return (
     <>
@@ -168,10 +205,15 @@ const User = ({
         ]}
         listing={listing}
         found={
-          marksComments ? '' : getFoundWithoutComments(listing, items.length)
+          isHidden && listing.numMatching && showsAll
+            ? getFoundHidden(listing.numMatching)
+            : marksComments
+              ? ''
+              : getFoundWithoutComments(listing, items.length)
         }
         visible={
-          marksComments
+          // Reddit's staff and a moderator's own removals show on comments too
+          marksComments || listing.shownItems.some(isComment)
             ? undefined
             : { total: listing.numMatchingPosts, nouns: POSTS }
         }
@@ -184,9 +226,11 @@ const User = ({
               window.location.search
             }
             said={
-              marksComments
-                ? "Link copied. Others won't see which comments were removed."
-                : undefined
+              isHidden
+                ? "Link copied. Others can't see this account."
+                : isOwn
+                  ? "Link copied. Others won't see which comments were removed."
+                  : undefined
             }
           >
             <Icon name="link" small />
@@ -210,7 +254,7 @@ const User = ({
           </a>
         </Line>
       )}
-      {!marksComments && comments.length > 0 && !show && (
+      {!isOwn && comments.length > 0 && !show && (
         <Line>
           Reddit no longer shows which of someone else's comments were removed.
         </Line>

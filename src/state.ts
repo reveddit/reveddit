@@ -3,6 +3,7 @@ import { SimpleURLSearchParams, get, put, ifNumParseInt } from 'utils'
 import { getSettings } from 'hooks/useSettings'
 import { agg_defaults_for_page } from 'api/reveddit'
 import { pageTypes } from 'components/layout/DefaultLayout'
+import type { WhosePage } from 'api/reddit/ownPage'
 
 // ---------------------------------------------------------------------------
 // Type definitions for the global Zustand store
@@ -109,6 +110,12 @@ export interface GlobalState {
   moderators: Record<string, any>
   moderated_subreddits: Record<string, any>
   user_about: Record<string, any>
+  // whether a user page is the visitor's own, as the extension says
+  whosePage: WhosePage
+  // the list was read as its owner sees it, so it shows what was removed
+  readAsOwner: boolean
+  // others can't see the account, and its owner asked for the list
+  showsHiddenAccount: boolean
   authors: Record<string, any>
   author_fullnames: Record<string, any>
   archiveTimes: any
@@ -523,6 +530,9 @@ const initialState: GlobalState = {
   moderators: {},
   moderated_subreddits: {},
   user_about: {},
+  whosePage: { own: 'unknown' },
+  readAsOwner: false,
+  showsHiddenAccount: false,
   authors: {},
   author_fullnames: {},
   archiveTimes: null,

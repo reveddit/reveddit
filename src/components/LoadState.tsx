@@ -52,13 +52,15 @@ export const Loading = ({
 }
 
 // Loaded, but there is nothing to list: a box in place of the list says why,
-// and what else can be done
+// and what else can be done. A red one says that Reddit hides it.
 export const EmptyBox = ({
   icon,
   title,
   who = '',
   facts = [],
   actions = null,
+  more = null,
+  isRed = false,
   children = null,
 }: {
   icon: IconName
@@ -66,15 +68,19 @@ export const EmptyBox = ({
   who?: React.ReactNode
   facts?: React.ReactNode[]
   actions?: React.ReactNode
+  // a link under them
+  more?: React.ReactNode
+  isRed?: boolean
   children?: React.ReactNode
 }) => (
   <>
     {who && <Headline who={who} facts={facts} />}
-    <section className="empty-box">
+    <section className={`empty-box ${isRed ? 'red' : ''}`}>
       <Icon name={icon} />
       <h1>{title}</h1>
       {children}
       {actions && <div className="actions">{actions}</div>}
+      {more && <p className="more">{more}</p>}
     </section>
     <div className="ghosts">
       <Bones count={2} />

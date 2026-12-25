@@ -19,12 +19,13 @@ export const STATES = [
   ['s-private', '/v/privatetest/', L], ['s-nosuch', '/v/nosuchsubtest/', L], ['s-all', '/v/all/', L], ['s-missing', '/v/examplegarden/missing-comments/', L], ['s-info', '/info?id=t1_pzzrs,t3_1zz2s', L], ['s-info-none', '/info', L], ['s-search', '/search?q=tomatoes', L],
   ['t-menu-sort', NM, L, btn('Sort by: Top')], ['t-menu-author', NM, L, btn('Author: All authors')], ['t-menu-hap', NM, L, btn('What happened: Anything')], ['t-menu-more', NM, L, btn('More')], ['t-help', NM, L, async p => { await p.locator('#t1_znamesa .comment-links .help').first().click(); await p.waitForTimeout(350) }], ['t-label', NM, L, async p => { await p.locator('#t1_znamesg button.label').first().click(); await p.waitForTimeout(350) }],
   ['t-restored', NM, L, async p => { await p.getByText('Restore', { exact: true }).first().click(); await p.waitForTimeout(1500) }], ['t-sheet', NM, P, btn('Filters')], ['t-more-phone', NM, P, async p => { await p.locator('#t1_znamesa .comment-links').getByText('More').first().click(); await p.waitForTimeout(350) }], ['t-post-open', NM, P, async p => { await p.locator('.folded-post h1 button').click(); await p.waitForTimeout(350) }], ['t-toast', NM, L, async p => { await p.locator('.post-links').getByText('Copy link').click(); await p.waitForTimeout(350) }], ['t-vain', NM, L, async p => { await p.getByPlaceholder('Find words').first().fill('xyzzy'); await p.waitForTimeout(500) }], ['t-none', NM, L, null, 'none'], ['t-none-phone', NM, P, null, 'none'], ['t-off', NM, L, null, 'not-running'],
+  ['own-hidden', own, L, null, { hidden: Date.now() - 2 * 864e5 }], ['own-hidden-phone', own, P, null, { hidden: Date.now() - 2 * 864e5 }], ['own-hidden-all', own, L, btn('Show my 24 items'), { hidden: Date.now() - 2 * 864e5 }],
   ['none', own, L, null, 'none'], ['none-phone', own, P, null, 'none'], ['off', own, L, null, 'not-running'],
 ]
 const jobs = []; for (const s of STATES) if (!only || s[0].match(only)) for (const theme of ['dark', 'light']) jobs.push([s, theme])
 const all = new Map()
 await Promise.all(Array.from({ length: 6 }, async () => { for (let j; (j = jobs.shift());) { const [[name, path, [width, height], act, ext = 'running'], theme] = j
-  const x = await visitor({ ext, extVersion: '0.0.6.5', theme, size: { width, height } })
+  const x = await visitor({ ext: 'running', extVersion: '0.0.6.6', theme, size: { width, height }, ...(typeof ext === 'string' ? { ext } : ext) })
   x.page.setDefaultTimeout(6000)
   try { await x.go(path, { settle: 1400 }); if (act) await act(x.page); await x.page.evaluate(AXE)
     const r = await x.page.evaluate(() => axe.run(document, { resultTypes: ['violations'] }))

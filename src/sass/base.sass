@@ -53,6 +53,12 @@ a
     text-decoration: underline
     text-underline-offset: 3px
 
+// Inside a sentence, a link's color alone doesn't tell everyone where it is.
+// Buttons and the numbers of footnotes show without a line.
+:is(.article :is(p, li, dd, .state-row span), .words, .dialog > .body, .empty-box p, .why-text, .comment-body, .needs-extension .actions span, .home-page .act span) a:not(.btn, h3 a, :has(> sup))
+  text-decoration: underline
+  text-underline-offset: 3px
+
 h1, h2, h3, h4, p
   margin: 0
 

@@ -83,7 +83,7 @@ export const reddit = (url, own, v = {}) => {
   if (p === '/api/morechildren') return { status: 200, data: { json: { data: { things: [] } } } }
   if ((m = p.match(/^\/user\/([^/]+)\/moderated_subreddits$/))) return { status: 200, data: { kind: 'ModeratedList', data: [] } }
   if ((m = p.match(/^\/user\/([^/]+)\/about$/))) {
-    if ([NAMES.gone, NAMES.never].includes(m[1])) return { status: 404, data: { message: 'Not Found', error: 404 } }
+    if ([NAMES.gone, NAMES.never].includes(m[1]) || (v.hidden && !own && m[1] === D.ME)) return { status: 404, data: { message: 'Not Found', error: 404 } }
     if (m[1] === NAMES.suspended) return { status: 200, data: { kind: 't2', data: { name: m[1], is_suspended: true } } }
     return { status: 200, data: D.userAbout(m[1]) }
   }
@@ -93,7 +93,7 @@ export const reddit = (url, own, v = {}) => {
       const { post, comments } = THREADS['1znames'], theirs = comments.filter(c => c.author === m[1])
       return { status: 200, data: D.listing('t1', theirs.map(c => ({ ...c, link_title: post.title, link_permalink: 'https://www.reddit.com' + post.permalink, link_author: post.author, num_comments: 12 }))) }
     }
-    if ([NAMES.gone, NAMES.never].includes(m[1])) return { status: 404, data: { message: 'Not Found', error: 404 } }
+    if ([NAMES.gone, NAMES.never].includes(m[1]) || (v.hidden && !own && m[1] === D.ME)) return { status: 404, data: { message: 'Not Found', error: 404 } }
     if (m[1] === NAMES.suspended) return { status: 403, data: { message: 'Forbidden', error: 403 } }
     if (m[1] === NAMES.empty) return { status: 200, data: D.listing('any', []) }
     if (m[1] === 'long_history_test') {
@@ -101,7 +101,8 @@ export const reddit = (url, own, v = {}) => {
       const items = D.userItems(m[1], false).map(i => ({ ...i, id: i.id + 'p' + n, name: i.name + 'p' + n, created_utc: i.created_utc - n * 6 * 86400 }))
       return { status: 200, data: D.listing('any', items, n < 2 ? 't1_page' + (n + 1) : null) }
     }
-    let items = D.userItems(m[1], own && m[1] === D.ME)
+    // a moderator sees marks on others' pages too, for their own subreddits
+    let items = D.userItems(m[1], own && (m[1] === D.ME || v.moderator))
     if (m[2] === 'comments') items = items.filter(i => i.name.startsWith('t1_'))
     if (m[2] === 'submitted') items = items.filter(i => i.name.startsWith('t3_'))
     if (m[2] === 'gilded') items = []
@@ -202,13 +203,19 @@ export const initScript = ({ v, EXT_ID }) => {
   if (chromium && !window.chrome) Object.defineProperty(window, 'chrome', { value: {}, writable: true, configurable: true })
   if (!chromium && window.chrome) { try { Object.defineProperty(window, 'chrome', { value: undefined, writable: true, configurable: true }) } catch {} }
   const version = v.extVersion || '0.0.6.4'
-  const answer = async url => {
+  const answer = async (url, own) => {
+    ;(window.__bridged ||= []).push((own ? 'own ' : '') + url)
     if (v.bridge === 'silent') return new Promise(() => {})
+    // while others can't see the account, only a page that asks for the visitor's own items gets them
+    if (v.hidden && own !== true && url.includes('/user/' + v.me + '/')) return { ok: false, status: 404, error: 'http 404' }
     const refusals = ['not_logged_in', 'rate_limited', 'budget_exhausted', 'unsupported_context', 'login_unconfirmed', 'busy']
     if (refusals.includes(v.bridge)) return { ok: false, status: 0, error: v.bridge, ...(v.bridge === 'busy' ? { retryAfterMs: 1500 } : {}) }
     const r = await fetch('/__made_up_bridge__?u=' + encodeURIComponent(url))
     return r.json()
   }
+  // since 0.0.6.6, whose page it is; an older one gives no answer at all
+  const knowsWhose = version.split('.').map(n => n.padStart(3, '0')).join('') >= '000000006006'
+  const whose = user => v.own === 'unknown' ? { ok: true, own: 'unknown' } : user.toLowerCase() !== v.me ? { ok: true, own: 'no' } : { ok: true, own: 'yes', ...(v.hidden && { hiddenSince: v.hidden }) }
   // what the extension's content-revddit.ts adds: "follow" at the end of each row
   if (v.follow) {
     const add = (owner, selector) => {
@@ -247,7 +254,8 @@ export const initScript = ({ v, EXT_ID }) => {
         sendMessage: (id, msg, cb) => {
           if (id !== EXT_ID) return
           if (msg.action === 'version') return setTimeout(() => cb({ version }), 5)
-          if (msg.action === 'bridge-fetch') return answer(msg.url).then(cb)
+          if (msg.action === 'bridge-fetch') return answer(msg.url, msg.own).then(cb)
+          if (msg.action === 'own-page' && knowsWhose) return setTimeout(() => cb(whose(msg.user)), 5)
           if (msg.action === 'local-copies') return setTimeout(() => cb({ ok: true, ids: msg.ids.filter(id => (v.copies || []).includes(id)) }), 5)
           if (msg.action === 'local-copy') return setTimeout(() => cb(v.copyGone ? { ok: false, error: 'not_found' } : { ok: true, copy: { id: msg.id, author: 'rainwater_example', html: '<p>You can plant them deeper than that. The stem grows <em>roots</em>.</p>', readAt: Date.now() - 36e5 * 30, removedAt: Date.now() - 36e5 * 20, created: Date.now() - 36e5 * 40, score: 3 } }), 5)
           setTimeout(() => cb(undefined), 5)
@@ -257,7 +265,8 @@ export const initScript = ({ v, EXT_ID }) => {
       window.addEventListener('message', e => {
         const d = e.data
         if (e.source !== window || !d) return
-        if (d.type === 'reveddit-bridge-request') answer(d.url).then(r => window.postMessage({ type: 'reveddit-bridge-response', id: d.id, ...r }, location.origin))
+        if (d.type === 'reveddit-own-page-request' && knowsWhose) window.postMessage({ type: 'reveddit-own-page-response', id: d.id, reply: whose(d.user) }, location.origin)
+        if (d.type === 'reveddit-bridge-request') answer(d.url, d.own).then(r => window.postMessage({ type: 'reveddit-bridge-response', id: d.id, ...r }, location.origin))
         if (d.type === 'reveddit-copies-request') window.postMessage({ type: 'reveddit-copies-response', id: d.id, reply: d.message?.action === 'local-copy' ? { ok: true, copy: { id: d.message.id, author: 'rainwater_example', html: '<p>You can plant them deeper than that. The stem grows <em>roots</em>.</p>', readAt: Date.now() - 36e5 * 30, removedAt: Date.now() - 36e5 * 20, created: Date.now() - 36e5 * 40, score: 3 } } : { ok: true, ids: (d.message?.ids || []).filter(id => (v.copies || []).includes(id)) } }, location.origin)
       })
     }
@@ -282,12 +291,13 @@ export const getBrowser = (engine = 'chromium') => {
 }
 export const closeAll = async () => { for (const b of Object.values(browsers)) await (await b).close(); browsers = {} }
 
-// v: {browser, ext, jsonp, bridge, apikey, theme, size, scheme, turnstile, api, storage, extVersion}
+// v: {browser, ext, jsonp, bridge, apikey, theme, size, scheme, turnstile, api, storage, extVersion,
+// own: 'unknown', hidden: since when (ms) others can't see sample_reader, moderator: marks on others' pages}
 // a new window's first request has no frame yet
 const frameOf = req => { try { return req.frame() } catch { return null } }
 
 export const visitor = async (v, engine) => {
-  v = { browser: 'chrome', ext: 'none', jsonp: 'blocked', bridge: 'ok', turnstile: 'ok', api: 'ok', ...v }
+  v = { browser: 'chrome', ext: 'none', jsonp: 'blocked', bridge: 'ok', turnstile: 'ok', api: 'ok', me: D.ME, ...v }
   const phone = PHONE.has(v.browser)
   const size = v.size || (phone ? { width: 390, height: 844 } : { width: 1280, height: 800 })
   const b = await getBrowser(engine || (['safari', 'iphone'].includes(v.browser) ? 'webkit' : 'chromium'))

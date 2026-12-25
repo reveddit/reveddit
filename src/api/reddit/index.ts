@@ -7,6 +7,7 @@ import {
 } from 'utils'
 import { getAuth, customKeyMintFailed } from './auth'
 import { redditFetch } from './jsonp'
+import { bridgeFetch } from './bridge'
 import {
   mapRedditObj,
   subredditHasModlogs,
@@ -309,6 +310,25 @@ const getHost = () => {
 
 export const EmptyUserPageResult = { items: [], after: null }
 
+// What a page of a user's list holds, or the error Reddit sent in its place
+const readUserPage = (json, user) => {
+  if (json.data?.children) {
+    markServed(user)
+    return {
+      items: json.data.children.map(item => item.data),
+      after: json.data.after,
+    }
+  }
+  const empty: Record<string, any> = { ...EmptyUserPageResult }
+  if ('message' in json && 'error' in json) {
+    empty.message = json.message
+    empty.error = json.error
+  }
+  return empty
+}
+
+// asOwner: 'first' for the first page of the visitor's own list, 'only' for a
+// page that must come the same way or not at all.
 export const queryUserPage = async ({
   user,
   kind,
@@ -317,8 +337,8 @@ export const queryUserPage = async ({
   after = '',
   t = '',
   limit = 100,
+  asOwner = '' as '' | 'first' | 'only',
 }) => {
-  const host = getHost()
   const params: Record<string, any> = {
     ...(sort && { sort }),
     ...(limit && { limit }),
@@ -326,13 +346,29 @@ export const queryUserPage = async ({
     ...(after && { after }),
     ...(before && { before }),
   }
+  const path = `user/${user}/${kinds[kind]}.json` + '?' + paramString(params)
+  // Only the extension sees which of one's own comments were removed. A key
+  // reads the list as anyone else gets it, and so does JSONP.
+  if (asOwner) {
+    try {
+      const response = await bridgeFetch(www_reddit_slash + path, {
+        asOwner: true,
+      })
+      const page = readUserPage(await response.json(), user)
+      if (!page.error || asOwner === 'only') {
+        return { ...page, asOwner: true }
+      }
+    } catch (e: any) {
+      if (asOwner === 'only') {
+        return e
+      }
+    }
+  }
+  const host = getHost()
   const auth: any = await getAuth(host)
   let json
   try {
-    json = await fetchJsonAndValidate(
-      host + `user/${user}/${kinds[kind]}.json` + '?' + paramString(params),
-      auth
-    )
+    json = await fetchJsonAndValidate(host + path, auth)
   } catch (e: any) {
     // Only a failure of the public transports gets here. redditFetch sends a
     // read to them when the key is refused, resting, or fails on the network.
@@ -357,20 +393,7 @@ export const queryUserPage = async ({
     }
     return e
   }
-  if (json.data?.children) {
-    markServed(user)
-    return {
-      items: json.data.children.map(item => item.data),
-      after: json.data.after,
-    }
-  } else {
-    const empty: Record<string, any> = { ...EmptyUserPageResult }
-    if ('message' in json && 'error' in json) {
-      empty.message = json.message
-      empty.error = json.error
-    }
-    return empty
-  }
+  return readUserPage(json, user)
 }
 
 export const usernameAvailable = user => {

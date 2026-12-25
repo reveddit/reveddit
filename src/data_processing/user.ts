@@ -9,6 +9,7 @@ import {
   GILDED,
 } from 'api/reddit'
 import { endBridgePause } from 'api/reddit/bridge'
+import { getWhosePage } from 'api/reddit/ownPage'
 import { getMissingComments } from 'api/reveddit'
 import {
   getCommentsByID,
@@ -168,9 +169,12 @@ export const getRevdditUserItems = async (user, kind, global) => {
   getModeratedSubreddits(user)
     .then(moderated_subreddits => global.setState({ moderated_subreddits }))
     .catch(() => {})
+  // Asked at once, so that the list waits for the answer as little as possible
+  const whosePage_promise = getWhosePage(user)
   const about_promise = getUserAbout(user)
     .then(user_about => user_about && global.setState({ user_about }))
     .catch(() => {})
+  await global.setState({ whosePage: await whosePage_promise })
   await getItems(
     user,
     kind,
@@ -235,6 +239,23 @@ const getLoadProblem = (userIssueDescription = '') => {
   }
 }
 
+// How to read the next page of the list. One's own is read as its owner sees
+// it, or as others do if the extension refuses the first page. The other pages
+// come the way the first one did, so that all of it says the same about what
+// was removed. Others get nothing of an account that only its owner can see.
+const getAsOwner = ({ whosePage, readAsOwner, num_pages }) => {
+  if (whosePage.own !== 'yes') {
+    return ''
+  }
+  if (whosePage.hiddenSince) {
+    return 'only'
+  }
+  if (num_pages === 0) {
+    return 'first'
+  }
+  return readAsOwner ? 'only' : ''
+}
+
 const getItems = async (
   user,
   kind,
@@ -250,7 +271,7 @@ const getItems = async (
   const gs = global.getState()
   const { userCommentsByPost } = gs
   let { oldestTimestamp, newestTimestamp } = gs
-  const data = await queryUserPage({
+  const data: any = await queryUserPage({
     user,
     kind,
     sort,
@@ -258,6 +279,7 @@ const getItems = async (
     after,
     t: time,
     limit,
+    asOwner: getAsOwner(gs),
   })
   if ('error' in data) {
     let user_issue_description
@@ -370,6 +392,7 @@ const getItems = async (
   await global.setState({
     items,
     num_pages,
+    readAsOwner: Boolean(data.asOwner),
     userNext: data.after,
     oldestTimestamp,
     newestTimestamp,

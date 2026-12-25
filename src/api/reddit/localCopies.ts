@@ -18,13 +18,7 @@
 
 import { useEffect, useSyncExternalStore } from 'react'
 import { useLocation } from 'react-router-dom'
-import { sendToExtension, extensionVersionAtLeast } from './bridge'
-import {
-  getExtensionStatus,
-  getShownExtensionStatus,
-  extensionStatusSettled,
-  getRunningExtensionVersion,
-} from './extensionStatus'
+import { askExtension } from './bridge'
 
 const COPIES_MIN_VERSION = [0, 0, 6, 2]
 // The most ids the extension takes in one ask, and the ids it takes: comments
@@ -53,31 +47,8 @@ export type Answer<T> = ({ ok: true } & T) | { ok: false; error: string }
 
 const unavailable = { ok: false as const, error: 'unavailable' }
 
-const ask = async (message: object): Promise<any> => {
-  // As bridgeFetch: wait for the live check unless it expects no extension
-  let status = getExtensionStatus()
-  if (status === 'checking' && getShownExtensionStatus() !== 'absent') {
-    status = await extensionStatusSettled()
-  }
-  // The running version, never the last one seen here
-  if (
-    status !== 'running' ||
-    !extensionVersionAtLeast(COPIES_MIN_VERSION, getRunningExtensionVersion())
-  ) {
-    return null
-  }
-  try {
-    const reply = await sendToExtension(
-      message,
-      'reveddit-copies',
-      { message },
-      response => response.reply
-    )
-    return reply && typeof reply === 'object' ? reply : null
-  } catch {
-    return null
-  }
-}
+const ask = (message: object) =>
+  askExtension(COPIES_MIN_VERSION, message, 'reveddit-copies', { message })
 
 const refusal = (reply: any) =>
   reply && reply.ok === false && typeof reply.error === 'string'

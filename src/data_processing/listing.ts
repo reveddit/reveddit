@@ -249,6 +249,7 @@ export interface Listing {
   numMatching: number
   numMatchingPosts: number
   numRemoved: number
+  numRemovedPosts: number
   // how many "Show all" shows
   numWithAll: number
   // not removed but harder to see, when they stand among the removed ones
@@ -311,6 +312,7 @@ export const getListing = ({
     numMatching: inCategory.length,
     numMatchingPosts: inCategory.filter(isPost).length,
     numRemoved: inCategory.filter(itemIsRemoved).length,
+    numRemovedPosts: inCategory.filter(isPost).filter(itemIsRemoved).length,
     numWithAll: asksByReason(gs)
       ? inCategory.length
       : inCategory.filter(passesReasons).length,

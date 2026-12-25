@@ -207,6 +207,22 @@ details.technical
       margin-top: 10px
   .aside
     font-size: 14px
+  .more
+    margin-top: 16px
+    font-size: 14px
+    a
+      color: var(--text-primary)
+      font-weight: 600
+      text-decoration: underline
+      text-underline-offset: 3px
+  // Reddit hides it from everyone but its owner
+  &.red
+    background: var(--removed-bg)
+    border-color: var(--removed-border)
+    > .icon, p
+      color: var(--on-removed)
+    p
+      max-width: 58ch
   .still-works
     margin-top: 18px
     color: var(--text-primary)

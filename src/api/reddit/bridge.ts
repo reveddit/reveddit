@@ -12,8 +12,8 @@
 //   externally_connectable
 // - Firefox (no externally_connectable), and builds with another ID (Edge
 //   Add-ons, unpacked): window.postMessage relayed by the content script
-// The local copies client (localCopies.ts) sends its messages the same way
-// (sendToExtension).
+// The page's other questions go the same way (askExtension): which comments it
+// kept a copy of (localCopies.ts), and whose page this is (ownPage.ts).
 
 import { recordTransport } from './status'
 import {
@@ -22,6 +22,7 @@ import {
   extensionStatusSettled,
   extensionRelayReady,
   getKnownExtensionVersion,
+  getRunningExtensionVersion,
   noteExtensionStopped,
 } from './extensionStatus'
 
@@ -195,14 +196,50 @@ export const sendToExtension = async (
   return unwrap(await sendViaRelay(relay, fields))
 }
 
+// A question the extension answers without asking Reddit. null when none that
+// knows the question is running, or none answered.
+export const askExtension = async (
+  min: number[],
+  message: object,
+  relay: string,
+  fields: object
+): Promise<any> => {
+  // As bridgeFetch: wait for the live check unless it expects no extension
+  let status = getExtensionStatus()
+  if (status === 'checking' && getShownExtensionStatus() !== 'absent') {
+    status = await extensionStatusSettled()
+  }
+  // The running version, never the last one seen here
+  if (
+    status !== 'running' ||
+    !extensionVersionAtLeast(min, getRunningExtensionVersion())
+  ) {
+    return null
+  }
+  try {
+    const reply = await sendToExtension(
+      message,
+      relay,
+      fields,
+      response => response.reply
+    )
+    return reply && typeof reply === 'object' ? reply : null
+  } catch {
+    return null
+  }
+}
+
 // Response-like result so existing .then(response => response.json()) chains
 // work unchanged; rejects on refusal or absence so callers can fall back
 const BRIDGE_BUSY_RETRY_MAX_MS = 20000
 
+// asOwner: a page of the visitor's own list, which the extension then also
+// passes on while others can't see the account (0.0.6.6; older ones answer 404)
 export const bridgeFetch = async (
   url: string,
-  isRetry = false
+  { asOwner = false, isRetry = false } = {}
 ): Promise<any> => {
+  const fields = { url, ...(asOwner && { own: true }) }
   // Wait for the live check unless it expects no extension at all, which skips
   // the timeout when the extension is off
   let extensionStatus = getExtensionStatus()
@@ -229,9 +266,9 @@ export const bridgeFetch = async (
   let resp
   try {
     resp = await sendToExtension(
-      { action: 'bridge-fetch', url },
+      { action: 'bridge-fetch', ...fields },
       'reveddit-bridge',
-      { url }
+      fields
     )
   } catch (e) {
     const isOff = getExtensionStatus() !== 'running'
@@ -254,7 +291,7 @@ export const bridgeFetch = async (
       resp.retryAfterMs <= BRIDGE_BUSY_RETRY_MAX_MS
     ) {
       await new Promise(r => setTimeout(r, resp.retryAfterMs))
-      return bridgeFetch(url, true)
+      return bridgeFetch(url, { asOwner, isRetry: true })
     }
     // rate_limited | busy | budget_exhausted | not_logged_in (no reddit login
     // in this browser; ConnectError says so) | no_identity (older versions) |
