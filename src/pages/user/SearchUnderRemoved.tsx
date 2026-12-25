@@ -56,7 +56,7 @@ export const useSearchUnderRemoved = (global, canSearch: boolean) => {
   )
 
   if (!canSearch) {
-    return { search: null, isSearching: false }
+    return { search: null, staysInView: false }
   }
   if (progress) {
     const search = (
@@ -75,7 +75,7 @@ export const useSearchUnderRemoved = (global, canSearch: boolean) => {
         </button>
       </span>
     )
-    return { search, isSearching: true }
+    return { search, staysInView: true }
   }
   if (!numChecked && !hasFailed) {
     const search = numLeft > 0 && (
@@ -83,7 +83,7 @@ export const useSearchUnderRemoved = (global, canSearch: boolean) => {
         {button('Look for replies under removed comments')}
       </span>
     )
-    return { search: search || null, isSearching: false }
+    return { search: search || null, staysInView: false }
   }
   const search = (
     <span className="search">
@@ -98,7 +98,7 @@ export const useSearchUnderRemoved = (global, canSearch: boolean) => {
           button(`Look at ${Math.min(numLeft, REPLIES_PER_SEARCH)} more`)}
     </span>
   )
-  return { search, isSearching: false }
+  return { search, staysInView: true }
 }
 
 export default useSearchUnderRemoved

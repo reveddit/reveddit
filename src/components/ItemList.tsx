@@ -117,15 +117,15 @@ export const HarderLine = ({
   showsAllHarder,
   setShowsAllHarder,
   search = null,
-  isSearching = false,
+  staysInView = false,
 }: {
   listing: Listing
   showsAllHarder: boolean
   setShowsAllHarder: (showsAll: boolean) => void
   // finds more of them
   search?: React.ReactNode
-  // it stays in view then, whatever the list shows
-  isSearching?: boolean
+  // whatever the list shows: someone started a search and waits for its answer
+  staysInView?: boolean
 }) => {
   const { state } = useGlobalStore()
   const { numHarder, numHarderShown } = listing
@@ -134,7 +134,7 @@ export const HarderLine = ({
     removedOnly(state) &&
     !asksByReason(state) &&
     !Object.keys(state.tagsFilter).length
-  if (!isSearching && (!isListOfRemoved || (!numHarder && !search))) {
+  if (!staysInView && (!isListOfRemoved || (!numHarder && !search))) {
     return null
   }
   return (

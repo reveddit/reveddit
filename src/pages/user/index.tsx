@@ -17,7 +17,7 @@ import {
   SavedFiltersLine,
 } from 'components/ItemList'
 import { Loading } from 'components/LoadState'
-import { getFound } from 'components/found'
+import { count, getFound } from 'components/found'
 import { Problem } from 'components/Problem'
 import { withFetch } from 'components/RevdditFetcher'
 import { Icon } from 'components/ui/Icon'
@@ -74,7 +74,7 @@ const getFoundWithoutComments = (listing: Listing, numItems: number) => {
     return getFound({ ...listing, numMatching: numMatchingPosts }, 0, POSTS)
   }
   return numMatching
-    ? `${numMatching} ${numMatching === 1 ? 'comment' : 'comments'}`
+    ? `${count(numMatching)} ${numMatching === 1 ? 'comment' : 'comments'}`
     : getFound(listing, numItems)
 }
 
@@ -128,7 +128,7 @@ const User = ({
   const { items, loading, loadProblem, user_about, show, after, before } = state
   const isRunning = useExtensionStatus() === 'running'
   const { showAccountInfo } = useSettings()
-  const { search, isSearching } = useSearchUnderRemoved(
+  const { search, staysInView } = useSearchUnderRemoved(
     global,
     isRunning || Boolean(getCustomClientID())
   )
@@ -145,7 +145,10 @@ const User = ({
   const isMissing = show && !items.some(({ name }) => shownNames.includes(name))
   if (isMissing && loading) {
     return (
-      <Loading who={who} words={`Looking for it, ${items.length} so far`} />
+      <Loading
+        who={who}
+        words={`Looking for it, ${count(items.length)} so far`}
+      />
     )
   }
   if (!items.length || isMissing) {
@@ -218,7 +221,7 @@ const User = ({
           showsAllHarder={showsAllHarder}
           setShowsAllHarder={setShowsAllHarder}
           search={search}
-          isSearching={isSearching}
+          staysInView={staysInView}
         />
       )}
       <ItemList listing={listing} itemProps={{ kind }} />
