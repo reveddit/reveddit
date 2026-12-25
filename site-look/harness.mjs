@@ -9,6 +9,7 @@ import { threadAnswer, threadLog, picture, THREADS } from './threads.mjs'
 
 const require = createRequire(import.meta.url)
 export const { chromium, webkit } = require('playwright')
+// Firefox as Mozilla ships it: FIREFOX=/path/to/firefox-bin
 
 export const ROOT = process.env.SITE_AUDIT_ROOT || decodeURIComponent(new URL('..', import.meta.url).pathname).replace(/\/$/, '')
 const DIST = join(ROOT, 'site/dist')
@@ -275,7 +276,7 @@ export const getBrowser = (engine = 'chromium') => {
   // The promise is kept, not the browser, so visitors opened together share one
   if (!browsers[engine]) {
     const opts = { headless: true, proxy: { server: 'http://127.0.0.1:9' } }
-    browsers[engine] = engine === 'webkit' ? webkit.launch(opts) : chromium.launch({ ...opts, args: ['--host-resolver-rules=MAP * ~NOTFOUND', '--disable-background-networking'] })
+    browsers[engine] = engine === 'firefox' ? require('playwright').firefox.launch({ ...opts, channel: 'moz-firefox', executablePath: process.env.FIREFOX }) : engine === 'webkit' ? webkit.launch(opts) : chromium.launch({ ...opts, args: ['--host-resolver-rules=MAP * ~NOTFOUND', '--disable-background-networking'] })
   }
   return browsers[engine]
 }

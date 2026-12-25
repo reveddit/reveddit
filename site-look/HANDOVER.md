@@ -1,63 +1,39 @@
 # Handover
 
-Finish the new look of reveddit.com on this branch. Commit and push only here. Nothing may go live (no merge to master, no deploy) until the owner says it is complete. Commit messages: one title line, no AI attribution.
+The new look of reveddit.com, on this branch. Commit and push only here. Nothing may go live (no merge to master, no deploy) until the owner says it is complete. Commit messages: one title line, no AI attribution.
 
 Start with README.md in this folder.
 
 ## Where it stands
 
-Every page is built and was checked at 320 to 1720 px, in both themes, in Chromium and WebKit: user, thread, subreddit, history, info, search, home, F.A.Q., about, add-ons, 404. Then two reviewers went through it and found 24 and 25 problems. About half of the fixes are in. They compile, the 314 tests pass and the user pages open without script errors, but nothing else has been tested since. `git diff b8f857c` shows everything since the last handover.
+Every page is built, every finding of the two reviews is fixed and was tried out one by one, and nothing is left to build until the open picks below are answered.
 
-Already fixed, still to be tried out (each was a finding):
+Checked, with invented data and no request to Reddit:
 
-- Addresses: endless reload with an apostrophe in a filter; `%` in a filter; links to profile posts; a filter lost from the address after Back on a phone; saved filters that couldn't be overruled; "Show all" switched off by choosing a reason; "Clear all" with a saved sort; choosing a kind keeps the other filters, a random user drops them.
-- The list: words in a post's own text are found; `&`, `<`, `>` are found; posts are measured by their own points, age and length; examples that are harder to see also show while reasons are hidden; "What happened" and the labels agree on what Reddit's staff, its spam filter, a mod or a bot removed; the headline names a chosen reason (`components/foundByReason.ts`); "Show all" is hidden where it changes nothing.
-- User page: only one's own page counts comments (`isOwnPage` in `pages/user/index.tsx`); more loads at the very end only; links to one item that isn't loaded yet; accounts without facts; the search under removed comments survives "Show all"; a corrected sort stays for the next page.
-- Menus on a phone close with Back; help opened from a menu leads back to it; number fields take "1,000" and "1k" and say what isn't a number; a flair's field shows the flair.
-- The look-up box opens names where an API key is set, and one page instead of ten.
+- 359 tests, no type errors, no lint errors.
+- Chromium: `sweep.mjs` on all 66 pages, laptop and phone, 320 to 1720 px, both themes, with the extension running, missing and off; `axe.mjs` on 73 states; `keys.mjs`; `forced.mjs`; `addresses.mjs`; `gone.mjs`; `thread-use.mjs`; every kind of page with a working and a refused API key, and with `info: 'ok'`.
+- Firefox 162: the same sweep with the extension running, the reviewers' findings, the dialogs, right-to-left text and tables.
+- WebKit: only before the last round of fixes. Its download (cdn.playwright.dev) was refused where that round was made.
 
-## Left from the two reviews
+What the checks still list, and why it stays:
 
-**When something doesn't load**
+- axe, `link-in-text-block`: links in running text differ from it by color alone, as in the mockup. An underline would change the look, so it is the owner's choice.
+- axe, `label-content-name-mismatch`: the demo's button says "1 minute 20" to a screen reader and shows "1:20".
+- `thread-use.mjs`, "help": looks for a button that a laptop doesn't show. The help itself opens ("label", "what happened").
 
-1. `pages/user/EndOfList.tsx`: say why (`getTrouble(loadProblem?.message)` from `components/Problem.tsx`, title and words). "Try again" goes on with all when `state.all`, and first calls `endBridgePause()` (`api/reddit/bridge.ts`, there but unused). Numbers with commas (`count` in `components/found.ts`). After "Load older ones" the keyboard's focus goes to the first new item. "Load all" stays while a page loads: it sets `all` in the state, and `getItems` in `data_processing/user.ts` reads it when its page has come.
-2. `components/Problem.tsx`: with an API key set and `HTTP 429`, `HTTP 5xx` or `network error`, don't say that the extension is missing or the key is bad (only `token mint failed`, 401 and 403 mean that). Add an entry for `not running` (turned off while the page was open). `no response` should say: this page got no answer from Reveddit Real-Time; if it was just updated or turned off, reload the page.
-3. `api/reddit/extensionStatus.ts`: `noteExtensionStopped` also has to take away the stamps and the page's mark. Look again when someone comes back to the page (`visibilitychange`, `focus`, a `storage` event): a mark, a stamp, or an answer from `chrome.runtime` means it runs now. A page that failed for want of it then reloads itself, once a minute at most.
-4. `components/Strip.tsx`, OffLine: leave out "and this site can't reach Reddit" when an API key works.
-5. `data_processing/accounts.ts`: ask for each account once. On a user page take age and karma from `user_about` instead.
-
-**Boxes and keyboard**
-
-6. `components/ui/Dialog.tsx`, `sass/dialog.sass`: hold the page still under a dialog at every width (`overflow: hidden` on the body, `scrollbar-gutter: stable` on html), and focus the part that scrolls (`.body`) after opening.
-7. `components/modals/Settings.tsx`: render the API key form only while its fold is open. The age and karma setting shows on a user page in the headline, so its help should say so.
-
-**Phone and text**
-
-8. `sass/page.sass`: "Copy link" lies over the time span at 360 and 390 px. Give the line room when there is a button.
-9. A card's More menu (z-index 20) must lie above the Filters button (30).
-10. A message at the bottom covers the Filters button on a phone: put it above.
-11. `sass/markdown.sass`: tables break words letter by letter (`overflow-wrap: normal` in tables). `dir="auto"` on comment text, post text and titles, with `padding-inline-start` and `border-inline-start` for lists and quotes.
-12. No gap between "OP, mod" or "Admin" and a flair. "1 seconds ago" and negative seconds (`getPrettyTimeLength` in `utils.tsx`).
-13. Windows high contrast with a light palette: the dark theme's logo nearly disappears, and the Filters button has no edge.
-14. Settings in light: the "Save" button measured 3.16 to 1, perhaps only while the box fades in. Check.
-
-**Small ones**
-
-15. `components/common/itemAddresses.ts`: a comment without `permalink` must not take the list down.
-16. `components/comment/Comment.tsx`: the message for a removed comment's direct link should be "Link copied. Others can't see it there, because it was removed."
-17. `pages/thread/redirect`: a wrong one-word address has the tab title "reveddit" instead of "Page not found".
+Not checked by anyone yet: Edge, a real phone or iPad, a screen reader, Reddit's real answers.
 
 Left as they are, on purpose: the age and karma of an account only beside names with a role on user pages, `tags=mod` links, 18+ posts without a mark (as on today's site), and what cards no longer show (thumbnails, the fold, who wrote the post above a comment).
 
-One case has to wait for the extension's next version: a moderator sees marks on someone else's page for what was removed in their own subreddits, and the site takes that page for their own.
+Two cases the site gets wrong:
+
+- A moderator sees marks on someone else's page for what was removed in their own subreddits, and the site takes that page for their own. It has to wait for the extension's next version.
+- With an API key and the extension both, a user page is read with the key, as before this branch. The key can't see what was removed from one's own account, so one's own page counts only posts and says "someone else's comments". Reading user pages through the extension first would fix it (`getHost` in `api/reddit/index.ts`). That changes where requests go, so ask first.
 
 ## Then
 
-- Small tests for the new rules: addresses and saved filters (`state.ts`), list rules (`listing.ts`), headlines (`foundByReason.ts`), numbers and flairs (`filters/fields.tsx`, `getExactWords`).
-- Repeat the reviewers' findings, one by one.
-- `sweep.mjs` in both engines, with the extension running, missing and off; `axe.mjs`; keyboard; high contrast; `addresses.mjs`; with an API key (`apikey: true` and `'refused'`); with `info: 'ok'` (normally `/api/info` is refused, as Reddit does since October 24).
-- Firefox, if it can be had. Not checked by anyone yet: Edge, a real phone or iPad, a screen reader, Reddit's real answers.
-- Delete this folder last.
+- `sweep.mjs webkit`, if it can be had.
+- Delete this folder last, and only when the owner says so.
 
 ## Picks
 
