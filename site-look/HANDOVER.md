@@ -13,7 +13,7 @@ Checked, with invented data and no request to Reddit:
 - 359 tests, no type errors, no lint errors.
 - Chromium: `sweep.mjs` on all 66 pages, laptop and phone, 320 to 1720 px, both themes, with the extension running, missing and off; `axe.mjs` on 73 states; `keys.mjs`; `forced.mjs`; `addresses.mjs`; `gone.mjs`; `thread-use.mjs`; every kind of page with a working and a refused API key, and with `info: 'ok'`.
 - Firefox 162: the same sweep with the extension running, the reviewers' findings, the dialogs, right-to-left text and tables.
-- WebKit: only before the last round of fixes. Its download (cdn.playwright.dev) was refused where that round was made.
+- WebKit 26.6: the same sweep with the extension running, missing and off, the reviewers' findings, the dialogs, right-to-left text and tables.
 
 What the checks still list, and why it stays:
 
@@ -32,7 +32,6 @@ Two cases the site gets wrong:
 
 ## Then
 
-- `sweep.mjs webkit`, if it can be had.
 - Delete this folder last, and only when the owner says so.
 
 ## Picks
