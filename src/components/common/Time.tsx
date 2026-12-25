@@ -1,79 +1,68 @@
 import React from 'react'
+import { useGlobalStore } from 'state'
 import { getPrettyDate, getPrettyTimeLength } from 'utils'
-import { showRelDates_global } from 'components/modals/Settings'
+import { useSettings } from 'hooks/useSettings'
 import { usePageType } from 'contexts/page'
 
-export default ({
-  showDate = false,
-  pretty = '',
+const toDate = (seconds: number) => new Date(seconds * 1000)
+
+// With the setting for it, a thread gives the time between a comment and what
+// it replies to
+const useTimeAfterParent = (created_utc, parent_id) => {
+  const { itemsLookup, threadPost } = useGlobalStore().state
+  const { showRelativeDatesInThreads } = useSettings()
+  const page_type = usePageType()
+  if (page_type !== 'thread' || !showRelativeDatesInThreads || !parent_id) {
+    return ''
+  }
+  const parent =
+    parent_id.slice(0, 2) === 't1'
+      ? itemsLookup[parent_id.slice(3)]
+      : threadPost
+  return parent?.created_utc
+    ? getPrettyTimeLength(created_utc - parent.created_utc)
+    : ''
+}
+
+const Time = ({
   created_utc,
   edited = 0,
-  global = null,
-  name: _name = '',
   parent_id = '',
+  pretty = '',
+  showDate = false,
   noAgo = false,
-  className = '',
-  suffix = '',
   prefix = '',
-  title_prefix = '',
+}: {
+  created_utc: number
+  edited?: number | boolean
+  parent_id?: string
+  pretty?: string
+  showDate?: boolean
+  noAgo?: boolean
+  prefix?: string
 }) => {
-  const page_type = usePageType()
-  const localTime = new Date(0)
-  let displayTime = '',
-    edited_text = ''
-  if (created_utc) localTime.setUTCSeconds(created_utc)
+  const timeAfterParent = useTimeAfterParent(created_utc, parent_id)
+  const date = toDate(created_utc || 0)
+  let text = pretty || getPrettyDate(created_utc, noAgo)
   if (showDate) {
-    displayTime = localTime.toISOString().slice(0, 10).replace(/-/g, '/')
-  } else if (pretty) {
-    displayTime = pretty
-  } else if (
-    page_type === 'thread' &&
-    showRelDates_global &&
-    global &&
-    parent_id
-  ) {
-    const parent_kind = parent_id.slice(0, 2)
-    let parent
-    if (parent_kind === 't1') {
-      parent = global.state.itemsLookup[parent_id.substr(3)]
-    } else if (parent_kind === 't3') {
-      parent = global.state.threadPost
-    }
-    if (parent && parent.created_utc) {
-      displayTime =
-        getPrettyTimeLength(created_utc - parent.created_utc) +
-        ' later (' +
-        getPrettyDate(created_utc) +
-        ')'
-    }
-  }
-  if (!displayTime) {
-    displayTime = getPrettyDate(created_utc, noAgo)
-  }
-  if (edited) {
-    const edited_localTime = new Date(0)
-    edited_localTime.setUTCSeconds(edited)
-    const edited_displayTime = getPrettyTimeLength(edited - created_utc)
-    edited_text = (
-      <span
-        title={edited_localTime}
-        dateTime={edited_localTime}
-        className="time"
-      >
-        * (edited {edited_displayTime} after)
-      </span>
-    )
+    text = date.toISOString().slice(0, 10).replace(/-/g, '/')
+  } else if (timeAfterParent) {
+    text = `${timeAfterParent} later (${text})`
   }
   return (
-    <span
-      title={title_prefix + localTime}
-      dateTime={localTime}
-      className={`time ${className}`}
-    >
-      {prefix}
-      {displayTime}
-      {edited_text}
-      {suffix}
+    <span className="time">
+      <time dateTime={date.toISOString()} title={date.toString()}>
+        {prefix}
+        {text}
+      </time>
+      {/* Very old edits only say that there was one */}
+      {typeof edited === 'number' && edited > 0 && (
+        <span title={`Edited ${toDate(edited)}`}>
+          , edited {getPrettyTimeLength(edited - created_utc)} after
+        </span>
+      )}
     </span>
   )
 }
+
+export default Time

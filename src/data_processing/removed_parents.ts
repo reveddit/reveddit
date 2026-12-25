@@ -1,0 +1,93 @@
+import { getPostWithComments } from 'api/reddit'
+import { getTransportStatus } from 'api/reddit/status'
+import { commentIsRemoved, postIsRemoved, sortCreatedAsc } from 'utils'
+
+// Finds replies whose parent comment was removed. Reddit doesn't say so with
+// the reply, only in its thread, so this asks for one small part of a thread
+// per reply. It runs only when someone clicks.
+
+export const REPLIES_PER_SEARCH = 20
+
+// Asked for already, whatever came of it
+const checked = new Set<string>()
+
+const isReply = item =>
+  item.name.startsWith('t1_') && item.parent_id?.startsWith('t1_')
+
+// Newest first, whatever order the page has
+export const getUncheckedReplies = items =>
+  items
+    .filter(
+      item =>
+        isReply(item) &&
+        !item.removed &&
+        !item.deleted &&
+        !checked.has(item.name)
+    )
+    .sort((a, b) => sortCreatedAsc(b, a))
+
+const markWhatIsGone = async item => {
+  const { post, comments } = await getPostWithComments({
+    threadID: item.link_id.slice(3),
+    commentID: item.id,
+    context: 1,
+  })
+  checked.add(item.name)
+  const parent = comments[item.parent_id.slice(3)]
+  // Not a parent its own author deleted: that is no moderator's doing
+  if (parent && commentIsRemoved(parent)) {
+    item.parent_removed_label = 'removed'
+  }
+  if (postIsRemoved(post)) {
+    item.post_removed_label = 'removed'
+  }
+  return Boolean(item.parent_removed_label)
+}
+
+// Reddit answered, and doesn't show this one thread: it is gone, or its
+// subreddit is private
+const threadIsNotShown = () =>
+  /^refused \((403|404)\)$/.test(getTransportStatus('bridge'))
+
+// One after another: the extension has room for 100 requests in 10 minutes
+export const findRemovedParents = async ({
+  global,
+  isStopped,
+  onProgress,
+}: {
+  global: any
+  isStopped: () => boolean
+  onProgress: (progress: { numChecked: number; total: number }) => void
+}) => {
+  const replies = getUncheckedReplies(global.getState().items).slice(
+    0,
+    REPLIES_PER_SEARCH
+  )
+  const total = replies.length
+  let numChecked = 0
+  let numFound = 0
+  let hasFailed = false
+  onProgress({ numChecked, total })
+  for (const reply of replies) {
+    if (isStopped()) {
+      break
+    }
+    try {
+      if (await markWhatIsGone(reply)) {
+        numFound += 1
+        // a new list, so that the page counts again
+        await global.setState({ items: [...global.getState().items] })
+      }
+    } catch (error) {
+      if (!threadIsNotShown()) {
+        console.error(error)
+        hasFailed = true
+        break
+      }
+      checked.add(reply.name)
+    }
+    numChecked += 1
+    onProgress({ numChecked, total })
+  }
+  return { numChecked, numFound, hasFailed }
+}

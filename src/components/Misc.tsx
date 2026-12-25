@@ -29,26 +29,25 @@ export const Spin = ({ width = '' }) => {
   return spin
 }
 
-export const MessageMods = ({
+// On Reddit: a message to a subreddit's moderators, about an item of theirs
+export const getMessageModsPath = ({
   permalink = '',
   subreddit = '',
   message_body = '',
-  innerText = 'message mods',
   message_subject = '',
-}) => {
-  const mods_message_body = message_body || '\n\n\n' + www_reddit + permalink
-  const search = new SimpleURLSearchParams().setParams({
-    to: '/r/' + subreddit,
-    message: mods_message_body,
-    ...(message_subject && { subject: message_subject }),
-  })
-  const mods_link = '/message/compose' + search.toString()
-  return (
-    <NewWindowLink reddit={mods_link} target="_blank">
-      {innerText}
-    </NewWindowLink>
-  )
-}
+}) =>
+  '/message/compose' +
+  new SimpleURLSearchParams()
+    .setParams({
+      to: '/r/' + subreddit,
+      message: message_body || '\n\n\n' + www_reddit + permalink,
+      ...(message_subject && { subject: message_subject }),
+    })
+    .toString()
+
+export const MessageMods = ({ children = 'Message the mods', ...message }) => (
+  <NewWindowLink reddit={getMessageModsPath(message)}>{children}</NewWindowLink>
+)
 
 export const InternalPage = ({ children, props = undefined }) => {
   useEffect(() => {

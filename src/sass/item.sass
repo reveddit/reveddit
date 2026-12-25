@@ -1,65 +1,332 @@
-.comment, .post
-  .comment-links, .post-links
-    margin-bottom: 6px
+// Posts and comments: as cards in a list, and what cards and threads share
+// (labels, names, pins, flair, links)
+//
+// The class names comment, post, removed, deleted, locked, comment-body,
+// comment-body-and-links, comment-links and post-links are read by the
+// extension (its content-revddit.ts). Keep them.
 
-  .comment-links a, .post-links a
-    color: var(--meta)
-    &.dark
-      color: var(--meta-dark)
-    font-weight: bold
-
-  .comment-links a, .post-links a, .quarantined
-    margin-right: 16px
-    font-size: 10px
-
-  .flair
-    display: inline-block
+.card
+  border: 1px solid var(--border)
+  border-radius: 12px
+  background: var(--bg-card)
+  padding: 14px 18px 8px
+  margin-bottom: 12px
+  > .top
+    display: flex
+    align-items: center
+    gap: 6px 10px
+    flex-wrap: wrap
+    margin-bottom: 7px
+    .numbers
+      margin-left: auto
+  .numbers, .where
     color: var(--text-secondary)
-    background-color: var(--bg-surface)
-    margin-right: 5px
-    border: 1px solid var(--border)
-    border-radius: 4px
-    padding: 0 4px
-    font-size: 10px
+    font-size: 13.5px
+  .where
+    overflow-wrap: anywhere
+  h3
+    font-size: 16.5px
+    line-height: 1.4
+    font-weight: 600
+    overflow-wrap: anywhere
+    a
+      color: var(--text-primary)
+    .flair
+      margin-right: 7px
+  // where a link to this item leads
+  &.focus, &:target
+    box-shadow: 0 0 0 2px var(--link)
 
-  .author
-    &.distinguished
-      border-radius: 4px
-      color: var(--text-on-accent)
-      font-weight: 700
-      padding: 1px 4px
-      &.moderator
-        background-color: var(--moderator)
-      &.admin,&.special
-        background-color: var(--admin)
-        border: 1px solid var(--text-on-accent)
-    &.is_moderator:not(.moderator)
-      border-style: solid
-      border-color: var(--moderator)
-      border-radius: 4px
-      padding: 2px
-      &:not(.submitter):not(.admin):not(.special)
-        color: var(--moderator)
-        border-width: 1px
-    &.is_admin:not(.admin)
-      border-style: solid
-      border-color: var(--admin)
-      border-radius: 4px
-      padding: 2px
-      &:not(.submitter):not(.special):not(.admin):not(.moderator)
-        border-width: 1px
-  .lockedTag
-    font-size: 12px
-    color: black
-    background: var(--quarantined)
-    border-radius: 4px
-    font-weight: 700
-    padding: 2px 4px
-    border: 1px solid var(--text-on-accent)
+.removed.card, .removed.reply
+  background: var(--removed-bg)
+  border-color: var(--removed-border)
+  .numbers, .where, .meta
+    color: var(--on-removed)
+  .where a:not(.boxed)
+    color: var(--text-primary)
+
+.deleted.card, .deleted.reply
+  background: var(--deleted-bg)
+  border: 1px dashed var(--deleted-border)
+
+// ---- the words ----
+.words-of-item
+  margin: 8px 0 2px
+  font-size: 15px
+  line-height: 1.55
+  max-width: 76ch
+  overflow-wrap: anywhere
+
+// Two lines of a post's text, then "Show more". Everything in it runs on as
+// one paragraph, or the second line could be an empty one.
+.two-lines
+  display: -webkit-box
+  -webkit-box-orient: vertical
+  -webkit-line-clamp: 2
+  overflow: hidden
+  > .md
+    display: inline
+  p, ul, ol, li, blockquote, h1, h2, h3, h4, h5, h6, pre, table
+    display: inline
+    margin: 0
+    padding: 0
+    border: 0
+    font-size: inherit
+    font-weight: inherit
+    line-height: inherit
+    background: none
+    &::after
+      content: ' '
+  hr
+    display: none
+
+.show-more
+  padding: 6px 0
+  margin: 0
+  font-size: 14px
+
+// ---- what happened to it ----
+.label
+  display: inline-flex
+  align-items: center
+  gap: 6px
+  font-weight: 600
+  font-size: 13.5px
+  line-height: 1.35
+  min-height: 26px
+  padding: 2px 5px 2px 10px
+  border-radius: 7px
+  background: var(--bg-surface-hover)
+  color: var(--text-primary)
+  text-align: left
+  &.removed-label
+    background: var(--removed-label)
+    color: #fff
+  &.approved
+    background: rgba(46, 160, 67, 0.2)
+    color: var(--green-text)
+  &.deleted-label
+    background: var(--deleted-label)
+    color: #fff
+    padding-right: 10px
+    &:has(.help)
+      padding-right: 5px
+  &.quarantined-label
+    background: var(--warn-bg)
+    color: var(--warn-text)
+  .help
+    border-color: currentColor
+  &:hover .help
+    background: rgba(127, 127, 127, 0.28)
+
+// a finger needs more room than the label itself has
+@media (pointer: coarse)
+  button.label
+    position: relative
+    &::after
+      content: ''
+      position: absolute
+      inset: -9px -4px
+
+:root[data-theme='light'] .label.approved
+  color: #1d5e2a
+
+// ---- names ----
+.author
+  font-weight: 600
+  color: var(--link)
+  overflow-wrap: anywhere
+  &:not([href])
+    color: inherit
+  &.boxed
     display: inline-block
-    margin: 5px 0 0 0
+    font-size: 13px
+    line-height: 1.5
+    padding: 1px 7px
+    border-radius: 6px
+    color: #fff
+  &.moderator
+    background: var(--moderator)
+  &.admin
+    background: var(--admin)
+    box-shadow: 0 0 0 1px #fff
+  &.submitter
+    background: var(--submitter)
+  &.is_moderator
+    color: var(--green-text)
+    box-shadow: inset 0 0 0 1px var(--moderator-line)
+  &.is_admin
+    color: var(--link)
+    box-shadow: inset 0 0 0 1px var(--admin-line)
+  &.submitter.is_moderator
+    color: #fff
+    box-shadow: 0 0 0 3px var(--moderator-line)
+    margin: 0 3px
+  &.submitter.is_admin
+    color: #fff
+    box-shadow: 0 0 0 3px var(--admin-line)
+    margin: 0 3px
 
-.post.stickied
-  .thread-title
-    color: var(--moderator)
-    font-weight: bold
+:root[data-theme='light'] .author.admin
+  box-shadow: none
+
+// The word beside a name: OP, Mod, Admin
+.role
+  font-size: 13px
+  font-weight: 600
+  margin-left: 5px
+  color: var(--link)
+  &.mod
+    color: var(--green-text)
+  &.admin
+    color: var(--admin-text)
+  .removed > .top &, .removed > .where &, .removed > .meta &
+    color: var(--text-primary)
+
+.account-facts
+  font-weight: 400
+  color: var(--text-secondary)
+  margin-left: 5px
+
+// ---- pinned ----
+.pinned-line
+  display: flex
+  align-items: center
+  gap: 5px
+  font-size: 13.5px
+  font-weight: 600
+  margin: 0 0 3px
+  color: var(--green-text)
+  &.on-profile
+    color: var(--pinned)
+  &.inline
+    display: inline-flex
+    margin: 0
+    font-size: 13px
+
+.card.stickied h3 a
+  color: var(--green-text)
+  font-weight: 700
+
+.card.pinned h3 a
+  color: var(--pinned)
+  font-weight: 700
+
+// ---- flair: a click shows only what has the same ----
+.flair
+  display: inline-block
+  font-size: 12.5px
+  font-weight: 500
+  line-height: 1.5
+  border-radius: 6px
+  padding: 1px 7px
+  background: var(--bg-surface-hover)
+  color: var(--text-secondary)
+  vertical-align: 1px
+  text-align: left
+  &:hover
+    color: var(--text-primary)
+  .removed > h3 &, .removed > .where &, .removed > .meta &
+    background: rgba(0, 0, 0, 0.28)
+    color: var(--on-removed)
+
+:root[data-theme='light']
+  .removed > h3 .flair, .removed > .where .flair, .removed > .meta .flair
+    background: rgba(120, 20, 20, 0.1)
+
+// ---- links, in one row. What has no room stands under More ----
+.item-links
+  display: flex
+  gap: 0 18px
+  margin-top: 2px
+  > *
+    flex: none
+    white-space: nowrap
+  > a, > button, > .menu > button
+    min-height: 36px
+    display: inline-flex
+    align-items: center
+    gap: 5px
+    font-size: 14px
+    font-weight: 500
+    color: var(--text-secondary)
+    &:hover
+      color: var(--text-primary)
+      text-decoration: underline
+      text-underline-offset: 3px
+  > .first
+    font-weight: 600
+    color: var(--link)
+    &:hover
+      color: var(--link)
+  // after the links the extension adds
+  > .menu
+    order: 1
+  .popover
+    min-width: 220px
+    .option
+      font-size: 14px
+      font-weight: 500
+  .removed > &, .removed > .comment-body-and-links > &
+    > a, > button, > .menu > button
+      color: var(--text-primary)
+
+// ---- a copy from the person's own extension (LocalCopy.tsx) ----
+// Dashed and neutral, unlike the site's own archived words in a removed
+// comment's red
+.local-copy-ask
+  margin: 8px 0 4px
+  display: flex
+  flex-wrap: wrap
+  align-items: center
+  gap: 8px
+  .local-copy-error
+    font-size: 13.5px
+
+.local-copy
+  margin: 8px 0
+  padding: 10px 14px
+  border: 2px dashed var(--border-strong)
+  border-radius: 10px
+  background: var(--bg-primary)
+  .local-copy-label
+    font-size: 13px
+    font-weight: 600
+    color: var(--text-secondary)
+  .local-copy-end
+    margin-top: 6px
+  .local-copy-byline
+    font-size: 13px
+    color: var(--text-secondary)
+    display: flex
+    flex-wrap: wrap
+    gap: 0 10px
+    margin: 2px 0 4px
+    .local-copy-author
+      font-weight: 600
+  .md-spoiler-text
+    background: var(--text-primary)
+    color: var(--text-primary)
+    border-radius: 3px
+    &:hover
+      background: none
+  // a link the allowlist took the address from reads as words
+  .local-copy-words a:not([href])
+    color: inherit
+
+@media (max-width: 700px)
+  .card
+    padding: 13px 14px 5px
+    > .top .numbers
+      margin-left: 0
+  .words-of-item
+    font-size: 15.5px
+  .show-more
+    min-height: 40px
+  .item-links
+    gap: 0 20px
+    > a, > button, > .menu > button
+      min-height: 44px
+    .popover .option
+      min-height: 44px
+      font-size: 15px

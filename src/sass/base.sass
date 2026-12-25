@@ -1,0 +1,301 @@
+// What every page starts from: text, links, buttons, fields, icons.
+// One size decides between the phone's page and the laptop's: 700px, the same
+// as in hooks/mobile.ts.
+
+*
+  box-sizing: border-box
+
+html, body
+  margin: 0
+  background: var(--bg-primary)
+  color: var(--text-primary)
+  font: 400 15px / 1.5 Inter, system-ui, -apple-system, 'Segoe UI', sans-serif
+  -webkit-font-smoothing: antialiased
+  -moz-osx-font-smoothing: grayscale
+  -webkit-text-size-adjust: 100%
+  text-size-adjust: 100%
+
+// Before the page starts, or without JavaScript (src/index.html)
+.boot-text
+  max-width: 460px
+  margin: 0 auto
+  padding: 96px 20px 0
+  text-align: center
+  color: var(--text-secondary)
+  p + p
+    margin-top: 10px
+
+html
+  scrollbar-color: var(--border-strong) transparent
+
+::selection
+  background: var(--accent)
+  color: #fff
+
+button, input, select, textarea
+  font: inherit
+  color: inherit
+
+button
+  cursor: pointer
+  background: none
+  border: 0
+  padding: 0
+  &:disabled
+    cursor: default
+    opacity: 0.55
+
+a
+  color: var(--link)
+  text-decoration: none
+  &[href]:hover
+    text-decoration: underline
+    text-underline-offset: 3px
+
+h1, h2, h3, h4, p
+  margin: 0
+
+svg
+  display: block
+  flex: none
+
+img
+  max-width: 100%
+
+[hidden]
+  display: none !important
+
+:focus-visible
+  outline: 2px solid var(--link)
+  outline-offset: 2px
+  border-radius: 6px
+
+::placeholder
+  color: var(--text-muted)
+  opacity: 1
+
+// Read by a screen reader, not shown
+.hide-element
+  clip-path: inset(50%)
+  height: 1px
+  width: 1px
+  margin: -1px
+  overflow: hidden
+  padding: 0
+  position: absolute
+  white-space: nowrap
+
+.nowrap
+  white-space: nowrap
+
+.icon
+  width: 18px
+  height: 18px
+  stroke: currentColor
+  fill: none
+  stroke-width: 2
+  stroke-linecap: round
+  stroke-linejoin: round
+  &.small
+    width: 15px
+    height: 15px
+
+// ---- buttons ----
+.btn
+  display: inline-flex
+  align-items: center
+  justify-content: center
+  gap: 7px
+  min-height: 36px
+  padding: 0 14px
+  border-radius: 8px
+  border: 1px solid var(--border-strong)
+  font-weight: 600
+  font-size: 14px
+  line-height: 1.3
+  white-space: nowrap
+  color: var(--text-primary)
+  background: transparent
+  &:hover:not(:disabled), &[href]:hover
+    background: var(--bg-surface-hover)
+    text-decoration: none
+  &.main
+    background: var(--accent)
+    border-color: var(--accent)
+    color: #fff
+    &:hover:not(:disabled), &[href]:hover
+      background: var(--accent-hover)
+      border-color: var(--accent-hover)
+  &.small
+    min-height: 32px
+    padding: 0 11px
+    font-size: 13px
+  &.large
+    min-height: 46px
+    padding: 0 22px
+    font-size: 16px
+    border-radius: 10px
+  // Looks like a link, is as easy to hit as a button
+  &.text
+    border-color: transparent
+    color: var(--link)
+    padding: 0 8px
+
+// A button inside a sentence
+.link-button
+  color: var(--link)
+  font-weight: 600
+  padding: 9px 0
+  margin: -9px 0
+  &:hover
+    text-decoration: underline
+    text-underline-offset: 3px
+
+// Only an icon, with its label for screen readers
+.icon-button
+  width: 32px
+  height: 32px
+  display: grid
+  place-items: center
+  color: var(--text-muted)
+  border-radius: 7px
+  flex: none
+  &:hover
+    background: var(--bg-surface-hover)
+    color: var(--text-primary)
+  &.large
+    width: 44px
+    height: 44px
+    color: var(--text-secondary)
+
+// The question mark on a label, which opens what the label means
+.help
+  width: 20px
+  height: 20px
+  border-radius: 99px
+  display: inline-grid
+  place-items: center
+  font-size: 12px
+  line-height: 1
+  font-weight: 700
+  border: 1.5px solid currentColor
+  transform: scale(0.86)
+  flex: none
+  &:hover
+    background: rgba(127, 127, 127, 0.28)
+
+// ---- fields ----
+// A box with an icon and an input, or an input or a select by itself
+.field
+  display: flex
+  align-items: center
+  gap: 8px
+  height: 36px
+  border: 1px solid var(--border-strong)
+  border-radius: 8px
+  padding: 0 10px
+  background: var(--bg-surface)
+  color: var(--text-secondary)
+  font-size: 14px
+  min-width: 0
+  &:focus-within
+    border-color: var(--link)
+  input, select
+    border: 0
+    background: none
+    outline: 0
+    min-width: 0
+    width: 100%
+    color: var(--text-primary)
+    height: 32px
+    padding: 0
+  // the list a select opens is drawn by the browser
+  option
+    background: var(--bg-card)
+    color: var(--text-primary)
+
+.lookup
+  display: flex
+  align-items: center
+  height: 46px
+  background: var(--bg-surface)
+  border: 1px solid var(--border-strong)
+  border-radius: 10px
+  padding: 0 4px 0 12px
+  gap: 6px
+  min-width: 0
+  &:focus-within
+    border-color: var(--link)
+    box-shadow: 0 0 0 3px var(--accent-soft)
+  > .icon
+    color: var(--text-muted)
+  .prefix
+    color: var(--text-muted)
+    font-weight: 600
+    margin-right: -3px
+  input
+    flex: 1
+    min-width: 0
+    border: 0
+    background: none
+    outline: 0
+    height: 36px
+    padding: 0
+    font-weight: 500
+    color: var(--text-primary)
+  .btn
+    min-height: 38px
+    border-radius: 7px
+    padding: 0 12px
+
+.error-text
+  color: var(--warn-text)
+  font-size: 14px
+  margin-top: 8px
+
+// ---- turning ring ----
+@keyframes turn
+  to
+    transform: rotate(1turn)
+
+.spinner
+  display: inline-block
+  flex: none
+  width: 20px
+  height: 20px
+  border-radius: 99px
+  border: 3px solid var(--border-strong)
+  border-top-color: var(--link)
+  animation: turn 0.9s linear infinite
+  &.small
+    width: 15px
+    height: 15px
+    border-width: 2.5px
+
+@media (prefers-reduced-motion: reduce)
+  .spinner
+    animation-duration: 4s
+
+// ---- a line that comes up for a moment ----
+@keyframes toast-in
+  from
+    opacity: 0
+    transform: translate(-50%, 10px)
+
+.toast
+  position: fixed
+  bottom: 26px
+  left: 50%
+  transform: translateX(-50%)
+  max-width: calc(100vw - 32px)
+  background: var(--text-primary)
+  color: var(--bg-primary)
+  padding: 10px 18px
+  border-radius: 10px
+  font-size: 14px
+  line-height: 1.4
+  font-weight: 600
+  z-index: 60
+  box-shadow: var(--shadow)
+  animation: toast-in 0.2s ease-out
+  pointer-events: none

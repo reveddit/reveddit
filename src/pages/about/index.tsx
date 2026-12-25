@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react'
 import { useGlobalStore } from 'state'
-import BlankUser from 'components/BlankUser'
+import { LookUp } from 'components/LookUp'
 import Comment from 'components/comment/Comment'
 import Time from 'components/common/Time'
 import { getWhatPeopleSay } from 'api/reveddit'
@@ -17,13 +17,13 @@ import ExtensionHero from 'pages/about/ExtensionHero'
 import { Link } from 'react-router-dom'
 import { InternalPage, Spin } from 'components/Misc'
 import { NewWindowLink, SamePageHashLink } from 'components/ui/Links'
-import { media, headlines } from 'components/modals/Misc'
+import { media } from 'components/modals/Misc'
 import staticWhatPeopleSay from 'data/what-people-say.json'
 
 const whatPeopleSay_id = 'say'
 const whatPeopleSay_hash = '#' + whatPeopleSay_id
 const whatPeopleSay_indexParam = 'i'
-const headline = getRandomElement(headlines)
+const headline = 'ofh'
 
 // IDs of comments to always render in HTML for SEO (hidden except current)
 const SEO_COMMENT_IDS = new Set([
@@ -373,9 +373,6 @@ const About = ({ ...props }) => {
     })
   }, [])
 
-  if (global.state.statusImage !== undefined) {
-    global.clearStatus()
-  }
   let singleDisplayComment = null
   let hasNext = false,
     hasPrev = false
@@ -398,19 +395,7 @@ const About = ({ ...props }) => {
       <div className="rt-lookup">
         {/* User pages can't show removed comments without the extension, so
             names are offered only with it. A typed name works either way. */}
-        <BlankUser
-          message={
-            hasExtension
-              ? 'Look up a user, subreddit or thread:'
-              : 'Look up a subreddit or a Reddit thread:'
-          }
-          placeholder={
-            hasExtension ? 'u/name, r/subreddit or link' : 'r/subreddit or link'
-          }
-          showRandom={false}
-          autoFocus={false}
-          bottomMessage={<></>}
-        />
+        <LookUp />
       </div>
       <ContentWithHeader
         header="What people say"

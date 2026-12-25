@@ -1,153 +1,219 @@
-header
-  background-color: var(--bg-secondary)
+// The bar at the top, the line above it, and the two boxes that open from them
+
+.site-header
+  background: var(--bg-secondary)
   border-bottom: 1px solid var(--border)
+  position: relative
+  z-index: 6
+  .in
+    display: flex
+    align-items: center
+    gap: 24px
+    min-height: 60px
+    padding: 0 24px
+    max-width: 1040px
+    margin: 0 auto
+  .home
+    display: block
+    padding: 6px 0
+
+.site-nav
+  margin-left: auto
+  flex: none
   display: flex
-  justify-content: space-between
   align-items: center
-  padding: 12px 20px
-  color: var(--text-primary)
-  form.user
-    display: flex
+  gap: 2px
+  > a, > .menu > button:not(.running-chip), > button
+    display: inline-flex
     align-items: center
-    gap: 4px
-    #button, #button_shuffle
-      padding: 5px 10px
-    #button_shuffle svg
-      fill: currentColor
-  #nav
-    display: flex
-    align-items: center
-    gap: 4px
-    *
-      font-weight: 600
-  .nav-item
-    padding: 4px 10px
-    border-radius: 6px
-    transition: background-color 0.15s ease
+    justify-content: center
+    min-height: 40px
+    min-width: 40px
+    padding: 0 11px
+    border-radius: 8px
     color: var(--text-secondary)
-    &:hover
-      background-color: var(--bg-surface-hover)
+    font-weight: 600
+    font-size: 14.5px
+    white-space: nowrap
+    flex: none
+    &:hover, &[aria-expanded='true']
+      background: var(--bg-surface)
+      color: var(--text-primary)
       text-decoration: none
-      color: var(--text-primary)
-    &:first-child
-      padding-left: 10px
-    &:last-child
-      border-right: none
-  #subheading
-    *
-      font-weight: 600
-    input[type="submit"], button
-      cursor: pointer
-    .user input[type="text"]
-      width: 118px
-    input[type="text"]
-      background: var(--input-bg)
-      color: var(--text-primary)
-      font-family: inherit
-      width: 150px
-      &:-webkit-autofill
-        -webkit-box-shadow: 0 0 0 1000px var(--bg-secondary) inset
-        -webkit-text-fill-color: var(--text-primary)
-  #subheading input[type="submit"]
-    margin-left: 5px
-  .opposite
-    margin-bottom: 3px
-    a
-      opacity: .7
+  > .menu > button:not(.running-chip), > button
+    padding: 0
 
-  label
-    font-size: 16px
+// Shown while the extension runs. A click says what it does and why
+.running-chip
+  display: inline-flex
+  align-items: center
+  gap: 6px
+  height: 30px
+  padding: 0 9px 0 10px
+  border-radius: 99px
+  background: var(--green-soft)
+  color: var(--green-text)
+  font-weight: 600
+  font-size: 13px
+  margin-right: 6px
+  white-space: nowrap
+  &:hover, &[aria-expanded='true']
+    background: rgba(46, 160, 67, 0.22)
 
-  #header
-    display: flex
-    flex-direction: column
-    gap: 10px
-    a,label
-      color: var(--text-primary)
-    h1
-      margin: 0
-    #site-name
-      a
-        transition: color 0.2s ease
-        &:hover
-          text-decoration: none
-          color: var(--accent-hover)
-  #site-name
-    font-size: 1.2em
-    font-weight: 700
-    margin: 0
-    .rev
-      color: var(--accent)
-  #status
-    display: flex
-    justify-content: space-between
-    align-items: center
-
-    #status-text
-      color: var(--text-primary)
-      margin: 0 20px 0 0
-
-    #status-image
-      height: 64px
-      width: 64px
-      border-radius: 32px
-
-// On narrow screens, float the status image as a temporary overlay so it
-// doesn't widen the page and cause horizontal scroll (e.g. iPhone SE).
-@media only screen and (max-width: 480px)
-  header
-    flex-wrap: wrap
-    #status
-      position: fixed
-      top: 12px
-      right: 12px
-      z-index: 1000
-      pointer-events: none
-      #status-text
-        display: none
-      #status-image
-        height: 48px
-        width: 48px
-        border-radius: 24px
-        animation: statusFadeInOut 3.5s ease forwards
-        opacity: 0
-
-@keyframes statusFadeInOut
-  0%
-    opacity: 0
-  10%
-    opacity: 1
-  75%
-    opacity: 1
-  100%
-    opacity: 0
-
-nav
-  background-color: var(--bg-secondary)
-  border-bottom: 1px solid var(--border)
-  padding-bottom: 10px
-  a
+.lookup-box
+  width: 420px
+  padding: 12px 12px 8px
+  .option
+    margin-top: 6px
+    min-height: 40px
     color: var(--text-secondary)
-    margin: 0 7px
-    font-size: 15px
-    display: inline-block
-    transition: color 0.15s ease
-    &:hover
-      color: var(--text-primary)
-  a.selected
-    font-weight: bold
-    color: var(--text-primary)
+    font-weight: 500
 
-.theme-toggle
-  background: var(--bg-surface)
-  border: 1px solid var(--border)
+// ---- the line above the bar ----
+.strip
+  background: var(--bg-secondary)
+  border-bottom: 1px solid var(--border)
+  position: relative
+  z-index: 8
+  font-size: 13.5px
+  line-height: 1.4
+  color: var(--text-secondary)
+  > .in
+    display: flex
+    align-items: center
+    gap: 10px
+    min-height: 38px
+    padding: 5px 14px 5px 24px
+    max-width: 1040px
+    margin: 0 auto
+    > .btn
+      flex: none
+    > .icon-button
+      margin-left: auto
+  b
+    color: var(--text-primary)
+    font-weight: 600
+  .menu
+    display: inline-block
+  .popover
+    top: calc(100% + 13px)
+  &.info
+    background: var(--info-bg)
+    border-color: var(--info-border)
+    > .in > .icon
+      color: var(--link)
+  &.warn
+    background: var(--warn-bg)
+    border-color: var(--warn-border)
+    > .in > .icon
+      color: var(--warn-text)
+  // on a phone the reason opens inside the strip
+  .why-text
+    padding: 4px 16px 16px
+    h4
+      padding-top: 12px
+      border-top: 1px solid var(--info-border)
+  &.warn .why-text h4
+    border-color: var(--warn-border)
+
+.why-button
+  color: var(--link)
+  font-weight: 600
+  &:hover, &[aria-expanded='true']
+    text-decoration: underline
+    text-underline-offset: 3px
+
+// ---- why it needs an extension ----
+.why-box
+  width: 396px
+  padding: 15px 17px 16px
+
+.why-text
+  font-size: 14.5px
+  line-height: 1.5
   color: var(--text-primary)
-  border-radius: 8px
-  padding: 6px 10px
-  cursor: pointer
-  font-size: 16px
-  line-height: 1
-  transition: background-color 0.15s ease, border-color 0.15s ease
-  &:hover
-    background-color: var(--bg-surface-hover)
-    border-color: var(--border-light)
+  white-space: normal
+  p + p
+    margin-top: 9px
+  h4
+    margin: 0 0 8px
+    font-size: 16px
+    font-weight: 700
+    color: var(--text-primary)
+  .aside
+    color: var(--text-secondary)
+    font-size: 13.5px
+  .running
+    display: flex
+    align-items: center
+    gap: 7px
+    font-weight: 600
+    color: var(--green-text)
+    + p
+      margin-top: 3px
+      + h4
+        border-top: 1px solid var(--border)
+        margin-top: 13px
+        padding-top: 13px
+
+// The picture of the ways between Reddit, the browser and this site
+.ways
+  width: 100%
+  max-width: 360px
+  height: auto
+  margin: 4px auto 12px
+
+@media (max-width: 700px)
+  .site-header .in
+    min-height: 54px
+    gap: 0
+    padding: 0 6px 0 16px
+  .site-nav
+    > a
+      min-height: 44px
+      padding: 0 7px
+    > .menu > button, > button
+      min-height: 44px
+      min-width: 38px
+  .strip > .in
+    align-items: flex-start
+    padding: 7px 8px 7px 16px
+    > .icon
+      margin-top: 2px
+    > .icon-button
+      margin: -4px 0 -4px auto
+    .btn
+      margin: 8px 0 3px
+  .popover.lookup-box
+    position: fixed
+    left: 10px
+    right: 10px
+    top: auto
+    bottom: auto
+    width: auto
+    margin-top: 8px
+
+// Everything in the bar needs 383 pixels, and many phones have 375 or less
+@media (max-width: 389px)
+  .site-header .in
+    padding: 0 4px 0 12px
+  .site-nav
+    > a
+      padding: 0 5px
+      font-size: 14px
+      min-width: 0
+    > .menu > button, > button
+      min-width: 35px
+  .lookup-box .lookup
+    padding-left: 11px
+    > .icon
+      display: none
+    input
+      font-size: 13.5px
+    .btn
+      padding: 0 11px
+
+// Below this the word stands in the footer and on the add-ons page alone
+@media (max-width: 345px)
+  .site-nav .add-ons
+    display: none

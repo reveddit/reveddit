@@ -1,42 +1,25 @@
 import React, { useState } from 'react'
 import { getShownExtensionStatus } from 'api/reddit/extensionStatus'
+import { LookUp } from 'components/LookUp'
 import { NewWindowLink } from 'components/ui/Links'
-import { SocialLinks } from 'components/Misc'
-import BlankUser from 'components/BlankUser'
-import Highlight from 'components/common/Highlight'
 import { convertPathSub_reverse, get, put, shuffle } from 'utils'
-import { RedditBreakingChange } from 'components/modals/RedditBreakingChange'
 
-const BlankUserBlurb = () => (
-  <>
-    <p>Look up your account's history:</p>
-    <BlankUser
-      message=" "
-      placeholder="username"
-      bottomMessage={
-        <>
-          <Highlight showMobile={true} />
-          <SocialLinks />
-        </>
-      }
-    />
-  </>
-)
-
-export const Banned = () => {
+// For old links to page/#banned and page/#subreddit_unavailable
+export const HistoryOfBlockedSubreddit = () => {
   const redditPath = convertPathSub_reverse(window.location.pathname)
     .split('/')
-    .slice(0, 3)
+    .slice(1, 3)
     .join('/')
   return (
     <>
-      <h3>Historical view</h3>
       <p>
-        <NewWindowLink reddit={redditPath}>{redditPath}</NewWindowLink> is
-        either private, banned, or does not exist. This historical view may show
-        some of the top removed content.
+        <NewWindowLink reddit={`/${redditPath}`}>{redditPath}</NewWindowLink>{' '}
+        can't be shown. It is private, banned, quarantined, or doesn't exist.
+        This page may show some of its most upvoted removed comments from
+        before.
       </p>
-      <BlankUserBlurb />
+      <h4>Look something else up</h4>
+      <LookUp />
     </>
   )
 }
@@ -49,7 +32,6 @@ const hasVisitedSite = 'hasVisitedSite'
 // NOTE: Var vals for first two uses should remain the same
 //         'hasSeenSpreadWord' -> Faithfully Engaged podcast, 1st appearance
 //         'hasSeenSpreadWord_v2' -> Demo of YouTube comment shadow removals
-const _hasSeenFaithfullyEngaged = 'hasSeenSpreadWord'
 export const hasSeenSpreadWord = 'hasSeenSpreadWord_v2'
 
 const startTimes = ['1372', '1538', '2073', '3438', '3887', '4319']
@@ -71,16 +53,18 @@ const YoutubeVideo = ({ id }) => {
   )
 }
 
+const AudioOnly = ({ href }) => (
+  <p className="audio-only">
+    <NewWindowLink href={href}>Audio only</NewWindowLink>
+  </p>
+)
+
 export const CoupSaveAmerica = ({ topMessage = widespread }) => {
   return (
     <>
       {topMessage}
       <YoutubeVideo id="2_Fw0NgFZXk" />
-      <div className="space-around" style={{ marginBottom: '30px' }}>
-        <NewWindowLink href="https://podcasts.apple.com/us/podcast/exploring-shadow-banning-with-robert-hawkins/id1624175133?i=1000653301210">
-          audio only
-        </NewWindowLink>
-      </div>
+      <AudioOnly href="https://podcasts.apple.com/us/podcast/exploring-shadow-banning-with-robert-hawkins/id1624175133?i=1000653301210" />
     </>
   )
 }
@@ -100,16 +84,10 @@ export const FaithfullyEngaged = ({ topMessage = widespread }) => {
     <>
       {topMessage}
       <YoutubeVideo id={`ndiAl6QEA6k?start=${startTime}`} />
-      <div className="space-around" style={{ marginBottom: '30px' }}>
-        <NewWindowLink href="https://podcasts.apple.com/us/podcast/the-problem-with-shadowbanning-on-reddit-and/id1665487526?i=1000617548040">
-          audio only
-        </NewWindowLink>
-      </div>
+      <AudioOnly href="https://podcasts.apple.com/us/podcast/the-problem-with-shadowbanning-on-reddit-and/id1665487526?i=1000617548040" />
     </>
   )
 }
-
-export const SpreadWord = FaithfullyEngaged
 
 export const OnlyFoolHumans = () => {
   return (
@@ -143,17 +121,9 @@ export const CensorshipWorse = () => {
   )
 }
 
-export const REDDIT_BREAKING_CHANGE_VAR = 'hasSeenRedditBreakingChange_2024'
-
 export const media = {
-  reddit_breaking_change: {
-    content: RedditBreakingChange,
-    local_storage_var: REDDIT_BREAKING_CHANGE_VAR,
-    url_hash: 'reddit_breaking_change',
-    news_url: 'https://www.reddit.com/r/reveddit/comments/1nqg0iw/',
-    news_text: 'Reddit update breaks Reveddit',
-  },
   ofh: {
+    title: 'Shadow Bans Only Fool Humans, Not Bots',
     content: OnlyFoolHumans,
     local_storage_var: 'hasSeenOnlyFoolHumansv2',
     url_hash: 'only_fool_humans',
@@ -161,6 +131,7 @@ export const media = {
     news_text: 'Shadow Bans Only Fool Humans, Not Bots',
   },
   fe: {
+    title: 'Faithfully Engaged podcast',
     content: FaithfullyEngaged,
     local_storage_var: 'hasSeenSpreadWord',
     url_hash: 'faithfully_engaged',
@@ -169,11 +140,13 @@ export const media = {
       'The Problem with Shadowbanning on Reddit and Beyond: A discussion with Reveddit Owner Robert Hawkins',
   },
   yt: {
+    title: 'YouTube shadow removals',
     content: YoutubeShadowRemovals,
     local_storage_var: 'hasSeenSpreadWord_v2',
     url_hash: 'youtube_shadow',
   },
   cw: {
+    title: "Hate Online Censorship? It's Way Worse Than You Think.",
     content: CensorshipWorse,
     local_storage_var: 'hasSeenCensorshipWorse',
     url_hash: 'censorship_worse',
@@ -182,6 +155,7 @@ export const media = {
     news_text: "Hate Online Censorship? It's Way Worse Than You Think.",
   },
   csa: {
+    title: 'Coup Save America',
     content: CoupSaveAmerica,
     local_storage_var: 'sawCSA',
     url_hash: 'csa',
@@ -189,6 +163,7 @@ export const media = {
     news_text: '',
   },
   // '': {
+  //   'title': '',
   //   'content': <></>,
   //   'local_storage_var': '',
   //   'url_hash': '',
@@ -197,24 +172,16 @@ export const media = {
   // },
 }
 
-export const headlines = ['ofh']
-//export const headlines = Object.keys(media)
 const modals = Object.keys(media)
 
 export const newUserModal = props => {
-  // Disabled - users can access this content via news ribbon carousel instead
+  // Disabled - users can access this content via the news list on the home page
   return
   if (
     window.location.hash === '#say' ||
     navigator.userAgent.includes('HeadlessChrome') ||
     navigator.userAgent.includes('ReactSnap')
   ) {
-    return
-  }
-  const breakingChange = media['reddit_breaking_change']
-  if (!get(breakingChange.local_storage_var)) {
-    props.openGenericModal({ hash: breakingChange.url_hash })
-    put(breakingChange.local_storage_var, true)
     return
   }
   if (getShownExtensionStatus() === 'absent' && !get(hasVisitedSite, false)) {
@@ -230,15 +197,4 @@ export const newUserModal = props => {
       return
     }
   }
-}
-
-export const SubredditViewUnavailable = () => {
-  return (
-    <>
-      <p>
-        Live subreddit view is unavailable. Some historic data may appear here.
-      </p>
-      <BlankUserBlurb />
-    </>
-  )
 }

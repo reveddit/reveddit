@@ -1,35 +1,45 @@
 import React, { useEffect } from 'react'
-import { useGlobalStore } from 'state'
 import { getPostWithComments } from 'api/reddit'
+import { useGlobalStore } from 'state'
+import { Loading } from 'components/LoadState'
+import { Problem } from 'components/Problem'
+import NotFound from 'pages/404'
 
-export const ThreadRedirect = props => {
+// Nearly every thread's short name has a digit in it. A word without one is
+// most likely a wrong address, such as /contact
+const canBeThread = (threadID: string) =>
+  /^[a-z0-9]*\d[a-z0-9]*$/i.test(threadID)
+
+// An address of one word: a thread's short name, as in redd.it/abc123
+export const ThreadRedirect = ({ match }) => {
   const global = useGlobalStore()
+  const { threadID } = match.params
   useEffect(() => {
-    global.setLoading('')
-    const threadID = props.match.params.threadID
-    const cannotRedirect = e => {
-      console.error('unable to redirect for post id', threadID)
-      if (e) {
-        console.error(e)
-      }
-      global.setError()
-    }
-    getPostWithComments({ threadID, limit: 0 })
-      .catch(_e => getPostWithComments({ threadID, limit: 0 }))
-      .then(result => {
-        if (result.post) {
-          window.location.href =
-            result.post.permalink +
-            window.location.search +
-            window.location.hash
-        } else {
-          cannotRedirect(result)
-        }
+    global.setLoading()
+    const find = () => getPostWithComments({ threadID, limit: 0 })
+    find()
+      .catch(find)
+      .then(({ post }) => {
+        window.location.href =
+          post.permalink + window.location.search + window.location.hash
       })
-      .catch(cannotRedirect)
+      .catch(error => {
+        console.error('unable to redirect for post id', threadID, error)
+        const isUnknown = Number(error?.error) === 404
+        global.setError({
+          loadProblem: {
+            isConnection: !isUnknown && canBeThread(threadID),
+            message: error?.message,
+          },
+        })
+      })
   }, [])
 
-  return <></>
+  const { error, loadProblem } = global.state
+  if (!error) {
+    return <Loading words="Looking for this thread" />
+  }
+  return loadProblem?.isConnection ? <Problem /> : <NotFound />
 }
 
 export default ThreadRedirect

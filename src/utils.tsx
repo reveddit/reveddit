@@ -278,6 +278,24 @@ export const getPrettyTimeLength = (seconds, conservative = false) => {
   }
   return String(Math.floor(time)) + ' millenia'
 }
+const DAY = 86400
+const TIME_UNITS: [string, number][] = [
+  ['year', 365 * DAY],
+  ['month', (365 / 12) * DAY],
+  ['week', 7 * DAY],
+  ['day', DAY],
+  ['hour', DAY / 24],
+]
+
+// One number and one unit, for what needs no more than that: "9 days"
+export const getTimeSpan = (seconds: number) => {
+  const [unit, length] = TIME_UNITS.find(
+    ([, length]) => seconds >= 2 * length
+  ) || ['hour', DAY / 24]
+  const num = Math.max(1, Math.round(seconds / length))
+  return num === 1 ? unit : `${num} ${unit}s`
+}
+
 export const getPrettyDate = (createdUTC, noAgo = false) => {
   const seconds = Math.floor(new Date().getTime() / 1000) - createdUTC
   return getPrettyTimeLength(seconds) + (noAgo ? '' : ' ago')
@@ -413,12 +431,17 @@ export const getUrlWithTimestamp = () => {
 }
 
 export const copyToClipboard = str => {
+  const focused = document.activeElement as HTMLElement
   const el = document.createElement('textarea')
   el.value = str
+  el.readOnly = true
+  // in view, so that selecting it doesn't scroll the page
+  el.style.cssText = 'position: fixed; top: 0; opacity: 0'
   document.body.appendChild(el)
   el.select()
   document.execCommand('copy')
   document.body.removeChild(el)
+  focused?.focus?.({ preventScroll: true })
 }
 
 export const copyLink = (e, useHref = false) => {

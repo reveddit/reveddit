@@ -1,7 +1,6 @@
 import React, { useEffect } from 'react'
 import Bowser from 'bowser'
 import { ext_urls } from 'utils'
-import { meta } from 'pages/about/AddOns'
 import { NewWindowLink, LinkWithCloseModal } from 'components/ui/Links'
 
 const chromelike = ['chrome', 'chromium', 'opera', 'edge', 'vivaldi']
@@ -49,57 +48,72 @@ export const iOS_shortcut_link = (
   </a>
 )
 
-let browserExtensionImage = ''
-if (isChrome) {
-  browserExtensionImage = <img alt="Add to Chrome" src={meta.chrome.img} />
-} else if (isFirefox) {
-  browserExtensionImage = <img alt="Add to Firefox" src={meta.firefox.img} />
-}
-
-export const ExtensionLink = ({ image = false, extensionID = 'rt' }) => {
+export const ExtensionLink = ({ extensionID = 'rt' }) => {
   const extensionMeta = ext_urls[extensionID]
-  let content = extensionMeta.n
-  if (image) {
-    content = browserExtensionImage
-  }
   if (isChrome) {
-    return <NewWindowLink href={extensionMeta.c}>{content}</NewWindowLink>
+    return (
+      <NewWindowLink href={extensionMeta.c}>{extensionMeta.n}</NewWindowLink>
+    )
   } else if (isFirefox) {
-    return <NewWindowLink href={extensionMeta.f}>{content}</NewWindowLink>
-  }
-  return <LinkWithCloseModal to="/add-ons/">{content}</LinkWithCloseModal>
-}
-
-export const ExtensionLinks = ({
-  containerStyle = {},
-  linkStyle = {},
-  imgStyle = {},
-}) => {
-  const extensionLink = browser => {
-    const href = ext_urls.rt[meta[browser].att]
-    if (href) {
-      return (
-        <a
-          target="_blank"
-          rel="noopener"
-          href={href}
-          style={{ marginRight: '10px', ...linkStyle }}
-        >
-          <img
-            alt={`Add to ${browser}`}
-            src={meta[browser].img}
-            style={{ height: '24px', verticalAlign: 'middle', ...imgStyle }}
-          />
-        </a>
-      )
-    }
-    return null
+    return (
+      <NewWindowLink href={extensionMeta.f}>{extensionMeta.n}</NewWindowLink>
+    )
   }
   return (
-    <span style={containerStyle}>
-      {extensionLink('chrome')}
-      {extensionLink('firefox')}
-    </span>
+    <LinkWithCloseModal to="/add-ons/">{extensionMeta.n}</LinkWithCloseModal>
+  )
+}
+
+const STORE_NAMES = { c: 'Chrome', f: 'Firefox', e: 'Edge' }
+const STORES = Object.keys(STORE_NAMES)
+
+// "Chrome, Firefox and Edge", each leading to its store
+export const StoreLinks = ({ stores = STORES, joiner = 'and' }) => (
+  <>
+    {stores.map((store, i) => (
+      <React.Fragment key={store}>
+        {i === 0 ? '' : i === stores.length - 1 ? ` ${joiner} ` : ', '}
+        <NewWindowLink href={ext_urls.rt[store]}>
+          {STORE_NAMES[store]}
+        </NewWindowLink>
+      </React.Fragment>
+    ))}
+  </>
+)
+
+// Whether this is a browser the extension can be added to right here
+export const canInstallHere = Boolean(browserStore) && !isMobileDevice
+
+export const InstallButton = ({ className = '', after = '' }) => (
+  <a
+    className={`btn main ${className}`}
+    href={ext_urls.rt[browserStore]}
+    target="_blank"
+    rel="noopener"
+  >
+    Add to {STORE_NAMES[browserStore]}
+    {after}
+  </a>
+)
+
+// The button for this browser, and the other stores beside it
+export const InstallLinks = () => {
+  if (!canInstallHere) {
+    return (
+      <span>
+        {isMobileDevice ? 'Install it on your computer: ' : 'It runs in '}
+        <StoreLinks joiner={isMobileDevice ? 'or' : 'and'} />
+      </span>
+    )
+  }
+  return (
+    <>
+      <InstallButton className="large" after=", it's free" />
+      <span>
+        Also for{' '}
+        <StoreLinks stores={STORES.filter(store => store !== browserStore)} />
+      </span>
+    </>
   )
 }
 

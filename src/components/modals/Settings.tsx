@@ -1,125 +1,142 @@
 import React, { useState } from 'react'
-import { get, put, usePrevious, CLIENT_ID_SET_BY_USER_VAR_NAME } from 'utils'
-import { clearHashFromURL } from 'components/layout/DefaultLayout'
+import { get, put, CLIENT_ID_SET_BY_USER_VAR_NAME } from 'utils'
+import { useGlobalStore } from 'state'
+import { usePageType } from 'contexts/page'
+import { setAddressHash } from 'hooks/useBackToClose'
+import {
+  useSettings,
+  changeSetting,
+  Settings as SettingValues,
+} from 'hooks/useSettings'
+import useTheme, { Theme } from 'hooks/useTheme'
+import { Icon } from 'components/ui/Icon'
 import { NewWindowLink } from 'components/ui/Links'
-const showRelDates_var = 'showRelativeDatesInThreads'
-const showAccountInfo_var = 'showAccountInfo'
-const limitCommentDepth_var = 'limitCommentDepth'
+import { Knob, Switch } from 'components/ui/Option'
 
-export const showRelDates_global = get(showRelDates_var, false)
-export const showAccountInfo_global = get(showAccountInfo_var, false)
-export const limitCommentDepth_global = get(limitCommentDepth_var, true)
+const THEMES: Array<[Theme, string]> = [
+  ['dark', 'Dark'],
+  ['light', 'Light'],
+  ['device', 'Like my device'],
+]
 
-export const API_REGISTRATION_LINK = 'https://www.reddit.com/prefs/apps/'
-
-const useSetting = (initValue, varName) => {
-  const value_current = initValue
-  const [value, set_value] = useState(value_current)
-  const prev_value = usePrevious(value)
-  const update_value = e => {
-    put(varName, e.target.checked)
-    set_value(e.target.checked)
-  }
-  return [value, update_value, prev_value]
-}
-
-const renderSetting = (checked, onChange, description, name) => {
-  return (
-    <div>
-      <label>
-        <input type="checkbox" {...{ checked, onChange, name }} />
-        <span>{description}</span>
-      </label>
-    </div>
-  )
-}
-
-export const ClientIDForm = () => {
+const ApiKeyForm = () => {
+  const savedKey = get(CLIENT_ID_SET_BY_USER_VAR_NAME, '')
   const handleSubmit = e => {
     e.preventDefault()
     const data = new FormData(e.target)
-    const clientid = (data.get('clientid') as string).trim()
-    put(CLIENT_ID_SET_BY_USER_VAR_NAME, clientid)
-    clearHashFromURL()
+    const key = (data.get('clientid') as string).trim()
+    put(CLIENT_ID_SET_BY_USER_VAR_NAME, key)
+    // the page starts over with it, without this dialog
+    setAddressHash('')
     window.location.reload()
   }
-  const handleChange = e => {
-    const clientid = e.target.value.trim()
-    if (clientid === '') {
-      put(CLIENT_ID_SET_BY_USER_VAR_NAME, '')
-    }
-  }
   return (
-    <div className="space-around">
-      <form id="user-form" onSubmit={handleSubmit}>
-        <label htmlFor="clientid">Key </label>
-        <input
-          id="clientid"
-          onChange={handleChange}
-          type="text"
-          name="clientid"
-          placeholder="app id"
-          autoFocus="autoFocus"
-          defaultValue={get(CLIENT_ID_SET_BY_USER_VAR_NAME, '')}
-        />
-        <input type="submit" id="button_u" value="go" />
+    <details className="api-key" open={Boolean(savedKey)}>
+      <summary>
+        I have a Reddit API key
+        <Icon name="down" small />
+      </summary>
+      <p>
+        Reddit no longer issues new ones (
+        <NewWindowLink reddit="/1502sb3" short>
+          the old steps
+        </NewWindowLink>
+        , should that change).
+      </p>
+      <form onSubmit={handleSubmit}>
+        <label className="field">
+          <input
+            type="text"
+            name="clientid"
+            defaultValue={savedKey}
+            placeholder="App ID"
+            aria-label="App ID of your Reddit API key"
+            autoCapitalize="none"
+            autoComplete="off"
+            spellCheck={false}
+          />
+        </label>
+        <button type="submit" className="btn">
+          Save
+        </button>
       </form>
+    </details>
+  )
+}
+
+const Settings = () => {
+  const { theme, setTheme } = useTheme()
+  const settings = useSettings()
+  const page_type = usePageType()
+  const global = useGlobalStore()
+  const [hasChanged, setHasChanged] = useState(false)
+
+  const renderSetting = (
+    name: keyof SettingValues,
+    title: string,
+    help: string
+  ) => (
+    <Switch
+      className="switch setting"
+      checked={settings[name]}
+      onChange={checked => {
+        changeSetting(name, checked)
+        if (page_type) {
+          global.setStateFromCurrentURL(page_type)
+        }
+        setHasChanged(true)
+      }}
+    >
+      <span className="words">
+        <b>{title}</b>
+        <span>{help}</span>
+      </span>
+      <Knob />
+    </Switch>
+  )
+
+  return (
+    <div className="settings">
+      <p className="group-title">Everywhere</p>
+      <div className="segments wide" role="group" aria-label="Theme">
+        {THEMES.map(([value, name]) => (
+          <button
+            key={value}
+            type="button"
+            aria-pressed={theme === value}
+            onClick={() => setTheme(value)}
+          >
+            {name}
+          </button>
+        ))}
+      </div>
+      {renderSetting(
+        'showAccountInfo',
+        'Show the age and karma of accounts',
+        'Next to each name.'
+      )}
+      <p className="group-title">In threads</p>
+      {renderSetting(
+        'limitCommentDepth',
+        'Fold long chains of replies',
+        'One click opens them.'
+      )}
+      {renderSetting(
+        'showRelativeDatesInThreads',
+        'Show how long after the comment above it a reply came',
+        'For example "5 minutes later".'
+      )}
+      <ApiKeyForm />
+      <p className="saved" role="status">
+        {hasChanged && (
+          <>
+            <Icon name="check" small />
+            Saved. Changes show at once.
+          </>
+        )}
+      </p>
     </div>
   )
 }
 
-export const guideLink = (
-  <NewWindowLink reddit="/1502sb3" short>
-    guide
-  </NewWindowLink>
-)
-export const api_key_info = (
-  <>
-    If you have a Reddit API key, enter it here. Reddit no longer issues new
-    keys ({guideLink} for the old steps, should that change):
-  </>
-)
-export default () => {
-  const [showRelDates, update_showRelDates, prev_showRelDates] = useSetting(
-    showRelDates_global,
-    showRelDates_var
-  )
-  const [showAccountInfo, update_showAccountInfo, prev_showAccountInfo] =
-    useSetting(showAccountInfo_global, showAccountInfo_var)
-  const [limitCommentDepth, update_limitCommentDepth, prev_limitCommentDepth] =
-    useSetting(limitCommentDepth_global, limitCommentDepth_var)
-
-  const changes =
-    showRelDates !== prev_showRelDates ||
-    showAccountInfo !== prev_showAccountInfo ||
-    limitCommentDepth !== prev_limitCommentDepth
-  return (
-    <>
-      <div className="header">Everywhere</div>
-      {renderSetting(
-        showAccountInfo,
-        update_showAccountInfo,
-        'Show account age/karma',
-        'showAccountInfo'
-      )}
-      <div className="header">In threads</div>
-      {renderSetting(
-        limitCommentDepth,
-        update_limitCommentDepth,
-        'Limit comment depth by default',
-        'limitCommentDepth'
-      )}
-      {renderSetting(
-        showRelDates,
-        update_showRelDates,
-        'Show relative dates',
-        'showRelDates'
-      )}
-      <div className="header">{api_key_info}</div>
-      <ClientIDForm />
-      <div style={{ textAlign: 'center', color: 'red', marginTop: '15px' }}>
-        {changes ? 'refresh to apply changes' : '\u00A0'}
-      </div>
-    </>
-  )
-}
+export default Settings

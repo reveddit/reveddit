@@ -847,7 +847,7 @@ const openUserPage = async (user = 'someone') => {
     setLoading: update,
   }
   return {
-    done: getRevdditUserItems(user, 'comments', global, true),
+    done: getRevdditUserItems(user, 'comments', global),
     state: () => state,
   }
 }

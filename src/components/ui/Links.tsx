@@ -1,7 +1,8 @@
 import React from 'react'
 import { www_reddit, old_reddit } from 'api/reddit'
 import ModalContext from 'contexts/modal'
-import { jumpToHash } from 'utils'
+import { copyToClipboard, getUrlWithTimestamp, jumpToHash } from 'utils'
+import { showToast } from 'components/ui/Toast'
 import { Link } from 'react-router-dom'
 
 export const NewWindowLink = ({
@@ -34,10 +35,22 @@ export const NewWindowLink = ({
   )
 }
 
+// In a dialog, the link takes the place of the dialog's entry in the history
+// (hooks/useBackToClose.ts), so Back leads to the page under it
 export const LinkWithCloseModal = ({ children, to }) => {
-  const modal = React.useContext(ModalContext)
+  const { followLink } = React.useContext(ModalContext)
+  const isInDialog = Boolean(followLink)
   return (
-    <Link to={to} onClick={modal.closeModal}>
+    <Link
+      to={to}
+      replace={isInDialog}
+      onClick={e => {
+        const opensElsewhere = e.metaKey || e.ctrlKey || e.shiftKey || e.altKey
+        if (isInDialog && !opensElsewhere) {
+          followLink()
+        }
+      }}
+    >
       {children}
     </Link>
   )
@@ -82,53 +95,38 @@ export const SamePageHashLink = ({
   )
 }
 
+export const copyLink = (path: string, said = 'Link copied') => {
+  copyToClipboard(window.location.origin + path)
+  showToast(said)
+}
+
+// Copies the text, or a link to a page of this site, and says so
 export const CopyButton = ({
-  url,
+  text = '',
+  path = '',
   useTimestamp = false,
-  children = 'copy sharelink',
-  className = '',
+  said = 'Link copied',
+  className = 'btn small',
+  children = 'Copy link',
 }: {
-  url?: string
+  text?: string
+  path?: string
   useTimestamp?: boolean
-  children?: React.ReactNode
+  said?: string
   className?: string
+  children?: React.ReactNode
 }) => {
-  const [copied, setCopied] = React.useState(false)
-
-  const handleCopy = () => {
-    let text: string
+  const copy = () => {
     if (useTimestamp) {
-      text = getUrlWithTimestamp()
-    } else if (url && url.startsWith('/')) {
-      text = window.location.origin + url
+      copyToClipboard(getUrlWithTimestamp())
     } else {
-      text = url || ''
+      copyToClipboard(text || window.location.origin + path)
     }
-    copyToClipboard(text)
-    setCopied(true)
-    setTimeout(() => setCopied(false), 2000)
+    showToast(said)
   }
-
   return (
-    <>
-      <button
-        type="button"
-        className={`copy-btn ${className}`}
-        onClick={handleCopy}
-      >
-        {children}
-      </button>
-      {copied && <div className="snackbar">Link copied!</div>}
-    </>
+    <button type="button" className={className} onClick={copy}>
+      {children}
+    </button>
   )
 }
-
-export const ShareLink = ({ href, useHref = true }) => {
-  return (
-    <div className="revddit-sharing">
-      <CopyButton url={href} useTimestamp={!useHref} />
-    </div>
-  )
-}
-
-import { copyToClipboard, getUrlWithTimestamp } from 'utils'

@@ -1,160 +1,229 @@
-.thread
-  display: flex
-  flex-wrap: wrap
-  flex-grow: 1
-  margin-bottom: 7px
-  border-radius: 8px
-  padding-top: 6px
+// A thread: the post on top, the number that was removed, then the comments,
+// each inside the one it replies to
 
-  .thumbnail
-    width: 70px
-    margin-right: 3px
-    margin-top: -2px
-
-    img
-      border-radius: 4px
-
-  .thumbnail-default, .thumbnail-self, .thumbnail-image, .thumbnail-nsfw
-    height: 50px
-    border-radius: 4px
-    background-color: var(--bg-surface)
-    display: flex
-    align-items: center
-    justify-content: center
-    color: var(--text-muted)
-    font-size: 10px
-    font-weight: 600
-    text-transform: uppercase
-
-  .thumbnail-default::after
-    content: "link"
-
-  .thumbnail-self::after
-    content: "self"
-
-  .thumbnail-image::after
-    content: "img"
-
-  .thumbnail-nsfw::after
-    content: "nsfw"
-    color: var(--accent)
-
-  .thread-score-box
-    margin: 0 7px
-    //float for archive.is compatibility
-    float: left
-    width: 43px
-
-  .vote
-    background-color: var(--bg-surface)
-    border-radius: 4px
-    margin-left: auto
-    margin-right: auto
-    width: 20px
-    height: 20px
-    display: flex
-    align-items: center
-    justify-content: center
-    cursor: pointer
-    transition: background-color 0.15s ease
-
-  .upvote
-    margin-top: 2px
-    &::after
-      content: "▲"
-      font-size: 10px
-      color: var(--meta)
-
-  .downvote
-    margin-top: 2px
-    &::after
-      content: "▼"
-      font-size: 10px
-      color: var(--meta)
-
-  .thread-score
-    color: var(--score)
-    font-size: 13px
-    font-weight: bold
-    text-align: center
-
-  .thread-content
-    flex: 1
-    margin-left: 3px
-
-  .thread-title
+// ---- the post ----
+.thread-post
+  margin-bottom: 18px
+  h1
+    font-size: 22px
+    line-height: 1.3
+    font-weight: 700
+    letter-spacing: -0.01em
+    margin-bottom: 4px
+    overflow-wrap: anywhere
+    a
+      color: var(--text-primary)
+    .flair
+      margin-right: 8px
+      letter-spacing: 0
+      vertical-align: 3px
+  .meta
     color: var(--text-secondary)
-    margin-right: 5px
-    transition: color 0.15s ease
-
-  .thread-title:hover
-    text-decoration: none
-    color: var(--text-primary)
-
-  .domain
-    color: var(--meta)
-    font-size: 10px
-
-  .thread-selftext, .thread-media
-    margin: 5px 10px 7px
-  .thread-media img
-    margin-left: 5px
-
-  .thread-selftext
-    border: 1px solid var(--border)
-    border-radius: 8px
-    padding: 8px 12px
-    max-width: 840px
-    color: var(--text-primary)
     font-size: 14px
+  .top
+    margin-bottom: 7px
+  .words-of-item
+    margin: 12px 0 4px
+    font-size: 15.5px
+    line-height: 1.6
+  .media
+    margin: 12px 0 6px
+    display: flex
+    flex-wrap: wrap
+    gap: 6px
+    img
+      height: auto
+      border-radius: 8px
+    button
+      display: block
+  &.removed, &.deleted
+    border-radius: 12px
+    padding: 14px 18px 8px
+    border: 1px solid var(--removed-border)
+    background: var(--removed-bg)
+    .meta
+      color: var(--on-removed)
+  &.deleted:not(.removed)
+    border: 1px dashed var(--deleted-border)
+    background: var(--deleted-bg)
+    .meta
+      color: var(--text-secondary)
 
-    p
-      margin: 5px 0
-      line-height: 20px
-
-    a:hover
-      text-decoration: none
-
-    p:first-child
-      margin-top: 0px
-
-
-    p:last-child
-      margin-bottom: 0px
-
-
-  .thread-image
-    max-width: 768px
-    max-height: 768px
-    border-radius: 4px
-
-  .thread-info
-    color: var(--meta)
-    font-size: 10px
-    margin-top: 2px
-
-
-  .total-comments
-    color: var(--meta)
-    font-size: 10px
-    margin: 4px 0
-
-  .grey-link, .grey-link:link, .grey-link:visited, .grey-link:hover, .grey-link:focus, .grey-link:active
-    color: var(--meta)
-    margin-right: 4px
-
-.link-flair
-  display: inline-block
-  color: var(--text-secondary)
-  background-color: var(--bg-surface)
-  margin-right: 5px
+// On a phone the post starts as one line
+.folded-post
+  display: flex
+  align-items: center
+  gap: 12px
+  width: 100%
+  text-align: left
   border: 1px solid var(--border)
-  border-radius: 4px
-  padding: 0 4px
-  font-size: 10px
+  background: var(--bg-card)
+  border-radius: 12px
+  padding: 12px 14px
+  margin-bottom: 14px
+  .words
+    flex: 1
+    min-width: 0
+  b
+    display: block
+    font-size: 16px
+    line-height: 1.35
+    font-weight: 600
+    overflow-wrap: anywhere
+  span span
+    font-size: 13.5px
+    color: var(--text-secondary)
+  &.removed
+    background: var(--removed-bg)
+    border-color: var(--removed-border)
+    span span
+      color: var(--on-removed)
 
-.threadComments
-  .comment
-    padding: 5px 0 5px 22px
-    border-left: none
-    border-right: none
+// ---- comments ----
+.reply
+  position: relative
+  margin-top: 10px
+  padding: 10px 14px 4px
+  border-radius: 10px
+  border: 1px solid var(--border)
+  background: var(--bg-card)
+  > .replies
+    margin: 0 -8px 4px 0
+    padding-left: 8px
+    border-left: 2px solid var(--border)
+  .meta
+    display: flex
+    flex-wrap: wrap
+    gap: 4px 9px
+    align-items: center
+    font-size: 13.5px
+    color: var(--text-secondary)
+    .role
+      margin-left: -4px
+    .numbers
+      display: inline-flex
+      gap: 9px
+      white-space: nowrap
+  .words-of-item
+    margin: 5px 0 0
+  .item-links
+    > a, > button, > .menu > button
+      font-size: 13.5px
+      min-height: 34px
+  // the comment a link leads to
+  &.focus > .meta::before
+    content: ''
+    position: absolute
+    left: -1px
+    top: 10px
+    height: 24px
+    width: 4px
+    border-radius: 0 4px 4px 0
+    background: var(--link)
+  &.focus
+    border-color: var(--link)
+    box-shadow: 0 0 0 1px var(--link)
+  // nothing to read: one line, with what can be done at its end
+  &.wordless
+    display: flex
+    flex-wrap: wrap
+    align-items: center
+    gap: 0 20px
+    padding: 6px 14px
+    > .meta
+      flex: 1 1 auto
+    > .comment-body-and-links
+      display: contents
+      > .item-links
+        flex: none
+        margin: 0
+    > .replies
+      flex: 1 1 100%
+      min-width: 0
+      margin-bottom: 4px
+  &.deleted
+    padding-bottom: 10px
+    > .replies
+      margin-bottom: 0
+
+.replies > .reply:first-child
+  margin-top: 6px
+
+// Why there is nothing to read
+.no-words
+  font-style: italic
+  display: inline-flex
+  align-items: center
+  gap: 9px
+
+// Folded: a click opens it
+.folded-reply
+  display: flex
+  align-items: center
+  gap: 10px
+  width: 100%
+  text-align: left
+  > .icon
+    color: var(--text-secondary)
+  .meta
+    flex: 1
+    min-width: 0
+    flex-wrap: nowrap
+    white-space: nowrap
+  .start-of-words
+    overflow: hidden
+    text-overflow: ellipsis
+    color: var(--text-muted)
+  &:hover
+    border-color: var(--border-strong)
+
+.reply.folded
+  padding: 9px 12px 9px 14px
+  min-height: 44px
+  .removed &, &.removed
+    .start-of-words
+      color: var(--on-removed)
+
+.fold-button
+  margin: -4px -4px -4px auto
+
+.more-replies
+  margin: 8px 0
+
+// Where the words came from
+.source
+  font-size: 13.5px
+  color: var(--text-secondary)
+  margin-top: 6px
+  .removed &
+    color: var(--on-removed)
+
+@media (max-width: 700px)
+  .thread-post
+    h1
+      font-size: 20px
+    &.removed, &.deleted
+      padding: 13px 14px 5px
+  .reply
+    padding: 10px 11px 2px
+    > .replies
+      margin: 0 -5px 5px -4px
+      padding-left: 6px
+      > .reply
+        padding: 9px 10px 2px
+    .item-links
+      > a, > button, > .menu > button
+        min-height: 42px
+    &.wordless
+      padding: 9px 11px 4px
+      > .comment-body-and-links > .item-links
+        flex: 1 0 100%
+    &.folded
+      padding: 9px 11px
+      .meta
+        flex-wrap: wrap
+        white-space: normal
+      .start-of-words
+        flex: 1 0 100%
+        white-space: nowrap
+        max-width: 100%
