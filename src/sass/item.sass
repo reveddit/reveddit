@@ -32,7 +32,7 @@
     a
       color: var(--text-primary)
     .flair
-      margin-right: 7px
+      margin-inline-end: 7px
   // where a link to this item leads
   &.focus, &:target
     box-shadow: 0 0 0 2px var(--link)
@@ -66,7 +66,7 @@
   overflow: hidden
   > .md
     display: inline
-  p, ul, ol, li, blockquote, h1, h2, h3, h4, h5, h6, pre, table
+  &.words-of-item :is(p, ul, ol, li, blockquote, h1, h2, h3, h4, h5, h6, pre, table)
     display: inline
     margin: 0
     padding: 0
@@ -228,6 +228,9 @@
   text-align: left
   &:hover
     color: var(--text-primary)
+  // after a name, where a thread's comments have a gap already
+  p > .author + &, p > .role + &, p > .account-facts + &
+    margin-left: 5px
   .removed > .item-title &, .removed > .where &, .removed > .meta &
     background: rgba(0, 0, 0, 0.28)
     color: var(--on-removed)

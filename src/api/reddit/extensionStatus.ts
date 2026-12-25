@@ -21,6 +21,10 @@ import { useSyncExternalStore } from 'react'
 //   load. The check takes the stamp away at startup and waits for it to come
 //   back.
 //
+// - While the page is open: someone can turn the extension on, or add it, and
+//   come back. The page looks again then, and when a page in another tab gets a
+//   new stamp.
+//
 // The last confirmed sighting is kept, so a visitor whose extension stopped
 // running is asked to turn it back on rather than shown an install pitch. When
 // that sighting was a mark, a page without one means it isn't running.
@@ -117,12 +121,8 @@ const writeLastSeen = () => {
 }
 
 const settle = (next: ShownExtensionStatus, seenVersion?: string | null) => {
-  // A later sighting can still overturn "not running"; nothing else changes a
-  // settled status
-  if (
-    status !== 'checking' &&
-    !(status === 'not-running' && next === 'running')
-  ) {
+  // Once settled, only a sighting changes it
+  if (status !== 'checking' && (status === 'running' || next !== 'running')) {
     return
   }
   status = next
@@ -138,6 +138,11 @@ const settle = (next: ShownExtensionStatus, seenVersion?: string | null) => {
   waiters.forEach(resolve => resolve(status))
 }
 
+const removeStamps = () => {
+  storage()?.removeItem(STAMP_VERSION)
+  storage()?.removeItem(STAMP_PRESENT)
+}
+
 // It ran on this page and was turned off or removed since. bridge.ts finds out
 // when it asks for something.
 export const noteExtensionStopped = () => {
@@ -145,6 +150,10 @@ export const noteExtensionStopped = () => {
     return
   }
   status = 'not-running'
+  // what it left behind would say that it runs again
+  delete document.documentElement.dataset.revedditExtension
+  delete document.documentElement.dataset.revedditExtensionStore
+  removeStamps()
   listeners.forEach(listener => listener())
 }
 
@@ -192,6 +201,40 @@ const askChromium = () => {
   } catch {
     // chrome.runtime can throw in odd embedder contexts; the stamp still decides
   }
+}
+
+// Whether it runs by now, when it didn't
+const lookAgain = () => {
+  if (status === 'running' || status === 'checking') {
+    return
+  }
+  const mark = readMark()
+  const stamp = readStamp()
+  if (mark !== null) {
+    marked = true
+    // its content script is new in this page, and relays
+    relayReady = true
+  }
+  if (mark !== null || stamp !== null) {
+    settle('running', mark || stamp)
+  } else {
+    askChromium()
+  }
+}
+
+const watchForReturn = () => {
+  window.addEventListener('focus', lookAgain)
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') {
+      lookAgain()
+    }
+  })
+  // another tab's stamp
+  window.addEventListener('storage', ({ key, newValue }) => {
+    if (key === STAMP_VERSION && newValue) {
+      lookAgain()
+    }
+  })
 }
 
 const watchStamp = () => {
@@ -258,8 +301,7 @@ export const startExtensionCheck = () => {
   expected = stamp !== null ? 'running' : lastSeen ? 'not-running' : 'absent'
   status = 'checking'
   // A running content script writes these again during this load
-  s.removeItem(STAMP_VERSION)
-  s.removeItem(STAMP_PRESENT)
+  removeStamps()
   if (mark !== null) {
     settle('running', mark)
   } else {
@@ -271,6 +313,7 @@ export const startExtensionCheck = () => {
     askChromium()
   }
   watchStamp()
+  watchForReturn()
 }
 
 export const getExtensionStatus = (): ExtensionStatus => status

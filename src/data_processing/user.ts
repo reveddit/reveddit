@@ -8,6 +8,7 @@ import {
   COMMENTS,
   GILDED,
 } from 'api/reddit'
+import { endBridgePause } from 'api/reddit/bridge'
 import { getMissingComments } from 'api/reveddit'
 import {
   getCommentsByID,
@@ -192,7 +193,11 @@ export const getRevdditUserItems = async (user, kind, global) => {
 
 // The next page of the list, or all that is left of it
 export const loadMoreUserItems = async (user, kind, global, all = false) => {
-  const { sort, t, limit, userNext } = global.getState()
+  const { sort, t, limit, userNext, error } = global.getState()
+  if (error) {
+    // only a click asks for more after a failure
+    endBridgePause()
+  }
   await global.setLoading({
     error: false,
     userIssueDescription: '',
@@ -369,8 +374,9 @@ const getItems = async (
     oldestTimestamp,
     newestTimestamp,
   })
-  if (data.after && all) {
-    return getItems(user, kind, global, sort, '', data.after, time, limit, all)
+  // "Load all" can be pressed while a page is on its way
+  if (data.after && (all || global.getState().all)) {
+    return getItems(user, kind, global, sort, '', data.after, time, 100, true)
   }
   return data.after
 }

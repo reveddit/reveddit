@@ -9,6 +9,7 @@ import CardHead from 'components/common/CardHead'
 import {
   getCommentAddresses,
   getDirectLink,
+  getPermalink,
 } from 'components/common/itemAddresses'
 import { ItemLink, ItemLinks } from 'components/common/ItemLinks'
 import CommentBody from './CommentBody'
@@ -32,20 +33,22 @@ const getMissingCommentLinks = ({ parent_context, permalink }): ItemLink[] => [
 ]
 
 const getLinks = (comment, state, pathname): ItemLink[] => {
-  const { permalink, num_comments, num_replies, removed } = comment
+  const { num_comments, num_replies, removed } = comment
+  const permalink = getPermalink(comment)
   if (comment.parent_context) {
     return getMissingCommentLinks(comment)
   }
   const { context, thread, authorOnly } = getCommentAddresses(comment, state)
   const directLink = getDirectLink(comment, state)
-  const links: ItemLink[] = [
-    {
+  const links: ItemLink[] = []
+  if (context) {
+    links.push({
       text: `See it in context${num_replies ? ` (${num_replies})` : ''}`,
       href: context,
       onClick:
         removed && directLink ? hasClickedRemovedUserCommentContext : undefined,
-    },
-  ]
+    })
+  }
   if (thread) {
     links.push(
       {
@@ -55,11 +58,13 @@ const getLinks = (comment, state, pathname): ItemLink[] => {
       { text: "Only this author's comments", href: authorOnly }
     )
   }
-  links.push({
-    text: 'Open on Reddit',
-    href: `${old_reddit}${permalink}?context=3`,
-    isElsewhere: true,
-  })
+  if (permalink) {
+    links.push({
+      text: 'Open on Reddit',
+      href: `${old_reddit}${permalink}?context=3`,
+      isElsewhere: true,
+    })
+  }
   if (directLink) {
     links.push({
       text: 'Copy direct link',
@@ -67,14 +72,14 @@ const getLinks = (comment, state, pathname): ItemLink[] => {
         copyLink(
           pathname + directLink,
           removed
-            ? "Link copied. Others won't see that it was removed."
+            ? "Link copied. Others can't see it there, because it was removed."
             : undefined
         ),
     })
   }
   links.push({
     text: 'Message the mods',
-    href: www_reddit + getMessageModsPath(comment),
+    href: www_reddit + getMessageModsPath({ ...comment, permalink }),
     isElsewhere: true,
   })
   return links

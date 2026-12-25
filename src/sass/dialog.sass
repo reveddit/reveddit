@@ -30,6 +30,7 @@
     padding: 4px 18px 18px
     overflow: auto
     overscroll-behavior: contain
+    outline: 0
     line-height: 1.55
     overflow-wrap: anywhere
     h3
@@ -69,11 +70,15 @@
   &.wide
     width: min(720px, calc(100% - 28px))
 
-// A phone's page stays put below a dialog. On a laptop that would take away
-// the scroll bar and move the page.
-@media (max-width: 700px)
-  .ReactModal__Body--open
-    overflow: hidden
+// The page stays put below a dialog. Its scroll bar goes away for that, and
+// the room for it stays (base.sass), so nothing moves.
+.ReactModal__Body--open
+  overflow: hidden
+  min-height: 100vh
+
+// ... and is as dark as the page beside it
+html:has(> .ReactModal__Body--open)
+  background: color-mix(in srgb, var(--bg-primary) 45%, black)
 
 // ---- settings ----
 .settings

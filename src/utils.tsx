@@ -245,8 +245,10 @@ export const getPrettyTimeLength = (seconds, conservative = false) => {
     [10, 'century', 'centuries'],
     [10, 'millenium', 'millenia'],
   ]
-  if (seconds < 60) return Math.round(seconds) + ' seconds'
-  let time = seconds
+  // a clock can be a little behind Reddit's
+  const whole = Math.max(0, Math.round(seconds))
+  if (whole < 60) return whole + (whole === 1 ? ' second' : ' seconds')
+  let time = whole
   for (let i = 0; i < thresholds.length; i++) {
     const divisor = thresholds[i][0]
     let text = thresholds[i][1]

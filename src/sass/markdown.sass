@@ -10,14 +10,14 @@
     line-height: 1.4
     font-weight: 700
   ul, ol
-    padding-left: 24px
+    padding-inline-start: 24px
   li + li
     margin-top: 3px
   li > p
     margin-bottom: 4px
   blockquote
-    border-left: 3px solid var(--border-strong)
-    padding-left: 12px
+    border-inline-start: 3px solid var(--border-strong)
+    padding-inline-start: 12px
     color: var(--text-secondary)
   hr
     border: 0
@@ -28,10 +28,13 @@
     overflow-x: auto
     border-collapse: collapse
     font-size: 14px
+    // it scrolls, so no word has to break
+    &, code
+      overflow-wrap: normal
   th, td
     border: 1px solid var(--border-strong)
     padding: 4px 10px
-    text-align: left
+    text-align: start
   a
     font-weight: 500
   .removed > &, .removed > .comment-body-and-links > &, .removed .comment-body > &

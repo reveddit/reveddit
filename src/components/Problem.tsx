@@ -1,18 +1,23 @@
-import React, { useContext } from 'react'
+import React, { useContext, useEffect, useState } from 'react'
 import { getCustomClientID } from 'utils'
 import { useGlobalStore } from 'state'
 import ModalContext from 'contexts/modal'
 import { usePageType } from 'contexts/page'
 import {
   BRIDGE_UNSUPPORTED_CONTEXT,
+  getKeyTrouble,
   getTechnicalDetails,
   getTransportStatus,
 } from 'api/reddit/status'
 import { NO_BOT_CHECK, isOwnServerError } from 'api/common'
 import { extensionSupportsBridge } from 'api/reddit/bridge'
-import { useExtensionStatus } from 'api/reddit/extensionStatus'
+import {
+  getShownExtensionStatus,
+  useExtensionStatus,
+} from 'api/reddit/extensionStatus'
 import { Example } from 'components/Example'
 import { Headline } from 'components/Headline'
+import { Loading } from 'components/LoadState'
 import { TurnOnHelp } from 'components/TurnOnHelp'
 import { WhyText, WHY_TITLE } from 'components/WhyExtension'
 import { Icon } from 'components/ui/Icon'
@@ -68,12 +73,8 @@ export const SettingsButton = () => {
   )
 }
 
-const keyFailed = () =>
-  Boolean(getCustomClientID()) &&
-  !['untried', 'ok'].includes(getTransportStatus('apikey'))
-
 const KeyNote = () =>
-  keyFailed() && (
+  getKeyTrouble() === 'refused' && (
     <p className="aside">
       Your Reddit API key didn't work either. You can check it in{' '}
       <SettingsButton />.
@@ -93,11 +94,50 @@ const NO_ANSWER: Trouble = {
     "The extension is running, so the problem is most likely on Reddit's side. It often works again a minute later.",
 }
 
+const NO_ANSWER_TO_KEY: Trouble = {
+  title: "Reddit didn't answer",
+  words:
+    "The problem is most likely on Reddit's side or in your connection, not in your API key. It often works again a minute later.",
+}
+
+const KEY_REFUSED: Trouble = {
+  title: "Reddit didn't take your API key",
+  words: (
+    <>
+      You can check it in <SettingsButton />.
+    </>
+  ),
+}
+
+const TURNED_OFF: Trouble = {
+  title: 'Reveddit Real-Time is turned off',
+  words:
+    "This page loads through it. Turn it on in your browser's extensions page, then try again.",
+}
+
+const NOT_THERE: Trouble = {
+  title: 'Reddit refused this website',
+  words: (
+    <>
+      The free extension, <a href="/add-ons/">Reveddit Real-Time</a>, still gets
+      an answer.
+    </>
+  ),
+}
+
+// when the page asked, and it runs by now
+const RUNS_AGAIN: Trouble = {
+  title: "The extension wasn't running",
+  words: 'It is now, so try again.',
+}
+
 const TROUBLES: Record<string, Trouble> = {
+  'not running': RUNS_AGAIN,
+  'not detected': RUNS_AGAIN,
   'no response': {
     title: "The extension didn't answer",
     words:
-      'Reveddit Real-Time is running, but this page got no answer from it. Try again. If that keeps happening, restart your browser.',
+      "This page got no answer from Reveddit Real-Time. If it was just updated or turned off, reload the page. If that doesn't help, restart your browser.",
   },
   'refused (not_logged_in)': {
     title: "This window isn't signed in to Reddit",
@@ -164,12 +204,23 @@ const NEEDS_UPDATE: Trouble = {
   ),
 }
 
-export const getTrouble = (message: string): Trouble => {
+export const getTrouble = (message = ''): Trouble => {
   if (isOwnServerError(message)) {
     return message === NO_BOT_CHECK ? BOT_CHECK : OWN_SERVER
   }
-  if (/too many requests/i.test(message)) {
+  const key = getKeyTrouble()
+  if (key === 'too_many' || /too many requests/i.test(message)) {
     return TOO_MANY
+  }
+  const extension = getShownExtensionStatus()
+  if (extension !== 'running') {
+    if (key === 'no_answer' || getTransportStatus('apikey') === 'ok') {
+      return NO_ANSWER_TO_KEY
+    }
+    if (extension === 'not-running') {
+      return TURNED_OFF
+    }
+    return key === 'refused' ? KEY_REFUSED : NOT_THERE
   }
   if (!extensionSupportsBridge()) {
     return NEEDS_UPDATE
@@ -301,16 +352,55 @@ const NeedsExtension = ({ who, isOff }) => {
   )
 }
 
+const RELOADED_AT = 'reloadedForExtensionAt'
+const RELOAD_AGAIN_AFTER_MS = 60 * 1000
+
+// Once a minute at most, for an extension that comes and goes
+const reloadForExtension = () => {
+  try {
+    const { sessionStorage } = window
+    const last = Number(sessionStorage.getItem(RELOADED_AT))
+    if (Date.now() - last < RELOAD_AGAIN_AFTER_MS) {
+      return false
+    }
+    sessionStorage.setItem(RELOADED_AT, String(Date.now()))
+  } catch {
+    return false
+  }
+  reload()
+  return true
+}
+
 // A page that couldn't load says why where its headline goes
 export const Problem = ({ who = '' }) => {
   const extension = useExtensionStatus()
   const { loadProblem } = useGlobalStore().state
+  const [isReloading, setIsReloading] = useState(false)
   const isRunning = extension === 'running'
-  const keyWorked = getTransportStatus('apikey') === 'ok'
-  return isRunning ||
-    keyWorked ||
-    !loadProblem?.isConnection ||
-    isOwnServerError(loadProblem.message) ? (
+  // Reddit took the key, or nothing says that it didn't
+  const keyWorks =
+    getTransportStatus('apikey') === 'ok' ||
+    ['too_many', 'no_answer'].includes(getKeyTrouble())
+  const wantsExtension =
+    !keyWorks &&
+    loadProblem?.isConnection &&
+    !isOwnServerError(loadProblem.message)
+  // It wasn't there when this page asked for something, and now it runs
+  const isBack =
+    wantsExtension &&
+    isRunning &&
+    ['not running', 'not detected'].includes(getTransportStatus('bridge'))
+
+  useEffect(() => {
+    if (isBack) {
+      setIsReloading(reloadForExtension())
+    }
+  }, [isBack])
+
+  if (isReloading) {
+    return <Loading who={who} />
+  }
+  return isRunning || !wantsExtension ? (
     <NoAnswer who={who} />
   ) : (
     <NeedsExtension who={who} isOff={extension === 'not-running'} />

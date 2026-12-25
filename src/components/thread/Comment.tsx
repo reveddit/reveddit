@@ -264,7 +264,9 @@ const Comment = ({
           <NoWords author={author} {...restore} />
         )}
         {!isOpen && words && (
-          <span className="start-of-words">{getPlainWords(comment.body)}</span>
+          <span className="start-of-words" dir="auto">
+            {getPlainWords(comment.body)}
+          </span>
         )}
         {isLooking && (
           <span className="no-words" role="status">

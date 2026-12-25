@@ -113,3 +113,10 @@
   --admin-line: #c92a2a
   --admin-text: #a61e1e
   --pinned: #00756a
+
+// High contrast on Windows brings a page color of its own, which can be the
+// other theme's, and leaves pictures alone
+@media (forced-colors: active)
+  :root, :root[data-theme]
+    --name-top: CanvasText
+    --name-wet: LinkText

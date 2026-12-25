@@ -54,17 +54,45 @@ const getAuthorPageParam = (item, state: GlobalState) => {
   return param.toString()
 }
 
+// Reddit gives an item's own address with it. An older copy of a comment can
+// lack it, so it is put together from what else is known.
+export const getPermalink = ({
+  name,
+  permalink = '',
+  link_permalink = '',
+  link_id = '',
+}: {
+  name: string
+  permalink?: string
+  link_permalink?: string
+  link_id?: string
+}) => {
+  if (permalink) {
+    return permalink
+  }
+  const id = name.slice(3)
+  if (isPost({ name })) {
+    return `/comments/${id}/`
+  }
+  const thread =
+    link_permalink.replace(/^https:\/\/[^/]*/, '') ||
+    (link_id && `/comments/${link_id.slice(3)}/_/`)
+  return thread && `${thread}${id}/`
+}
+
 const toAddress = (path: string, params: string[], hash = '') => {
   const query = params.filter(Boolean).join('&')
   return convertPathSub(path) + (query && '?' + query) + hash
 }
 
 export const getCommentAddresses = (item, state: GlobalState) => {
-  const { name, permalink, link_permalink = '', author } = item
+  const { name, link_permalink = '', author } = item
+  const permalink = getPermalink(item)
   const authorPage = getAuthorPageParam(item, state)
   const thread = link_permalink.replace(/^https:\/\/[^/]*/, '')
   return {
-    context: toAddress(permalink, ['context=3', authorPage], '#' + name),
+    context:
+      permalink && toAddress(permalink, ['context=3', authorPage], '#' + name),
     thread: thread && toAddress(thread, [authorPage]),
     authorOnly:
       thread &&
@@ -84,5 +112,5 @@ export const getPostAddress = (item, state: GlobalState) => {
         .toString()
         .slice(1)
     : ''
-  return toAddress(item.permalink, [authorPage || given])
+  return toAddress(getPermalink(item), [authorPage || given])
 }

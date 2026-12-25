@@ -94,6 +94,7 @@ const page = ({
       dataset: mark ? { revedditExtension: mark } : {},
     },
     readyState: 'complete',
+    addEventListener: () => {},
   }
   return { win, doc, store, sent, posted, dispatch, dispatchFrom, stamp }
 }

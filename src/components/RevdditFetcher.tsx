@@ -10,7 +10,11 @@ import {
 import { getRevdditUserItems } from 'data_processing/user'
 import { getRevdditThreadItems } from 'data_processing/thread'
 import { getRevdditItems, getRevdditSearch } from 'data_processing/info'
-import { lookUpAccounts, markModsAndAdmins } from 'data_processing/accounts'
+import {
+  lookUpAccounts,
+  markModsAndAdmins,
+  takeAccountFromPage,
+} from 'data_processing/accounts'
 import { getListing } from 'data_processing/listing'
 import { getAuth } from 'api/reddit/auth'
 import {
@@ -299,9 +303,11 @@ const PageWithItems = ({ WrappedComponent, global, ...props }) => {
     ACCOUNT_SORTS.includes(gs.localSort)
   useEffect(() => {
     if (needsAccounts && !gs.loading && gs.items.length) {
-      lookUpAccounts(global)
+      const getAccounts =
+        page_type === 'user' ? takeAccountFromPage : lookUpAccounts
+      getAccounts(global)
     }
-  }, [needsAccounts, gs.loading, gs.items.length])
+  }, [needsAccounts, gs.loading, gs.items.length, gs.user_about])
 
   const filters = (
     <Filters subreddit={subreddit} listing={listing} {...category} />

@@ -20,7 +20,8 @@ const Flair = ({ field, filter, ...item }) => {
       title="Show only what has this flair"
       onClick={() => selection_update(filter, getExactWords(text), page_type)}
     >
-      {text}
+      {/* its direction is its own, and not that of the title it stands in */}
+      <bdi>{text}</bdi>
     </button>
   )
 }

@@ -182,7 +182,7 @@ const FullPost = ({ post, isHidden, fold = undefined }) => {
       {fold}
       <Labels post={post} />
       <PinnedLine {...post} />
-      <h1>
+      <h1 dir="auto">
         <Flair {...post} field="link_flair_text" filter="post_flair" />
         {linksToWebsite ? <a href={address}>{words}</a> : words}
       </h1>
@@ -222,7 +222,7 @@ export const ThreadPost = () => {
             onClick={() => setIsOpen(true)}
           >
             <span className="words">
-              <b>{replaceAmpGTLT(post.title || '')}</b>
+              <b dir="auto">{replaceAmpGTLT(post.title || '')}</b>
               <span>
                 r/{post.subreddit} · <Numbers post={post} />
               </span>

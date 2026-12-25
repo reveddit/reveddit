@@ -33,6 +33,7 @@ const CommentBody = ({
       {comment.reveddit_note && <p>Note: {comment.reveddit_note}</p>}
       {hasWords(comment) ? (
         <div
+          dir="auto"
           dangerouslySetInnerHTML={{ __html: markdownToHTML(comment.body) }}
         />
       ) : (

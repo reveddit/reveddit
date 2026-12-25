@@ -19,7 +19,9 @@ const partsOfPicture =
 const MAX_WIDTH = 720
 
 const Text = ({ text }) =>
-  text.trim() ? <div dangerouslySetInnerHTML={{ __html: parse(text) }} /> : null
+  text.trim() ? (
+    <div dir="auto" dangerouslySetInnerHTML={{ __html: parse(text) }} />
+  ) : null
 
 // The sizes Reddit has of a picture, the largest one last
 const getSizes = (picture): Preview[] =>

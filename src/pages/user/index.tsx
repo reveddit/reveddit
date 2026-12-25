@@ -222,7 +222,7 @@ const User = ({
         />
       )}
       <ItemList listing={listing} itemProps={{ kind }} />
-      <EndOfList user={user} kind={kind} global={global} />
+      <EndOfList {...{ user, kind, global, listing }} />
     </>
   )
 }

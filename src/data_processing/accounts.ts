@@ -19,17 +19,45 @@ export const markModsAndAdmins = global => {
   return global.setState({ authors: marked, moderators: { ...moderators } })
 }
 
+// A user page has one author, and Reddit's answer about the account came with
+// it
+export const takeAccountFromPage = async global => {
+  const { items, user_about, authors, author_fullnames } = global.getState()
+  const { name, created_utc, link_karma = 0, comment_karma = 0 } = user_about
+  const { author_fullname = '' } =
+    items.find(item => item.author_fullname && item.author === name) || {}
+  if (!created_utc || !author_fullname || author_fullnames[author_fullname]) {
+    return undefined
+  }
+  const account = {
+    name,
+    created_utc,
+    link_karma,
+    comment_karma,
+    combined_karma: link_karma + comment_karma,
+  }
+  return global.setState({
+    authors: { ...authors, [name]: { ...authors[name], ...account } },
+    author_fullnames: { ...author_fullnames, [author_fullname]: account },
+  })
+}
+
+// Also the ones there was no answer about, or every page of a list would ask
+// for them again
+const asked = new Set<string>()
+
 // The age and karma of everyone on the page. A setting, a filter or a sort
-// asks for it: one request to Reddit per 200 accounts.
+// asks for it: one request to Reddit per 200 accounts, and each account once.
 export const lookUpAccounts = async global => {
-  const { items, threadPost, author_fullnames: known } = global.getState()
+  const { items, threadPost } = global.getState()
   const ids = new Set<string>()
   for (const { author_fullname } of [...items, threadPost]) {
-    if (author_fullname && !known[author_fullname]) {
+    if (author_fullname && !asked.has(author_fullname)) {
       ids.add(author_fullname)
+      asked.add(author_fullname)
     }
   }
-  if (!ids.size) return
+  if (!ids.size) return undefined
   const found = await getAuthorInfoByName(Array.from(ids))
   const { authors, author_fullnames } = global.getState()
   const merged = { ...authors }

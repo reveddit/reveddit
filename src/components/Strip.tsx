@@ -1,6 +1,6 @@
 import React, { useContext, useEffect, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
-import { get, put } from 'utils'
+import { get, getCustomClientID, put } from 'utils'
 import { useGlobalStore } from 'state'
 import ModalContext from 'contexts/modal'
 import { useIsMobile } from 'hooks/mobile'
@@ -8,8 +8,9 @@ import { useExtensionVersion, isStuckVersion } from 'hooks/useExtensionVersion'
 import { useExtensionUpdate } from 'hooks/useExtensionUpdate'
 import { useExtensionStatus } from 'api/reddit/extensionStatus'
 import {
-  useTransportStatus,
   BRIDGE_UNSUPPORTED_CONTEXT,
+  getKeyTrouble,
+  useTransportStatus,
 } from 'api/reddit/status'
 import { Icon, IconName } from 'components/ui/Icon'
 import { Menu } from 'components/ui/Menu'
@@ -168,6 +169,9 @@ const WindowLine = () => (
 
 const OffLine = () => {
   const modal = useContext(ModalContext)
+  const apiKey = useTransportStatus('apikey')
+  const hasKey =
+    Boolean(getCustomClientID()) && getKeyTrouble(apiKey) !== 'refused'
   return (
     <Line
       look="warn"
@@ -189,8 +193,8 @@ const OffLine = () => {
         </button>
       }
     >
-      <b>Reveddit Real-Time is turned off.</b> It can't tell you about removals,
-      and this site can't reach Reddit.
+      <b>Reveddit Real-Time is turned off.</b> It can't tell you about removals
+      {!hasKey && ", and this site can't reach Reddit"}.
     </Line>
   )
 }

@@ -42,12 +42,12 @@ export const HistoryCard = ({ item, isPost, newest }) => {
         </span>
       </div>
       {name && (
-        <h2 className="item-title">
+        <h2 className="item-title" dir="auto">
           {hasThread ? <a href={PATH_STR_SUB + thread}>{name}</a> : name}
         </h2>
       )}
       {words && (
-        <p className="words-of-item">
+        <p className="words-of-item" dir="auto">
           {words}
           {words.length >= MAX_LENGTH && '…'}
         </p>

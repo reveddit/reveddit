@@ -10,7 +10,7 @@ import { useGlobalStore } from 'state'
 import { getMessageModsPath } from 'components/Misc'
 import { www_reddit } from 'api/reddit'
 import { copyLink } from 'components/ui/Links'
-import { getDirectLink, getPostAddress } from './itemAddresses'
+import { getDirectLink, getPermalink, getPostAddress } from './itemAddresses'
 import CardHead from './CardHead'
 import { ItemLink, ItemLinks } from './ItemLinks'
 import { PostText, hasText } from './PostText'
@@ -27,7 +27,7 @@ const getOtherDiscussions = ({ subreddit, id }): Partial<ItemLink> => {
 }
 
 export const getPostLinks = (post, state): ItemLink[] => {
-  const { permalink, num_comments, num_crossposts } = post
+  const { num_comments, num_crossposts } = post
   return [
     {
       text: `Full thread${Number.isFinite(num_comments) ? ` (${num_comments})` : ''}`,
@@ -35,7 +35,7 @@ export const getPostLinks = (post, state): ItemLink[] => {
     },
     {
       text: 'Open on Reddit',
-      href: www_reddit + permalink,
+      href: www_reddit + getPermalink(post),
       isElsewhere: true,
     },
     {
@@ -49,7 +49,7 @@ export const getPostLinks = (post, state): ItemLink[] => {
 const Post = post => {
   const { state } = useGlobalStore()
   const { pathname } = useLocation()
-  const { name, title, url = '', domain, permalink } = post
+  const { name, title, url = '', domain } = post
   if (!title) {
     return null
   }
@@ -82,7 +82,9 @@ const Post = post => {
         item={post}
         title={title}
         titleAddress={
-          url ? stripRedditLikeDomain(replaceAmpGTLT(url)) : permalink
+          url
+            ? stripRedditLikeDomain(replaceAmpGTLT(url))
+            : getPostAddress(post, state)
         }
         website={isOwnText(domain) ? '' : domain}
       />

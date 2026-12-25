@@ -17,7 +17,8 @@
   border-radius: 12px
   box-shadow: var(--shadow)
   padding: 8px
-  z-index: 20
+  // above the phone's Filters button
+  z-index: 35
   text-align: left
   // set by Menu.tsx when there is no room on the usual side
   &.to-left
@@ -303,6 +304,11 @@
     place-items: center
     padding: 0 5px
 
+// What just happened is said above the button, and above the one at the foot
+// of the sheet
+body:has(.filter-fab) .toast
+  bottom: calc(80px + env(safe-area-inset-bottom))
+
 @keyframes sheet-in
   from
     transform: translateY(40px)
@@ -339,6 +345,7 @@
   > .body
     overflow: auto
     overscroll-behavior: contain
+    outline: 0
     padding: 0 18px 14px
     flex: 1
   > .foot
@@ -429,6 +436,11 @@
     background: Highlight !important
     &::after
       background: HighlightText !important
+  .filter-fab
+    border: 1px solid ButtonText
+  // a link in all but name, close to what is around it
+  .btn.text
+    border: 0
   .segments
     button, a
       &[aria-pressed='true'], &[aria-current='page']

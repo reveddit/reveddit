@@ -31,6 +31,7 @@ export const PostText = ({ selftext }: { selftext: string }) => {
     <>
       <div
         className={`words-of-item ${isOpen ? '' : 'two-lines'}`}
+        dir="auto"
         ref={words}
         dangerouslySetInnerHTML={{ __html: html }}
       />

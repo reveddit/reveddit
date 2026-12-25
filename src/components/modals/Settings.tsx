@@ -21,6 +21,7 @@ const THEMES: Array<[Theme, string]> = [
 
 const ApiKeyForm = () => {
   const savedKey = get(CLIENT_ID_SET_BY_USER_VAR_NAME, '')
+  const [isOpen, setIsOpen] = useState(Boolean(savedKey))
   const handleSubmit = e => {
     e.preventDefault()
     const data = new FormData(e.target)
@@ -31,35 +32,45 @@ const ApiKeyForm = () => {
     window.location.reload()
   }
   return (
-    <details className="api-key" open={Boolean(savedKey)}>
-      <summary>
+    <details
+      className="api-key"
+      open={isOpen}
+      onToggle={e => setIsOpen(e.currentTarget.open)}
+    >
+      {/* The dialog keeps Tab inside, and knows a fold only by its tabIndex */}
+      <summary tabIndex={0}>
         I have a Reddit API key
         <Icon name="down" small />
       </summary>
-      <p>
-        Reddit no longer issues new ones (
-        <NewWindowLink reddit="/1502sb3" short>
-          the old steps
-        </NewWindowLink>
-        , should that change).
-      </p>
-      <form onSubmit={handleSubmit}>
-        <label className="field">
-          <input
-            type="text"
-            name="clientid"
-            defaultValue={savedKey}
-            placeholder="App ID"
-            aria-label="App ID of your Reddit API key"
-            autoCapitalize="none"
-            autoComplete="off"
-            spellCheck={false}
-          />
-        </label>
-        <button type="submit" className="btn">
-          Save
-        </button>
-      </form>
+      {/* Not while it is folded: the dialog would count what is hidden */}
+      {isOpen && (
+        <>
+          <p>
+            Reddit no longer issues new ones (
+            <NewWindowLink reddit="/1502sb3" short>
+              the old steps
+            </NewWindowLink>
+            , should that change).
+          </p>
+          <form onSubmit={handleSubmit}>
+            <label className="field">
+              <input
+                type="text"
+                name="clientid"
+                defaultValue={savedKey}
+                placeholder="App ID"
+                aria-label="App ID of your Reddit API key"
+                autoCapitalize="none"
+                autoComplete="off"
+                spellCheck={false}
+              />
+            </label>
+            <button type="submit" className="btn">
+              Save
+            </button>
+          </form>
+        </>
+      )}
     </details>
   )
 }
@@ -113,7 +124,7 @@ const Settings = () => {
       {renderSetting(
         'showAccountInfo',
         'Show the age and karma of accounts',
-        'Next to each name.'
+        "Next to each name, and at the top of a user's page."
       )}
       <p className="group-title">In threads</p>
       {renderSetting(

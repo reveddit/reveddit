@@ -251,19 +251,22 @@ details.technical
   color: var(--text-secondary)
   font-size: 14px
   padding: 12px 0
+  > p
+    max-width: 62ch
+    margin: 0 auto
   .actions
     display: flex
     flex-wrap: wrap
     justify-content: center
     gap: 10px
     margin-top: 10px
-  &.busy
+  .busy
     display: flex
     align-items: center
     justify-content: center
     gap: 11px
     font-size: 15px
-    padding: 14px 0
+    padding: 2px 0
 
 // Grey bars where the items will be
 .bones
@@ -419,6 +422,9 @@ details.technical
       font-size: 20px
     .whose
       min-height: 22px
+    // "Copy link" stands at the end of this line
+    &:has(> .side) .whose
+      padding-right: 88px
     .found
       flex-wrap: nowrap
       justify-content: space-between

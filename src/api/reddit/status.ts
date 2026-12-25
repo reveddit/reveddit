@@ -43,6 +43,20 @@ const subscribe = (listener: () => void) => {
 export const useTransportStatus = (name: TransportName): string =>
   useSyncExternalStore(subscribe, () => status[name])
 
+// What went wrong with the visitor's own API key at its last request. Only a
+// refusal says that the key is bad.
+export const getKeyTrouble = (
+  outcome = status.apikey
+): '' | 'refused' | 'too_many' | 'no_answer' => {
+  if (/^token mint failed|^HTTP 40[13]$/.test(outcome)) {
+    return 'refused'
+  }
+  if (outcome === 'HTTP 429') {
+    return 'too_many'
+  }
+  return /^HTTP 5|^network error$/.test(outcome) ? 'no_answer' : ''
+}
+
 const capitalized = (words: string) => words[0].toUpperCase() + words.slice(1)
 
 // For error UIs. The caller passes API-key state to avoid an import cycle with

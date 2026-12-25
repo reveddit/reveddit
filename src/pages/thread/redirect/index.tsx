@@ -28,7 +28,8 @@ export const ThreadRedirect = ({ match }) => {
       })
       .catch(error => {
         console.error('unable to redirect for post id', threadID, error)
-        const isUnknown = Number(error?.error) === 404
+        // with a key Reddit's own words come, over the extension the status
+        const isUnknown = Number(error?.error ?? error?.status) === 404
         global.setError({
           loadProblem: {
             isConnection: !isUnknown && canBeThread(threadID),

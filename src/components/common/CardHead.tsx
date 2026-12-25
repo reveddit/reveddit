@@ -96,7 +96,7 @@ export const CardHead = ({
         </div>
       )}
       <PinnedLine {...item} />
-      <h2 className="item-title">
+      <h2 className="item-title" dir="auto">
         <Flair {...item} field="link_flair_text" filter="post_flair" />
         <a href={titleAddress}>{replaceAmpGTLT(title || '')}</a>
       </h2>

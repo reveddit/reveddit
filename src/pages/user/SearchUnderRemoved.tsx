@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react'
+import { endBridgePause } from 'api/reddit/bridge'
 import { getTransportStatus } from 'api/reddit/status'
 import {
   REPLIES_PER_SEARCH,
@@ -32,6 +33,9 @@ export const useSearchUnderRemoved = (global, canSearch: boolean) => {
 
   const start = async () => {
     isStopped.current = false
+    if (hasFailed) {
+      endBridgePause()
+    }
     setHasFailed(false)
     const result = await findRemovedParents({
       global,
