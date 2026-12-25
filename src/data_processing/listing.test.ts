@@ -1,5 +1,10 @@
 import { describe, expect, it, vi } from 'vitest'
-import { getListing } from 'data_processing/listing'
+import {
+  getExactWords,
+  getListing,
+  getPlainWords,
+  isNumberKnown,
+} from 'data_processing/listing'
 import {
   ANTI_EVIL_REMOVED,
   COLLAPSED,
@@ -59,6 +64,11 @@ const state = (items, extra = {}) => ({
   author_fullnames: {},
   ...extra,
 })
+
+const post = (hoursAgo, extra = {}) => {
+  const made = item(hoursAgo, { title: 'A title', selftext: '', ...extra })
+  return { ...made, name: 't3_' + made.id, body: undefined }
+}
 
 const list = (gs, extra = {}) =>
   getListing({ gs, page_type: 'subreddit_comments', ...extra })
@@ -171,5 +181,82 @@ describe('getListing', () => {
     expect(listing.countsByCategory).toEqual({ gardening: 1, baking: 1 })
     expect(listing.countAction(UNKNOWN_REMOVED)).toBe(1)
     expect(listing.countAction(COLLAPSED)).toBe(0)
+  })
+
+  it("finds words in a post's own text, and as they read on the page", () => {
+    const items = [
+      post(1, { ...removed, selftext: 'Salt &amp; vinegar, 5 &gt; 3' }),
+      post(2, { ...removed, title: 'Slugs &lt;3 beer' }),
+      item(3, { ...removed, body: 'It\u2019s basil' }),
+    ]
+    const found = keywords =>
+      list(state(items, { keywords })).shownItems.map(x => items.indexOf(x))
+    expect(found('vinegar')).toEqual([0])
+    expect(found('&')).toEqual([0])
+    expect(found('"5 > 3"')).toEqual([0])
+    expect(found('<3')).toEqual([1])
+    expect(found("it's")).toEqual([2])
+  })
+
+  it('measures a post by its own points, age and length', () => {
+    const long = post(2, { ...removed, score: 40, selftext: 'x'.repeat(200) })
+    const comment = item(1, { ...removed, link_score: 3 })
+    const only = extra => list(state([comment, long], extra)).shownItems
+    expect(only({ link_score_min: 10 })).toEqual([long])
+    expect(only({ link_age_min: 90 })).toContain(long)
+    expect(only({ link_age_max: 90 })).not.toContain(long)
+    expect(only({ comment_length_min: 100 })).toEqual([long])
+  })
+
+  it('offers no filter for a number Reddit never gave', () => {
+    const gs = state([item(1, { score: 5 }), post(2, { score: 9 })])
+    expect(isNumberKnown(gs, 'score')).toBe(true)
+    // the posts have it, but only as the points they have anyway
+    expect(isNumberKnown(gs, 'link_score')).toBe(false)
+  })
+
+  it('still shows an example of what is harder to see while reasons are hidden', () => {
+    const items = [item(1, collapsed), item(2, removed)]
+    const hidden = reason =>
+      list(
+        state(items, {
+          removedByFilter: { [reason]: true },
+          exclude_action: true,
+        })
+      )
+    expect(hidden(ANTI_EVIL_REMOVED).shownItems).toEqual(items)
+    expect(hidden(COLLAPSED).shownItems).toEqual([items[1]])
+  })
+
+  it('knows how many "Show all" would show', () => {
+    const items = [item(1, { locked: true }), item(2, removed), item(3)]
+    expect(list(state(items)).numWithAll).toBe(3)
+    const byReason = { removedByFilter: { [LOCKED]: true } }
+    expect(list(state(items, byReason)).numWithAll).toBe(3)
+    expect(
+      list(state(items, { ...byReason, exclude_action: true })).numWithAll
+    ).toBe(2)
+  })
+})
+
+describe('the words for one flair', () => {
+  it('find it and nothing longer', () => {
+    const items = ['Zone 7 (b)', 'Zone 7 (b) again', 'Q&amp;A', 'a "b" c'].map(
+      author_flair_text => item(1, { ...removed, author_flair_text })
+    )
+    const found = flair =>
+      list(state(items, { user_flair: getExactWords(flair) })).shownItems.map(
+        x => items.indexOf(x)
+      )
+    expect(found('Zone 7 (b)')).toEqual([0])
+    expect(found('Q&A')).toEqual([2])
+    expect(found('a "b" c')).toEqual([3])
+  })
+
+  it('read as the flair itself in its field', () => {
+    for (const flair of ['Zone 7 (b)', 'Q&A', 'C++ | $5']) {
+      expect(getPlainWords(getExactWords(flair))).toBe(flair)
+    }
+    expect(getPlainWords('basil "in pots"')).toBe('basil "in pots"')
   })
 })
