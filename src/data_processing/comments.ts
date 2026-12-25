@@ -5,13 +5,8 @@ import {
 } from 'api/reddit'
 import { getModerators } from 'api/reveddit'
 import { getCommentsBySubreddit as pushshiftGetCommentsBySubreddit } from 'api/pushshift'
-import { getModlogsPromises } from 'api/common'
-import {
-  commentIsDeleted,
-  commentIsRemoved,
-  postIsDeleted,
-  redirectToHistory,
-} from 'utils'
+import { getModlogsPromises, getPublicLogKind } from 'api/common'
+import { commentIsDeleted, commentIsRemoved, postIsDeleted } from 'utils'
 import {
   AUTOMOD_REMOVED,
   AUTOMOD_REMOVED_MOD_APPROVED,
@@ -21,6 +16,7 @@ import {
   ANTI_EVIL_REMOVED,
   AUTOMOD_LATENCY_THRESHOLD,
 } from 'components/common/RemovedBy'
+import { LogEntry, getModlog, isBot } from 'data_processing/public_log'
 import { combinedGetItemsBySubredditOrDomain } from 'data_processing/subreddit_posts'
 
 // ---------------------------------------------------------------------------
@@ -453,20 +449,7 @@ export const copyModlogItemsToArchiveItems = (
     }
     const link_id = ml_item.link_id
     const archive_item = archiveItems[id]
-    const modlog = {
-      author: ml_item.target_author,
-      body: ml_item.target_body,
-      link_id,
-      created_utc: ml_item.created_utc,
-      mod: ml_item.mod,
-      details: ml_item.details,
-      log_source: ml_item.log_source,
-      action: ml_item.action || '',
-      automodActionReason: ml_item.automodActionReason || '',
-    }
-    if (ml_item.automodActionReason && !modlog.mod) {
-      modlog.mod = 'AutoModerator'
-    }
+    const modlog = getModlog(ml_item as LogEntry)
     if (archive_item) {
       archive_item.modlog = modlog
     } else {
@@ -478,11 +461,36 @@ export const copyModlogItemsToArchiveItems = (
 export const combinedGetCommentsBySubreddit = args => {
   return combinedGetItemsBySubredditOrDomain({
     ...args,
+    kind: 't1',
     pushshiftQueryFn: pushshiftGetCommentsBySubreddit,
     postProcessCombine_Fn: getRevdditComments,
     postProcessCombine_ItemsArgName: 'pushshiftComments',
   })
 }
+
+// Why Reddit doesn't show a subreddit, as far as can be told. Mostly there is
+// only a status to go by. 404 is for one that is banned and for a name that
+// nobody has. 403 is for one that is private or quarantined, and for a browser
+// that Reddit refuses everything. An empty answer is what a failed read gives,
+// and the reads after it tell what is wrong.
+export const getReason = (about, moderators) => {
+  const reason = about.reason || moderators.reason
+  if (/^(private|banned)$/.test(reason)) {
+    return reason
+  }
+  if (about.error === 403 || about.message === 'Forbidden') {
+    return 'forbidden'
+  }
+  // for a name that nobody has taken, Reddit can also answer with a search
+  return about.error === 404 || about.children ? 'no_subreddit' : ''
+}
+
+// The moderators' log can be public even so
+const hasReadableLog = subreddit =>
+  getPublicLogKind(subreddit).then(
+    kind => kind === 'read',
+    () => false
+  )
 
 export const setSubredditMeta = async (subreddit, global) => {
   const moderators_promise = getModerators(subreddit)
@@ -500,17 +508,13 @@ export const setSubredditMeta = async (subreddit, global) => {
       }
       return Promise.all([moderators_promise, subreddit_about_promise])
     })
-    .then(([moderators, subreddit_about]) => {
-      // Empty results alone no longer redirect: since August 2026 they are
-      // the shape of a failed transport, and the posts fetch below surfaces
-      // that as a connect error. Only an explicit reason means unavailable.
+    .then(async ([moderators, subreddit_about]) => {
+      const reason = getReason(subreddit_about, moderators)
       if (
-        [subreddit_about.reason, moderators.reason].some(w =>
-          /^\b(private|banned)\b$/.test(w)
-        ) ||
-        subreddit_about.message === 'Forbidden'
+        reason &&
+        !(reason === 'forbidden' && (await hasReadableLog(subreddit)))
       ) {
-        redirectToHistory(subreddit)
+        throw Object.assign(new Error(`r/${subreddit}: ${reason}`), { reason })
       }
       over18 = subreddit_about.over18
       if (
@@ -535,10 +539,16 @@ export const getRevdditCommentsBySubreddit = async (
 ) => {
   const { n, before, before_id, after } = global.getState()
 
+  // those came from Pushshift
   if (subreddit === 'all') {
-    subreddit = ''
+    return global.returnSuccess()
   }
   const { subreddit_about_promise } = await setSubredditMeta(subreddit, global)
+  const publicLog = await getPublicLogKind(subreddit)
+  global.setState({ publicLog })
+  if (publicLog !== 'read') {
+    return global.returnSuccess()
+  }
   const modlogs_promises = await getModlogsPromises(subreddit, 'comments')
   await archive_times_promise
   const archiveTimes = global.getState().archiveTimes
@@ -555,10 +565,9 @@ export const getRevdditCommentsBySubreddit = async (
   }).then(global.returnSuccess)
 }
 
-export const modlogSaysBotRemoved = (modlog, item) => {
-  return (
-    modlog &&
-    (modlog.created_utc - item.created_utc <= AUTOMOD_LATENCY_THRESHOLD ||
-      ['automoderator', 'bot'].includes(modlog.mod.toLowerCase()))
-  )
-}
+export const modlogSaysBotRemoved = (modlog, item) =>
+  modlog &&
+  (isBot(modlog.mod) ||
+    // removed so soon after it was written that nobody can have read it
+    (!item.only_in_log &&
+      modlog.created_utc - item.created_utc <= AUTOMOD_LATENCY_THRESHOLD))

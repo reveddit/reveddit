@@ -1,0 +1,106 @@
+// A subreddit's history: its most upvoted removed comments or posts, and the
+// graph of how much of the karma was removed
+
+.about-history
+  margin-top: 3px
+  font-size: 14.5px
+  color: var(--text-secondary)
+  .loading
+    gap: 8px
+    margin-left: 14px
+    vertical-align: -2px
+    .spinner
+      width: 15px
+      height: 15px
+
+.headline h1 a
+  color: inherit
+
+// there, a background doesn't show which of the two it is
+@media (forced-colors: active)
+  .segments [aria-current]
+    outline: 2px solid Highlight
+    outline-offset: -2px
+
+.history-card
+  // .card:target marks the one that a bar of the graph led to
+  scroll-margin-top: 12px
+  .label
+    padding-right: 10px
+  .karma
+    margin-top: 6px
+    font-size: 14px
+    color: var(--on-removed)
+    .help
+      margin-left: 2px
+      vertical-align: middle
+
+.karma-graph
+  border: 1px solid var(--border)
+  border-radius: 12px
+  background: var(--bg-card)
+  padding: 12px 16px 6px
+  margin-bottom: 14px
+  h2
+    display: flex
+    align-items: center
+    gap: 6px
+    font-size: 15px
+    font-weight: 600
+  // one line, so that the graph stays where it is while it is read
+  .readout
+    margin: 2px 0 8px
+    font-size: 14px
+    line-height: 1.5
+    color: var(--text-secondary)
+    white-space: nowrap
+    overflow: hidden
+    text-overflow: ellipsis
+    b
+      color: var(--text-primary)
+  .plot
+    cursor: pointer
+    touch-action: pan-y
+    border-radius: 6px
+  svg
+    display: block
+  line
+    stroke: var(--border)
+  text
+    fill: var(--text-secondary)
+    font-size: 12px
+    font-variant-numeric: tabular-nums
+  path
+    fill: var(--text-muted)
+    &.chosen
+      fill: var(--link)
+  // Windows' high-contrast mode leaves the colors of a picture as they are
+  @media (forced-colors: active)
+    line
+      stroke: GrayText
+    text, path
+      fill: CanvasText
+    path.chosen
+      fill: Highlight
+
+@media (max-width: 700px)
+  // the name leaves room for "Copy link", and what the page has goes below it
+  .found:has(> .about-history)
+    display: block
+    > h1
+      margin-right: 100px
+  .about-history
+    display: block
+    margin-top: 0
+    font-size: 14px
+    text-wrap: balance
+  .tools .find-words
+    flex: 1 1 100%
+  .karma-graph
+    padding: 12px 12px 6px
+    .readout
+      white-space: normal
+      display: -webkit-box
+      -webkit-box-orient: vertical
+      -webkit-line-clamp: 2
+      height: 3em

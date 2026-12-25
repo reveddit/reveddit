@@ -1,95 +1,96 @@
-import React from 'react'
+import React, { useState } from 'react'
 import { parse, replaceAmpGTLT } from 'utils'
 
-const redditPreview_regexpString_base = 'https://preview\\.redd\\.it/'
-const redditPreview_regexpString_withParen =
-  redditPreview_regexpString_base + '[^\\s]+'
-const redditPreview_regexpString_noParen =
-  redditPreview_regexpString_base + '([^.]+)\\.[^)\\s]+'
-const splitOnPreview_regexp = new RegExp(
-  '((?:\\[[^\\]]*\\]\\()?' + redditPreview_regexpString_withParen + ')'
-)
-const maxWidthInsideSelftextBox = 835
-const calculateMaxImageSizeForScreen = () => window.innerWidth - 40
+// A post's pictures, as Reddit describes them in media_metadata
 
-export const Selftext = ({ selftext, media_metadata }) => {
-  if (media_metadata) {
-    return <SelftextInParts {...{ selftext, media_metadata }} />
-  } else {
-    return <SelftextPart selftext={selftext} />
-  }
+interface Preview {
+  // width, height and address
+  x: number
+  y: number
+  u: string
 }
 
-const SelftextPart = ({ selftext, ..._rest }: any) => (
-  <div dangerouslySetInnerHTML={{ __html: parse(selftext) }} />
-)
+// [words](https://preview.redd.it/abc.jpg?width=640), or the address alone
+const pictureInText =
+  /((?:\[[^\]]*\]\()?https:\/\/preview\.redd\.it\/[^\s)]+\)?)/
+const partsOfPicture =
+  /^(?:\[([^\]]*)\]\()?https:\/\/preview\.redd\.it\/([^.]+)\.[^)\s]+\)?$/
 
-const SelftextInParts = ({ selftext, media_metadata }) => {
-  const selftextParts = selftext.split(splitOnPreview_regexp)
-  const result = []
-  const maxImageSizeForScreen = calculateMaxImageSizeForScreen()
-  const maxWidth = Math.min(maxImageSizeForScreen, maxWidthInsideSelftextBox)
-  for (const [i, part] of selftextParts.entries()) {
-    const match = part.match(
-      new RegExp(
-        '(?:\\[([^\\]]*)\\]\\()?(' + redditPreview_regexpString_noParen + ')'
-      )
+const MAX_WIDTH = 720
+
+const Text = ({ text }) =>
+  text.trim() ? <div dangerouslySetInnerHTML={{ __html: parse(text) }} /> : null
+
+// The sizes Reddit has of a picture, the largest one last
+const getSizes = (picture): Preview[] =>
+  [...(picture?.p || []), picture?.s].filter(size => size?.u)
+
+const Picture = ({
+  sizes,
+  maxWidth,
+  alt = '',
+}: {
+  sizes: Preview[]
+  maxWidth: number
+  alt?: string
+}) => {
+  const { x, y, u } = sizes.findLast(size => size.x <= maxWidth) || sizes[0]
+  return <img width={x} height={y} src={replaceAmpGTLT(u)} alt={alt} />
+}
+
+const getMaxWidth = () => Math.min(window.innerWidth - 40, MAX_WIDTH)
+
+// A post's text with the pictures in it
+export const Selftext = ({ selftext, media_metadata = undefined }) => {
+  if (!media_metadata) {
+    return <Text text={selftext} />
+  }
+  return selftext.split(pictureInText).map((part, i) => {
+    const [, caption, id] = part.match(partsOfPicture) || []
+    const sizes = getSizes(media_metadata[id])
+    return sizes.length ? (
+      <figure key={i}>
+        <Picture sizes={sizes} maxWidth={getMaxWidth()} alt={caption} />
+        {caption && <figcaption>{caption}</figcaption>}
+      </figure>
+    ) : (
+      <Text key={i} text={part} />
     )
-    if (match) {
-      const [, caption, _url, id] = match
-      const list = getImageList({ media_metadata, id })
-      if (list) {
-        const marginTop = caption ? '' : '5px'
-        result.push(
-          <div key={i} style={{ textAlign: 'center', marginTop }}>
-            {caption && <h4>{caption}</h4>}
-            <BestImage key={i} list={list} maxWidth={maxWidth} />
-          </div>
-        )
-      }
-      continue
-    }
-    result.push(<SelftextPart key={i} selftext={part} />)
-  }
-  return result
+  })
 }
 
-export const getImageList = ({ media_metadata, id }) => {
-  if (media_metadata && id) {
-    const imageData = media_metadata[id]
-    if (imageData) {
-      const list = imageData.p
-      if (list && imageData.s) {
-        list.push(imageData.s)
-      }
-      return list
-    }
-  }
-  return undefined
-}
-
-export const Image = ({ x, y, u, onClick }) => {
-  return (
-    <img
-      className={onClick ? 'pointer' : ''}
-      width={x}
-      height={y}
-      src={replaceAmpGTLT(u)}
-      onClick={onClick}
-    />
+// The pictures of a post that has them in place of a text: small, and a click
+// makes one large
+export const Gallery = ({ media_metadata, isInText = _id => false }) => {
+  const [openID, setOpenID] = useState('')
+  const pictures = Object.entries<any>(media_metadata).filter(
+    ([id, picture]) =>
+      picture.e === 'Image' && picture.p?.length && !isInText(id)
   )
-}
-
-export const BestImage = ({
-  list,
-  onClick = undefined,
-  maxWidth = calculateMaxImageSizeForScreen(),
-  ..._rest
-}: any) => {
-  for (const preview of list.slice().reverse()) {
-    if (preview.x < maxWidth) {
-      return <Image {...preview} onClick={onClick} />
-    }
+  if (!pictures.length) {
+    return null
   }
-  return <Image {...list[0]} onClick={onClick} />
+  return (
+    <div className="media">
+      {pictures.map(([id, picture], i) => {
+        const isOpen = id === openID
+        return (
+          (isOpen || !openID) && (
+            <button
+              type="button"
+              key={id}
+              aria-expanded={isOpen}
+              aria-label={`Picture ${i + 1} of ${pictures.length}: ${isOpen ? 'make it small' : 'enlarge'}`}
+              onClick={() => setOpenID(isOpen ? '' : id)}
+            >
+              <Picture
+                sizes={isOpen ? getSizes(picture) : [picture.p[0]]}
+                maxWidth={window.innerWidth - 40}
+              />
+            </button>
+          )
+        )
+      })}
+    </div>
+  )
 }

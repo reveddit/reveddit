@@ -321,6 +321,7 @@ const details = () => `<details class="tdet"><summary>Technical details${ic('dow
 // [sign, headline, words, what can be done]. The age and the karma come with the answer the site already asks for
 const go = (t, main) => `<button class="b${main ? ' main' : ''}">${t}</button>`
 const NONE = {
+  ban: { who: 'sample_reader', facts: 'Your account' },
   hidden: { who: 'quiet_account_test', facts: '4 years old · 10,016 karma', i: 'eyeoff', h: 'This history is most likely hidden', p: ['Reddit lists no posts or comments for this account, though it has karma. Reddit lets people hide them from their profile, and doesn\'t say when someone has. They may also have deleted everything.'], own: 'Is it yours? Sign in to it on Reddit in this browser, then reload. Your own list shows here, hidden or not.', act: go('Open on Reddit') },
   fresh: { t: 'A new account, or one that never wrote anything', who: 'new_account_test', facts: '2 days old · 1 karma', i: 'bubble', h: 'Nothing here yet', p: ['Reddit lists no posts or comments for this account.'], act: go('Open on Reddit') },
   tab: { t: 'One empty tab, such as Posts', who: 'potting_shed_test', facts: '3 years old · 8,204 karma', i: 'bubble', h: 'No posts to show', p: ['Its comments may still be listed.'], act: go('Show comments and posts') },
@@ -347,7 +348,17 @@ const noneView = (k, sheet) => {
 }
 const COPY = [['Before', '<span class="np">Its words and author are not public</span>', '', 1], ['While it looks', `<span class="np">${spin}Looking in the Internet Archive</span>`, ''], ['No copy', '<span class="np">The Internet Archive has no copy of it</span>', ''], ['Found', '', '<p class="words">You can plant them deeper than that. The stem grows roots.</p><p class="src1">From a copy at archive.org, saved on June 14, 2026. <a>Open the copy</a></p>']]
 const casesPage = () => `<main class="scene cases">${(F.set === 'r' ? ['priv', 'banned', 'quar', 'nosub'] : ['fresh', 'tab', 'nobody', 'suspended', 'gone']).map(k => `<section><p class="lbl">${NONE[k].t}</p>${noneView(k, 1)}</section>`).join('')}</main>`
+// one's own page while Reddit hides the account from everyone else: the extension noticed, and tells the site
+const BAN = { h: 'Only you can see this account', p: 'Reddit hides your profile, posts and comments from everyone else. That is most likely a shadowban, and Reddit doesn\'t tell people about those.', s: 'Noticed on December 23. Removal alerts are paused until it ends.' }
+const banPage = () => {
+  const appeal = `<button class="b main">Appeal to Reddit</button>`, what = `<a class="bana">What is a shadowban?</a>`
+  if (F.ban !== 'b') return `<main class="page">${head2('', '')}<section class="veil ban">${ic('eyeoff', 'xl')}<h1>${BAN.h}</h1><p>${BAN.p}</p><div class="sm3">${BAN.s}</div><div class="go2">${appeal}${go('Show my 24 items')}</div>${what}</section><div class="gh" aria-hidden="true">${bones(2)}</div>${foot()}</main>`
+  S.show = 'all'
+  const l = shown()
+  return `<main class="page"><section class="banb">${ic('eyeoff')}<div><b>${BAN.h}</b><p>${BAN.p}</p><p class="sm">${BAN.s}</p><div class="go2">${appeal}${what}</div></div></section>${head2('<h1>Others see none of these 24</h1>', phone() ? '' : undefined)}${phone() ? '' : toolsRow()}${l.slice(0, phone() ? 6 : 8).map(item).join('')}</main>${phone() ? `<button class="fab">${ic('filter')}Filters</button>` : ''}`
+}
 const statePage = () => {
+  if (F.state === 'ban') return banPage()
   if (NONE[F.state]) return `<main class="page">${noneView(F.state)}${foot()}</main>`
   const ph = phone(), a = F.load === 'a', fail = F.state === 'fail'
   const quiet = ph ? '' : `<div class="off" aria-hidden="true">${toolsRow()}</div>`

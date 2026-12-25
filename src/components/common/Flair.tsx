@@ -1,23 +1,24 @@
 import React from 'react'
 import { useGlobalStore } from 'state'
-import { replaceAmpGTLT, escapeRegExp } from 'utils'
+import { replaceAmpGTLT } from 'utils'
 import { usePageType } from 'contexts/page'
+import { getExactWords } from 'data_processing/listing'
 
-// A click shows only what has the same flair
+// A click leaves only what has the same flair, on top of the filters that are
+// on
 const Flair = ({ field, filter, ...item }) => {
-  const { resetFilters } = useGlobalStore()
+  const { selection_update } = useGlobalStore()
   const page_type = usePageType()
   if (!item[field]) {
     return null
   }
   const text = replaceAmpGTLT(item[field])
-  const sameText = `"^${escapeRegExp(text).replace(/"/g, '.')}$"`
   return (
     <button
       type="button"
       className="flair"
       title="Show only what has this flair"
-      onClick={() => resetFilters(page_type, { [filter]: sameText })}
+      onClick={() => selection_update(filter, getExactWords(text), page_type)}
     >
       {text}
     </button>

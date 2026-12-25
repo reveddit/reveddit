@@ -8,6 +8,7 @@ import {
   getTechnicalDetails,
   getTransportStatus,
 } from 'api/reddit/status'
+import { NO_BOT_CHECK, isOwnServerError } from 'api/common'
 import { extensionSupportsBridge } from 'api/reddit/bridge'
 import { useExtensionStatus } from 'api/reddit/extensionStatus'
 import { Example } from 'components/Example'
@@ -54,7 +55,7 @@ const TechnicalDetails = ({ isFold = false }) => {
   )
 }
 
-const SettingsButton = () => {
+export const SettingsButton = () => {
   const { openModal } = useContext(ModalContext)
   return (
     <button
@@ -141,6 +142,17 @@ const TOO_MANY: Trouble = {
   words: 'Try again in 5 minutes.',
 }
 
+const OWN_SERVER: Trouble = {
+  title: "This site's own server didn't answer",
+  words: 'This page comes from there. It often works again a minute later.',
+}
+
+const BOT_CHECK: Trouble = {
+  title: "The check for bots didn't load",
+  words:
+    'Before it answers, this site checks that you are not a bot. That runs through challenges.cloudflare.com, which a content blocker can stop. Allow it for this site, then try again.',
+}
+
 const NEEDS_UPDATE: Trouble = {
   title: 'Your Reveddit Real-Time is out of date',
   words: (
@@ -152,7 +164,10 @@ const NEEDS_UPDATE: Trouble = {
   ),
 }
 
-const getTrouble = (message: string): Trouble => {
+export const getTrouble = (message: string): Trouble => {
+  if (isOwnServerError(message)) {
+    return message === NO_BOT_CHECK ? BOT_CHECK : OWN_SERVER
+  }
   if (/too many requests/i.test(message)) {
     return TOO_MANY
   }
@@ -292,7 +307,10 @@ export const Problem = ({ who = '' }) => {
   const { loadProblem } = useGlobalStore().state
   const isRunning = extension === 'running'
   const keyWorked = getTransportStatus('apikey') === 'ok'
-  return isRunning || keyWorked || !loadProblem?.isConnection ? (
+  return isRunning ||
+    keyWorked ||
+    !loadProblem?.isConnection ||
+    isOwnServerError(loadProblem.message) ? (
     <NoAnswer who={who} />
   ) : (
     <NeedsExtension who={who} isOff={extension === 'not-running'} />

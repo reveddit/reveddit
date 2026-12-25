@@ -24,7 +24,7 @@
     font-size: 13.5px
   .where
     overflow-wrap: anywhere
-  h3
+  .item-title
     font-size: 16.5px
     line-height: 1.4
     font-weight: 600
@@ -40,7 +40,7 @@
 .removed.card, .removed.reply
   background: var(--removed-bg)
   border-color: var(--removed-border)
-  .numbers, .where, .meta
+  .numbers, .where, .meta, .account-facts
     color: var(--on-removed)
   .where a:not(.boxed)
     color: var(--text-primary)
@@ -119,14 +119,16 @@
   &:hover .help
     background: rgba(127, 127, 127, 0.28)
 
-// a finger needs more room than the label itself has
+// a finger needs more room than a label, a name or a title itself has
 @media (pointer: coarse)
-  button.label
+  button.label, .author.boxed[href], .flair
     position: relative
     &::after
       content: ''
       position: absolute
       inset: -9px -4px
+  .author[href]:not(.boxed), .item-title a
+    padding: 7px 0
 
 :root[data-theme='light'] .label.approved
   color: #1d5e2a
@@ -204,11 +206,11 @@
     margin: 0
     font-size: 13px
 
-.card.stickied h3 a
+.card.stickied .item-title a
   color: var(--green-text)
   font-weight: 700
 
-.card.pinned h3 a
+.card.pinned .item-title a
   color: var(--pinned)
   font-weight: 700
 
@@ -226,12 +228,12 @@
   text-align: left
   &:hover
     color: var(--text-primary)
-  .removed > h3 &, .removed > .where &, .removed > .meta &
+  .removed > .item-title &, .removed > .where &, .removed > .meta &
     background: rgba(0, 0, 0, 0.28)
     color: var(--on-removed)
 
 :root[data-theme='light']
-  .removed > h3 .flair, .removed > .where .flair, .removed > .meta .flair
+  .removed > .item-title .flair, .removed > .where .flair, .removed > .meta .flair
     background: rgba(120, 20, 20, 0.1)
 
 // ---- links, in one row. What has no room stands under More ----
@@ -280,6 +282,8 @@
   flex-wrap: wrap
   align-items: center
   gap: 8px
+  .removed & .btn
+    border-color: var(--on-removed)
   .local-copy-error
     font-size: 13.5px
 

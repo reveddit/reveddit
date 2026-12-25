@@ -9,7 +9,7 @@ export const LookUpUser = () => (
   <EmptyBox
     icon="person"
     title="Look up a user"
-    actions={<LookUp prefix="u/" autoFocus />}
+    actions={<LookUp prefix="u/" autoFocus loadsAll />}
   >
     <p>
       See which of their posts were removed. On your own page, also comments.

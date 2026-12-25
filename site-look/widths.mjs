@@ -11,7 +11,7 @@ const measure = phone => {
   for (const e of document.querySelectorAll('body *')) {
     const r = e.getBoundingClientRect(); if (!r.width || !r.height) continue
     if (e.closest('svg') && e.tagName !== 'svg') continue
-    let clip = false; for (let q = e.parentElement; q && q !== document.body; q = q.parentElement) { const o = getComputedStyle(q); if (/(auto|scroll|hidden|clip)/.test(o.overflowX)) { clip = true; break } }
+    let clip = false; for (let q = e.parentElement; q && q !== document.body; q = q.parentElement) { if (q.matches('main.main')) continue; const o = getComputedStyle(q); if (/(auto|scroll|hidden|clip)/.test(o.overflowX)) { clip = true; break } }
     if (!clip && (r.right > w + 1 || r.left < -1)) { const n = 'sticks out: ' + name(e) + ' ' + Math.round(r.left) + '..' + Math.round(r.right); if (!seen.has(name(e))) { seen.add(name(e)); out.push(n) } }
     if (phone && /^(BUTTON|A|INPUT|SELECT|SUMMARY)$/.test(e.tagName) && !e.closest('p, li, h3, .where, .words-of-item, .md') && (r.height < 30 || r.width < 24)) { const n = 'small: ' + name(e) + ' ' + Math.round(r.width) + 'x' + Math.round(r.height); if (!seen.has(n)) { seen.add(n); out.push(n) } }
     if (e.children.length === 0 && e.scrollWidth > e.clientWidth + 2 && getComputedStyle(e).overflow === 'hidden' && !e.closest('.two-lines')) { const n = 'cut off: ' + name(e); if (!seen.has(n)) { seen.add(n); out.push(n) } }

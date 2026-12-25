@@ -16,9 +16,9 @@ const ExampleItems = () => (
         <Removed />
         <span className="numbers">3 points · 2 hours ago</span>
       </div>
-      <h3>
+      <h2 className="item-title">
         <a>What do you do with green tomatoes?</a>
-      </h3>
+      </h2>
       <p className="where">
         Comment in <a>r/gardening</a>
       </p>
@@ -27,9 +27,9 @@ const ExampleItems = () => (
       </p>
     </div>
     <div className="card">
-      <h3>
+      <h2 className="item-title">
         <a>First frost came early this year</a>
-      </h3>
+      </h2>
       <p className="where">
         Comment in <a>r/gardening</a> · 12 points · 5 hours ago
       </p>

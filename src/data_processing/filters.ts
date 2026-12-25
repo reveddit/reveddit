@@ -10,6 +10,7 @@ import {
   ANTI_EVIL_REMOVED,
   AUTOMOD_REMOVED_MOD_APPROVED,
   STILL_UP,
+  isRemovedAsSpam,
 } from 'components/common/RemovedBy'
 import {
   itemIsActioned,
@@ -109,20 +110,27 @@ export const itemIsOneOfSelectedActions = (
         if (commentIsOrphaned(item) && not_exclude_or_not_removed) return true
         break
       case AUTOMOD_REMOVED:
-        if (postRemovedUnknownWithin(item)) return true
+        if (postRemovedUnknownWithin(item) || isRemovedAsSpam(item)) return true
         break
       case ANTI_EVIL_REMOVED:
-        if (item.removedby_evil) return true
+        if (item.removedby_evil || isRemovedAsSpam(item)) return true
         break
       case STILL_UP:
         if (!itemIsActioned(item)) return true
         break
     }
   }
+  // its label names Reddit
+  const isByReddit =
+    isRemovedAsSpam(item) || (item.removedby_evil && !item.rev_mod_removed)
   for (const type of selectedRemovedByActions) {
+    if (isByReddit && type === UNKNOWN_REMOVED) {
+      continue
+    }
     if (
       (!item.removedby &&
         item.removed &&
+        !isByReddit &&
         type in actions_that_are_unknown_without_archive_data) ||
       item.removedby === type
     ) {

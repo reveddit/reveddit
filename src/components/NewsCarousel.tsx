@@ -1,6 +1,5 @@
 import React, { useEffect, useState } from 'react'
 import { media } from 'components/modals/Misc'
-import { SocialLinks } from 'components/Misc'
 import { Icon } from 'components/ui/Icon'
 
 const ITEMS = [media.ofh, media.fe, media.yt, media.cw, media.csa]
@@ -28,27 +27,26 @@ export const NewsCarousel = () => {
       <div className="news-steps">
         <button
           type="button"
-          className="icon-button large back"
+          className="icon-button large"
           aria-label="Previous"
           onClick={() => step(-1)}
         >
-          <Icon name="down" />
+          <Icon name="left" />
         </button>
-        <span>
+        <span role="status">
           {index + 1} of {ITEMS.length}
         </span>
         <button
           type="button"
-          className="icon-button large next"
+          className="icon-button large"
           aria-label="Next"
           onClick={() => step(1)}
         >
-          <Icon name="down" />
+          <Icon name="right" />
         </button>
       </div>
       <h3>{title}</h3>
       <Content topMessage={null} />
-      <SocialLinks />
     </>
   )
 }

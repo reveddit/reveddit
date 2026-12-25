@@ -6,24 +6,25 @@ import {
   isComment,
   now,
 } from 'utils'
-import { Listing, itemIsRemoved } from 'data_processing/listing'
+import { Listing } from 'data_processing/listing'
 import { loadMoreUserItems } from 'data_processing/user'
 import { useExtensionStatus } from 'api/reddit/extensionStatus'
+import { useSettings } from 'hooks/useSettings'
 import {
   HarderLine,
   ItemList,
   ListHeadline,
   SavedFiltersLine,
-  getFound,
 } from 'components/ItemList'
 import { Loading } from 'components/LoadState'
+import { getFound } from 'components/found'
 import { Problem } from 'components/Problem'
 import { withFetch } from 'components/RevdditFetcher'
 import { Icon } from 'components/ui/Icon'
 import { CopyButton } from 'components/ui/Links'
-import { EmptyUser } from './EmptyUser'
+import { EmptyUser, getAccountFacts } from './EmptyUser'
 import { EndOfList } from './EndOfList'
-import { SearchUnderRemoved } from './SearchUnderRemoved'
+import { useSearchUnderRemoved } from './SearchUnderRemoved'
 
 const POSTS = { one: 'post', many: 'posts' }
 
@@ -54,8 +55,19 @@ const getTimeCovered = ({
 }
 
 // Only the extension can tell which comments were removed, and only on the
-// visitor's own page. This page can't tell whose it is, so it goes by what is
-// marked: with no comment marked, the headline is about the posts.
+// visitor's own page. It doesn't say whose page it is, but it notes which of
+// the visitor's own comments it hasn't confirmed lately, and marks the ones it
+// knows were removed. What Reddit's staff removed says so on every page.
+// (A moderator sees marks on someone else's page too, for what was removed in
+// their own subreddits. This page can't tell those apart yet.)
+const isOwnPage = (items: any[]) =>
+  items.some(
+    item =>
+      item.reveddit_unverified ||
+      (isComment(item) && item.removed && !item.removedby_evil)
+  )
+
+// On another page, the headline is about the posts
 const getFoundWithoutComments = (listing: Listing, numItems: number) => {
   const { numMatching, numMatchingPosts } = listing
   if (numMatchingPosts) {
@@ -70,9 +82,9 @@ const getAddressWithout = (param: string) =>
   window.location.pathname +
   new SimpleURLSearchParams(window.location.search).delete(param)
 
-// How close to the end of the page scrolling loads more. The list ends above
-// the page's footer.
-const NEAR_THE_END = 260
+// Scrolling loads more only at the very end, as it always has. Every page of a
+// list is a request to Reddit.
+const AT_THE_END = 2
 
 const useLoadingAtTheEnd = ({ user, kind, global }) => {
   useEffect(() => {
@@ -86,7 +98,7 @@ const useLoadingAtTheEnd = ({ user, kind, global }) => {
         !loading &&
         !error &&
         !show &&
-        left < NEAR_THE_END
+        left < AT_THE_END
       ) {
         loadMoreUserItems(user, kind, global)
       }
@@ -115,6 +127,11 @@ const User = ({
   const { state } = global
   const { items, loading, loadProblem, user_about, show, after, before } = state
   const isRunning = useExtensionStatus() === 'running'
+  const { showAccountInfo } = useSettings()
+  const { search, isSearching } = useSearchUnderRemoved(
+    global,
+    isRunning || Boolean(getCustomClientID())
+  )
   useLoadingAtTheEnd({ user, kind, global })
 
   const who = `u/${user_about?.name || user}`
@@ -125,25 +142,37 @@ const User = ({
     return <Problem who={who} />
   }
   const shownNames = show ? show.split(',') : []
-  if (
-    !items.length ||
-    (show && !items.some(({ name }) => shownNames.includes(name)))
-  ) {
-    return <EmptyUser user={user} kind={kind} state={state} />
+  const isMissing = show && !items.some(({ name }) => shownNames.includes(name))
+  if (isMissing && loading) {
+    return (
+      <Loading who={who} words={`Looking for it, ${items.length} so far`} />
+    )
+  }
+  if (!items.length || isMissing) {
+    return <EmptyUser user={user} kind={kind} global={global} />
   }
 
   const comments = items.filter(isComment)
-  const marksComments = comments.some(itemIsRemoved)
+  const marksComments = isOwnPage(items)
   const isOneItem = show && (after || before)
   return (
     <>
       <ListHeadline
         who={who}
-        facts={[getTimeCovered(state)]}
+        facts={[
+          getTimeCovered(state),
+          ...(showAccountInfo ? getAccountFacts(user_about || {}) : []),
+        ]}
         listing={listing}
         found={
           marksComments ? '' : getFoundWithoutComments(listing, items.length)
         }
+        visible={
+          marksComments
+            ? undefined
+            : { total: listing.numMatchingPosts, nouns: POSTS }
+        }
+        canShowAll={!show}
         copy={
           <CopyButton
             className="btn small text"
@@ -174,7 +203,7 @@ const User = ({
               isOneItem ? window.location.pathname : getAddressWithout('show')
             }
           >
-            {isOneItem ? 'Open the whole page' : 'Show all'}
+            Open the whole page
           </a>
         </Line>
       )}
@@ -188,11 +217,8 @@ const User = ({
           listing={listing}
           showsAllHarder={showsAllHarder}
           setShowsAllHarder={setShowsAllHarder}
-          search={
-            (isRunning || Boolean(getCustomClientID())) && (
-              <SearchUnderRemoved global={global} />
-            )
-          }
+          search={search}
+          isSearching={isSearching}
         />
       )}
       <ItemList listing={listing} itemProps={{ kind }} />

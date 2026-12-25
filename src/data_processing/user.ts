@@ -24,6 +24,7 @@ import {
   ANTI_EVIL_REMOVED,
   NO_LABEL,
   AUTOMOD_LATENCY_THRESHOLD,
+  isRemovedByStaff,
 } from 'components/common/RemovedBy'
 import {
   itemIsRemovedOrDeleted,
@@ -141,6 +142,8 @@ export const getRevdditUserItems = async (user, kind, global) => {
     if (badSort) {
       params.delete('sort')
       sort = 'new'
+      // for the pages after this one
+      global.setState({ sort })
     }
     if (path.slice(-1) !== '/') {
       path += '/'
@@ -176,7 +179,8 @@ export const getRevdditUserItems = async (user, kind, global) => {
     after,
     t,
     all ? 100 : limit,
-    all
+    all,
+    about_promise
   )
   if (!global.getState().items.length) {
     // An account with karma and no items most likely hides them, so an empty
@@ -235,7 +239,8 @@ const getItems = async (
   after = '',
   time,
   limit,
-  all = false
+  all = false,
+  about_promise = Promise.resolve()
 ) => {
   const gs = global.getState()
   const { userCommentsByPost } = gs
@@ -274,9 +279,15 @@ const getItems = async (
   if (!Array.isArray(data?.items)) {
     // no data and no HTTP error to report: every reddit transport failed.
     // (A real 429 arrives as data.message above, via the API-key path.)
+    // Or the account is suspended: Reddit refuses its list the way it refuses
+    // a blocked visitor, and only the account's own page says which it is.
+    await about_promise
+    const problem = global.getState().user_about?.is_suspended
+      ? 'suspended'
+      : 'transport_failed'
     return global.setError({
-      userIssueDescription: 'transport_failed',
-      loadProblem: getLoadProblem('transport_failed'),
+      userIssueDescription: problem,
+      loadProblem: getLoadProblem(problem),
     })
   }
   const { comments: missingComments } = await missing_comments_promise
@@ -308,6 +319,9 @@ const getItems = async (
     if (isPost(item)) {
       if (itemIsRemovedOrDeleted(item, false)) {
         item.removed = true
+        if (isRemovedByStaff(item)) {
+          item.removedby_evil = ANTI_EVIL_REMOVED
+        }
       }
     } else {
       // Reddit's own listing never reads [removed] by [deleted]: it leaves a

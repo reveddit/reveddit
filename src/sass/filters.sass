@@ -96,7 +96,9 @@
   flex: none
   display: grid
   place-items: center
-  color: transparent
+  color: #fff
+  > .icon
+    visibility: hidden
   &.round
     border-radius: 99px
   .icon
@@ -107,7 +109,8 @@
 [aria-checked='true'] > .box
   background: var(--accent)
   border-color: var(--accent)
-  color: #fff
+  > .icon
+    visibility: visible
   &.round
     background: transparent
     border-color: var(--link)
@@ -266,6 +269,10 @@
     margin: 16px -16px -16px
     padding: 12px 16px
     border-top: 1px solid var(--border)
+    // a list made of the moderators' log has nothing else in here
+    &:first-child
+      margin-top: -16px
+      border-top: 0
 
 // ---- the phone's button and its sheet ----
 .filter-fab
@@ -408,3 +415,21 @@
 @media (prefers-reduced-motion: reduce)
   .sheet
     animation: none
+
+// High contrast on Windows takes the background colors away, which is all that
+// a switch and the pressed one of several buttons have
+@media (forced-colors: active)
+  .knob
+    forced-color-adjust: none
+    background: ButtonFace !important
+    outline: 1px solid ButtonText
+    &::after
+      background: ButtonText !important
+  [aria-checked='true'] .knob
+    background: Highlight !important
+    &::after
+      background: HighlightText !important
+  .segments
+    button, a
+      &[aria-pressed='true'], &[aria-current='page']
+        outline: 2px solid Highlight

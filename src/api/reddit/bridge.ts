@@ -22,6 +22,7 @@ import {
   extensionStatusSettled,
   extensionRelayReady,
   getKnownExtensionVersion,
+  noteExtensionStopped,
 } from './extensionStatus'
 
 declare const EXTENSION_ID: string
@@ -66,6 +67,11 @@ export const extensionVersionAtLeast = (
 // of the session. Refusals prove the bridge exists and clear the pause.
 const BRIDGE_ABSENT_RETRY_MS = 60 * 1000
 let bridgeAbsentUntil = 0
+
+// Someone asks to try again
+export const endBridgePause = () => {
+  bridgeAbsentUntil = 0
+}
 
 const chromeRuntime = (): any => {
   try {
@@ -158,6 +164,9 @@ const sendViaRelay = async (relay: string, fields: object): Promise<any> => {
 // Set once nothing answers at EXTENSION_ID, so the rest of this page load goes
 // straight to the relay, which every build runs
 let relayOnly = false
+// Something did answer there on this page. When nothing does any more, the
+// extension was turned off or removed, and its relay is gone as well.
+let hasAnswered = false
 
 // One message to the extension: at EXTENSION_ID while something answers there,
 // else through the relay, whose response unwrap reads as the answer
@@ -169,9 +178,15 @@ export const sendToExtension = async (
 ): Promise<any> => {
   if (chromeRuntime() && !relayOnly) {
     try {
-      return await sendViaChrome(message)
+      const response = await sendViaChrome(message)
+      hasAnswered = true
+      return response
     } catch (e: any) {
       if (e?.message !== NO_RECEIVER) {
+        throw e
+      }
+      if (hasAnswered) {
+        noteExtensionStopped()
         throw e
       }
       relayOnly = true
@@ -219,8 +234,11 @@ export const bridgeFetch = async (
       { url }
     )
   } catch (e) {
-    bridgeAbsentUntil = Date.now() + BRIDGE_ABSENT_RETRY_MS
-    recordTransport('bridge', 'no response')
+    const isOff = getExtensionStatus() !== 'running'
+    if (!isOff) {
+      bridgeAbsentUntil = Date.now() + BRIDGE_ABSENT_RETRY_MS
+    }
+    recordTransport('bridge', isOff ? 'not running' : 'no response')
     throw e
   }
   bridgeAbsentUntil = 0
@@ -243,7 +261,11 @@ export const bridgeFetch = async (
     // invalid url | http failure — the extension exists but declined; the
     // caller falls back to JSONP where JSONP can serve the read
     recordTransport('bridge', `refused (${resp.error || resp.status})`)
-    throw new Error(`bridge refused: ${resp.error || resp.status}`)
+    // with what Reddit answered, for a caller that can tell more from it
+    throw Object.assign(
+      new Error(`bridge refused: ${resp.error || resp.status}`),
+      { status: resp.status, data: resp.data }
+    )
   }
   recordTransport('bridge', 'ok')
   return {

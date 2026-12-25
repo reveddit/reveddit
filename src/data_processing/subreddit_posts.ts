@@ -4,13 +4,14 @@ import {
 } from 'api/pushshift'
 import { getRemovedPostIDs } from 'api/removeddit'
 import { getPosts as getRedditPosts } from 'api/reddit'
-import { getModlogsPromises } from 'api/common'
+import { getModlogsPromises, getPublicLogKind } from 'api/common'
 import { postIsDeleted } from 'utils'
 import { retrieveRedditPosts_and_combineWithPushshiftPosts } from 'data_processing/posts'
 import {
   copyModlogItemsToArchiveItems,
   setSubredditMeta,
 } from 'data_processing/comments'
+import { getEntriesOfKind, getItemsFromLog } from 'data_processing/public_log'
 import { PATHS_STR_SUB, sortCreatedAsc, markSelftextRemoved } from 'utils'
 
 export const getRevdditPostsBySubreddit = async (
@@ -56,6 +57,11 @@ export const getRevdditPostsBySubreddit = async (
       subreddit,
       global
     )
+    const publicLog = await getPublicLogKind(subreddit)
+    global.setState({ publicLog })
+    if (publicLog !== 'read') {
+      return global.returnSuccess()
+    }
     const modlogs_promises = await getModlogsPromises(subreddit, 'posts')
     await archive_times_promise
     const archiveTimes = global.getState().archiveTimes
@@ -76,6 +82,7 @@ export const getRevdditPostsBySubreddit = async (
 export const combinedGetPostsBySubredditOrDomain = args => {
   return combinedGetItemsBySubredditOrDomain({
     ...args,
+    kind: 't3',
     pushshiftQueryFn: pushshiftGetPostsBySubredditOrDomain,
     postProcessCombine_Fn: retrieveRedditPosts_and_combineWithPushshiftPosts,
     postProcessCombine_ItemsArgName: 'pushshiftPostsObj',
@@ -86,9 +93,21 @@ const empty_arr_promise = Promise.resolve([])
 const empty_obj_promise = Promise.resolve({})
 const empty_modlogs_promises = [empty_obj_promise]
 
+// If the log is refused as well, the page can say what Reddit answered for the
+// subreddit itself
+const getLogs = ({
+  modlogs_promises = empty_modlogs_promises,
+  subreddit_about_promise = empty_obj_promise,
+}) =>
+  Promise.all(modlogs_promises).catch(async error => {
+    const { error: status }: { error?: number } = await subreddit_about_promise
+    throw Object.assign(error, status === 403 && { reason: 'forbidden' })
+  })
+
 export const combinedGetItemsBySubredditOrDomain = args => {
   const {
     global,
+    kind,
     subreddit,
     domain,
     n,
@@ -98,7 +117,6 @@ export const combinedGetItemsBySubredditOrDomain = args => {
     numItemsQueried = 0,
     combinePromise = empty_arr_promise,
     subreddit_about_promise = empty_obj_promise,
-    modlogs_promises = empty_modlogs_promises,
     prev_last_id,
     pushshiftQueryFn,
     archiveTimes,
@@ -168,8 +186,9 @@ export const combinedGetItemsBySubredditOrDomain = args => {
             newestTimestamp = pushshiftItemsUnfiltered[0].created_utc
           }
         }
-        return Promise.all(modlogs_promises).then(async results => {
-          for (const modlogsItems of results) {
+        return getLogs(args).then(async results => {
+          const logs = results.map(log => getEntriesOfKind(log, kind))
+          for (const modlogsItems of logs) {
             if (Object.keys(modlogsItems).length)
               Object.values(modlogsItems).forEach((item: any) => {
                 itemsLookup[item.id] = item
@@ -179,6 +198,14 @@ export const combinedGetItemsBySubredditOrDomain = args => {
           const combinedItems = await postProcessCombine_Fn({
             [postProcessCombine_ItemsArgName]: pushshiftItems,
             subreddit_about_promise,
+          }).catch(async error => {
+            const entries = logs.flatMap(log => Object.values(log))
+            if (!entries.length) {
+              throw error
+            }
+            // on an 18+ subreddit, what it removed isn't listed
+            const { over18 } = await subreddit_about_promise
+            return over18 ? [] : getItemsFromLog(entries)
           })
           const allItems = items.concat(combinedItems)
           return global

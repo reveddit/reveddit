@@ -96,7 +96,7 @@ const Line = ({
     </Menu>
   )
   return (
-    <div className={`strip ${look}`}>
+    <aside className={`strip ${look}`} aria-label="About the extension">
       <div className="in">
         <Icon name={icon} small />
         <div>
@@ -120,7 +120,7 @@ const Line = ({
           <WhyExtension />
         </div>
       )}
-    </div>
+    </aside>
   )
 }
 

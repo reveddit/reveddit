@@ -6,10 +6,10 @@ import {
   getPageType,
   localSort_types,
 } from 'state'
-import { truthyOrUndefined } from 'utils'
+import { getCustomClientID, truthyOrUndefined } from 'utils'
 import { usePageType } from 'contexts/page'
 import { TAG_META, QUARANTINE } from 'data_processing/filters'
-import { Listing } from 'data_processing/listing'
+import { Listing, getPlainWords, isNumberKnown } from 'data_processing/listing'
 import {
   ALL_ACTIONS_META,
   ANTI_EVIL_REMOVED,
@@ -20,10 +20,12 @@ import {
   MISSING_IN_THREAD,
   MOD_OR_AUTOMOD_REMOVED,
   ORPHANED,
+  REMOVED_BY_SOMEONE,
   STILL_UP,
   UNKNOWN_REMOVED,
   USER_REMOVED,
 } from 'components/common/RemovedBy'
+import { openPage } from 'hooks/useBackToClose'
 import { clearPaginationParams } from 'components/Pagination'
 import { HelpButton } from 'components/ui/Modals'
 import { NewWindowLink } from 'components/ui/Links'
@@ -65,7 +67,6 @@ interface GroupsProps extends Category {
 
 const REDDIT_SORTS = {
   user: ['new', 'top', 'hot', 'controversial'],
-  aggregations: ['top', 'new'],
 }
 
 const REDDIT_SORT_TEXT = {
@@ -93,7 +94,7 @@ const loadWith = (page_type, choices: Record<string, any>) => {
   for (const [name, value] of Object.entries(choices)) {
     adjust_qparams_for_selection(page_type, queryParams, name, value)
   }
-  window.location.href = window.location.pathname + queryParams.toString()
+  openPage(window.location.pathname + queryParams.toString())
 }
 
 const useRedditSort = (page_type): FilterGroup => {
@@ -208,10 +209,18 @@ const LOCAL_SORTS = {
   ],
 }
 
-const useLocalSort = (page_type): FilterGroup => {
+// What there is to sort by where a list is made of the moderators' log alone.
+// Under any other choice it stays in order of time.
+const LOG_SORTS = ['date', 'comment_length']
+
+const useLocalSort = (page_type, isFromLog: boolean): FilterGroup => {
   const { state, selection_update } = useGlobalStore()
-  const { localSort, localSortReverse } = state
-  const sorts = LOCAL_SORTS[page_type] || POST_SORTS
+  const { localSortReverse } = state
+  const isListed = name => !isFromLog || LOG_SORTS.includes(name)
+  const localSort = isListed(state.localSort)
+    ? state.localSort
+    : localSort_types.date
+  const sorts = (LOCAL_SORTS[page_type] || POST_SORTS).filter(isListed)
   const text = LOCAL_SORT_TEXT[localSort] || LOCAL_SORT_TEXT.date
   // an address can name one that the list leaves out
   const listed = sorts.some(name => localSort_types[name] === localSort)
@@ -269,16 +278,24 @@ const USER_KINDS = [
   ['gilded', 'Gilded'],
 ]
 
-const goToKind = (path, choices = undefined, page_type = '') => {
+// A list of another kind, of the same user or subreddit
+const openKind = (path, queryParams = create_qparams('/')) => {
   const parts = window.location.pathname.split('/').slice(0, 3)
-  const queryParams = create_qparams('/')
-  for (const [name, value] of Object.entries(choices || {})) {
-    adjust_qparams_for_selection(page_type, queryParams, name, value)
-  }
-  window.location.href =
+  openPage(
     [...parts, path].filter((part, i) => i === 0 || part).join('/') +
-    '/' +
-    queryParams.toString()
+      '/' +
+      queryParams.toString()
+  )
+}
+
+// The filters go along, but not what says which part of the list to load
+const openUserKind = path => {
+  const queryParams = create_qparams()
+  clearPaginationParams(queryParams)
+  for (const name of ['all', 'limit', 'show']) {
+    queryParams.delete(name)
+  }
+  openKind(path, queryParams)
 }
 
 const useUserKind = (): FilterGroup => {
@@ -299,7 +316,7 @@ const useUserKind = (): FilterGroup => {
           checked={kind === text}
           onClick={() => {
             close()
-            goToKind(path)
+            openUserKind(path)
           }}
         >
           {kind}
@@ -309,52 +326,45 @@ const useUserKind = (): FilterGroup => {
 }
 
 const useSubredditKind = (page_type, subreddit): FilterGroup => {
-  const { frontPage, content, over18 } = useGlobalStore().state
+  const { over18 } = useGlobalStore().state
   const isAll = subreddit === 'all'
   const hasHistory = !isAll && !truthyOrUndefined(over18)
   const kinds = [
     {
       text: 'Posts',
       path: '',
-      isCurrent: page_type === 'subreddit_posts' && !frontPage,
+      isCurrent: page_type === 'subreddit_posts',
     },
     {
       text: 'Comments',
       path: 'comments',
       isCurrent: page_type === 'subreddit_comments',
     },
-    ...(hasHistory || page_type === 'aggregations'
+    ...(hasHistory
       ? [
           {
             text: 'Most upvoted removed comments',
             path: 'history',
-            isCurrent: page_type === 'aggregations' && content === 'comments',
+            isCurrent: false,
           },
           {
             text: 'Most upvoted removed posts',
             path: 'history',
-            choices: { content: 'posts' },
-            choicesOf: 'aggregations',
-            isCurrent: page_type === 'aggregations' && content === 'posts',
+            search: '?content=posts',
+            isCurrent: false,
           },
         ]
       : []),
-    ...(isAll
-      ? []
-      : [
+    // Reddit gives what this list needs only to those who have an API key
+    ...(getCustomClientID() || page_type === 'missing_comments'
+      ? [
           {
-            text: 'Removed posts that were on r/all',
-            path: '',
-            choices: { frontPage: true },
-            choicesOf: 'subreddit_posts',
-            isCurrent: page_type === 'subreddit_posts' && Boolean(frontPage),
+            text: 'Comments missing from their threads',
+            path: 'missing-comments',
+            isCurrent: page_type === 'missing_comments',
           },
-        ]),
-    {
-      text: 'Comments missing from their threads',
-      path: 'missing-comments',
-      isCurrent: page_type === 'missing_comments',
-    },
+        ]
+      : []),
   ]
   const current = kinds.find(kind => kind.isCurrent) || kinds[0]
   return {
@@ -364,14 +374,14 @@ const useSubredditKind = (page_type, subreddit): FilterGroup => {
     value: current.text,
     isSet: false,
     content: (type, close) =>
-      kinds.map(({ text, path, isCurrent, choices, choicesOf }: any) => (
+      kinds.map(({ text, path, isCurrent, search = '' }: any) => (
         <Option
           key={text}
           type={type}
           checked={isCurrent}
           onClick={() => {
             close()
-            goToKind(path, choices, choicesOf)
+            openKind(path, create_qparams('/' + search))
           }}
         >
           {text}
@@ -520,14 +530,6 @@ const useCategory = ({
 }
 
 // ---- what happened ----
-
-// Without a moderators' log, all three say the same: removed, by a moderator
-// or by a bot
-const REMOVED_BY_SOMEONE = [
-  UNKNOWN_REMOVED,
-  MOD_OR_AUTOMOD_REMOVED,
-  AUTOMOD_REMOVED,
-]
 
 const ONLY_WITH_LOG = [
   MOD_OR_AUTOMOD_REMOVED,
@@ -711,11 +713,16 @@ const NUMBERS_OF_PAGE = {
   subreddit_comments: without('num_subscribers'),
 }
 
-const AtLeastAtMost = ({ name, title }) => (
+const AtLeastAtMost = ({ name, title, isNew }) => (
   <>
     <p className="group-title">{title}</p>
     <div className="pair">
-      <NumberField name={name + '_min'} label={title} hint="At least" />
+      <NumberField
+        name={name + '_min'}
+        label={title}
+        hint="At least"
+        autoFocus={isNew}
+      />
       <NumberField name={name + '_max'} label={title} hint="At most" />
     </div>
   </>
@@ -731,11 +738,18 @@ const NumberFields = ({ page_type }) => {
   const shown = Object.keys(NUMBERS).filter(
     name => name === 'score' || added.includes(name) || isSetNumber(state, name)
   )
-  const others = names.filter(name => !shown.includes(name))
+  const others = names.filter(
+    name => !shown.includes(name) && isNumberKnown(state, name)
+  )
   return (
     <>
       {shown.map(name => (
-        <AtLeastAtMost key={name} name={name} title={NUMBERS[name]} />
+        <AtLeastAtMost
+          key={name}
+          name={name}
+          title={NUMBERS[name]}
+          isNew={added.includes(name)}
+        />
       ))}
       {others.length > 0 && (
         <>
@@ -801,8 +815,8 @@ export const HOW_WORDS_WORK = (
         <code>"find this phrase"</code> finds those words in that order.
       </li>
       <li>
-        <code>"this|that"</code> finds either one. Between quotes, it is a
-        regular expression.
+        <code>"this|that"</code> finds either one. For those who know regular
+        expressions: quotes take any.
       </li>
       <li>
         <code>"."</code> finds anything, such as any flair at all, and{' '}
@@ -831,7 +845,7 @@ const useFlairAndLink = (page_type): FilterGroup => {
     value: !set.length
       ? 'Any'
       : set.length === 1
-        ? String(state[set[0][0]])
+        ? getPlainWords(String(state[set[0][0]]))
         : `${set.length} on`,
     isSet: set.length > 0,
     inMore: true,
@@ -842,7 +856,12 @@ const useFlairAndLink = (page_type): FilterGroup => {
           {fields
             .filter(([name]) => name !== 'filter_url')
             .map(([name, label]) => (
-              <TextField key={name} name={name} label={label} />
+              <TextField
+                key={name}
+                name={name}
+                label={label}
+                show={getPlainWords}
+              />
             ))}
         </div>
         {hasPosts && (
@@ -897,45 +916,23 @@ const useReplies = (): FilterGroup => {
   }
 }
 
-const SIZES = [100, 300, 500, 1000]
-
-const pagesWithSizes = ['aggregations', 'missing_comments']
-
-const usePageSize = (page_type): FilterGroup => {
-  const n = Number(useGlobalStore().state.n)
-  const sizes = SIZES.includes(n) ? SIZES : [n, ...SIZES].sort((a, b) => a - b)
-  return {
-    key: 'size',
-    icon: 'filter',
-    title: 'Items per page',
-    value: String(n),
-    isSet: false,
-    inMore: true,
-    content: (type, close) =>
-      sizes.map(size => (
-        <Option
-          key={size}
-          type={type}
-          checked={size === n}
-          onClick={() => {
-            close()
-            loadWith(page_type, { n: size })
-          }}
-        >
-          {size.toLocaleString()}
-        </Option>
-      )),
-  }
-}
-
 const REDDIT_SORT_PAGES = Object.keys(REDDIT_SORTS)
 
 const SUBREDDIT_PAGES = [
   'subreddit_posts',
   'subreddit_comments',
   'missing_comments',
-  'aggregations',
 ]
+
+// Without an API key, a subreddit's list has only what the moderators' log says.
+// That is known before it loads, so the filters don't change once it has.
+const useIsFromLog = page_type => {
+  const { items } = useGlobalStore().state
+  return items.length
+    ? items.some(({ only_in_log }) => only_in_log)
+    : ['subreddit_posts', 'subreddit_comments'].includes(page_type) &&
+        !getCustomClientID()
+}
 
 // Every hook runs on every page, and each page takes the ones it has a use for
 export const useFilterGroups = ({
@@ -947,11 +944,11 @@ export const useFilterGroups = ({
   const page_type = getPageType(usePageType())
   const isUserPage = page_type === 'user'
   const isThread = page_type === 'thread'
-  const isHistory = page_type === 'aggregations'
   const redditSort = useRedditSort(
     REDDIT_SORT_PAGES.includes(page_type) ? page_type : 'user'
   )
-  const localSort = useLocalSort(page_type)
+  const isFromLog = useIsFromLog(page_type)
+  const localSort = useLocalSort(page_type, isFromLog)
   const userKind = useUserKind()
   const subredditKind = useSubredditKind(page_type, subreddit)
   const categoryGroup = useCategory({
@@ -959,22 +956,23 @@ export const useFilterGroups = ({
     category_unique_field,
     listing,
   })
+  const categories = Object.keys(listing.countsByCategory)
+  const isCategoryKnown = categories.length
+    ? categories.some(name => name !== 'undefined')
+    : !(isFromLog && page_type === 'subreddit_posts')
   const happened = useHappened(page_type, listing)
   const tags = useTags(page_type)
   const numbers = useNumbers(page_type)
   const flairAndLink = useFlairAndLink(page_type)
   const replies = useReplies()
-  const size = usePageSize(page_type)
   return [
     REDDIT_SORT_PAGES.includes(page_type) ? redditSort : localSort,
     isUserPage && userKind,
     SUBREDDIT_PAGES.includes(page_type) && subredditKind,
-    !isHistory && categoryGroup,
-    !isHistory && happened,
-    !isHistory && tags,
-    !isHistory && numbers,
-    !isHistory && flairAndLink,
+    isCategoryKnown && categoryGroup,
+    happened,
+    // the log has no points, numbers or flair to go by
+    ...[tags, numbers, flairAndLink].filter(({ isSet }) => !isFromLog || isSet),
     isThread && replies,
-    pagesWithSizes.includes(page_type) && size,
   ].filter(Boolean) as FilterGroup[]
 }

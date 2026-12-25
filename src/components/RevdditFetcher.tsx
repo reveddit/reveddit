@@ -20,7 +20,7 @@ import {
   urlParamKeys_max_min,
   useGlobalStore,
 } from 'state'
-import { jumpToHash } from 'utils'
+import { jumpToHash, replaceAmpGTLT } from 'utils'
 import { useSettings } from 'hooks/useSettings'
 import { useTurnstile } from 'hooks/useTurnstile'
 import Filters from 'components/filters'
@@ -32,7 +32,8 @@ const TURNSTILE_PAGE_TYPES = ['aggregations', 'thread']
 const getPageTitle = (page_type, name) => {
   switch (page_type) {
     case 'subreddit_posts':
-      return `r/${name}`
+    case 'thread': // until its own title is known
+      return name && `r/${name}`
     case 'subreddit_comments':
       return `r/${name}/comments`
     case 'aggregations':
@@ -101,10 +102,12 @@ const getLoadFunctionAndParams = (page_type, params, gs) => {
 // An answer that names a reason is about the subreddit. Anything else is a
 // failure to get one.
 export const getLoadProblem = (error): LoadProblem => {
-  const message = String(error?.message || error?.reason || error || '')
+  // what Reddit answered (jsonp.ts), or what the page found out from it
+  const given = error?.data?.reason || error?.reason
+  const message = String(error?.message || given || error || '')
   const [reason] =
-    String(error?.reason || message).match(
-      /\b(private|banned|quarantined|forbidden|no_subreddit)\b/
+    String(given || message).match(
+      /\b(private|banned|quarantined|forbidden|no_subreddit|no_thread)\b/
     ) || []
   return { isConnection: !reason, ...(reason && { reason }), message }
 }
@@ -119,7 +122,7 @@ const load = async ({ page_type, match, global, getToken }) => {
     threadID: match.params.threadID,
     commentID: match.params.commentID,
   }
-  const { subreddit, domain, user, kind, threadID, commentID } = params
+  const { subreddit, domain, user, kind, threadID } = params
   const title = getPageTitle(page_type, subreddit || user || domain)
   if (title) {
     document.title = title
@@ -129,7 +132,7 @@ const load = async ({ page_type, match, global, getToken }) => {
   if (storedPage === page && !error) {
     // back here, e.g. from the F.A.Q.: it's all in the store, or on its way
     if (threadPost.title) {
-      document.title = threadPost.title
+      document.title = replaceAmpGTLT(threadPost.title)
     }
     return
   }

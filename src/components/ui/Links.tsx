@@ -1,7 +1,7 @@
 import React from 'react'
 import { www_reddit, old_reddit } from 'api/reddit'
 import ModalContext from 'contexts/modal'
-import { copyToClipboard, getUrlWithTimestamp, jumpToHash } from 'utils'
+import { copyToClipboard, getUrlWithTimestamp } from 'utils'
 import { showToast } from 'components/ui/Toast'
 import { Link } from 'react-router-dom'
 
@@ -72,27 +72,6 @@ export const RedditOrLocalLink = ({
     return <LinkWithCloseModal to={to}>{children}</LinkWithCloseModal>
   }
   return null
-}
-
-export const SamePageHashLink = ({
-  id,
-  children,
-  onClick = () => {},
-  ...props
-}) => {
-  const hash = '#' + id
-  return (
-    <Link
-      to={hash}
-      onClick={() => {
-        jumpToHash(hash)
-        onClick()
-      }}
-      {...props}
-    >
-      {children}
-    </Link>
-  )
 }
 
 export const copyLink = (path: string, said = 'Link copied') => {

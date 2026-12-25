@@ -3,9 +3,11 @@ import {
   itemIsCollapsed,
   commentIsOrphaned,
   commentIsMissingInThread,
+  escapeRegExp,
   isPost,
   matchOrIncludes,
   now,
+  replaceAmpGTLT,
   reversible,
 } from 'utils'
 import { removedFilter_types } from 'state'
@@ -54,6 +56,20 @@ const curlyQuotesRegex = new RegExp(
 const straightenQuotes = text =>
   text.replace(curlyQuotesRegex, match => curlyQuotes[match])
 
+// As it reads on the page, where Reddit's &amp; is an &
+const toComparable = text =>
+  straightenQuotes(replaceAmpGTLT(text).toLocaleLowerCase())
+
+// What to look for to find a flair and nothing longer
+export const getExactWords = (text: string) =>
+  `"^${escapeRegExp(text).replace(/"/g, '.')}$"`
+
+// The flair in that, as it reads on the page
+export const getPlainWords = (words: string) => {
+  const [, pattern = null] = words.match(/^"\^(.*)\$"$/) || []
+  return pattern === null ? words : pattern.replace(/\\(.)/g, '$1')
+}
+
 export const textMatch = (gs, item, [globalVarName, fields]) => {
   const searchString = gs[globalVarName] ?? ''
   const keywords =
@@ -74,7 +90,7 @@ export const textMatch = (gs, item, [globalVarName, fields]) => {
       field =>
         item[field] &&
         matchOrIncludes(
-          straightenQuotes(item[field].toLocaleLowerCase()),
+          toComparable(item[field]),
           straightenQuotes(word),
           isPhraseRegex
         )
@@ -86,23 +102,34 @@ export const textMatch = (gs, item, [globalVarName, fields]) => {
 const getAccount = (gs, item) => gs.author_fullnames?.[item.author_fullname]
 
 const fieldValue = field => (_gs, item) => item[field]
-const ageInMinutes = field => (_gs, item) =>
+const ageInMinutes = (item, field) =>
   field in item ? (now - item[field]) / 60 : undefined
 
-// What each number filter compares. An item that has no such number, a post
-// where the number is about comments, passes.
+// What each number filter compares. A post counts as the post it is, and by its
+// own words. An item whose number Reddit didn't give passes.
 const numbers = {
   // the size of a quarantined subreddit isn't known
   num_subscribers: (_gs, item) =>
     item.quarantine ? undefined : item.subreddit_subscribers,
   num_comments: fieldValue('num_comments'),
   score: fieldValue('score'),
-  link_score: fieldValue('link_score'),
-  age: ageInMinutes('created_utc'),
-  link_age: ageInMinutes('link_created_utc'),
+  link_score: (_gs, item) => (isPost(item) ? item.score : item.link_score),
+  age: (_gs, item) => ageInMinutes(item, 'created_utc'),
+  link_age: (_gs, item) =>
+    ageInMinutes(item, isPost(item) ? 'created_utc' : 'link_created_utc'),
   comment_length: (_gs, item) =>
-    'body' in item ? (item.body?.length ?? 0) : undefined,
+    (isPost(item) ? item.selftext : item.body)?.length ?? 0,
 }
+
+// Whether a filter for it would leave anything out: not where Reddit gave it
+// for none of them
+export const isNumberKnown = (gs, name: string) =>
+  !numbers[name] ||
+  gs.items.some(
+    item =>
+      !(name.startsWith('link_') && isPost(item)) &&
+      numbers[name](gs, item) !== undefined
+  )
 
 // Asked for only when wanted, so an account that is not known does not pass
 const accountNumbers = {
@@ -136,11 +163,16 @@ const asOfMatch = (gs, item) =>
   !/^\d+$/.test(gs.thread_before) ||
   item.created_utc <= parseInt(gs.thread_before)
 
-const wordsMatch = (gs, item) =>
-  textMatch(gs, item, [
-    'keywords',
-    ['body', 'title' in item ? 'title' : 'link_title'],
-  ]) &&
+const getWordFields = (item, page_type) => {
+  // every comment of a thread belongs to the same post
+  if (page_type === 'thread') {
+    return ['body']
+  }
+  return ['body', 'selftext', 'title' in item ? 'title' : 'link_title']
+}
+
+const wordsMatch = (gs, item, page_type) =>
+  textMatch(gs, item, ['keywords', getWordFields(item, page_type)]) &&
   textMatch(gs, item, ['post_flair', ['link_flair_text']]) &&
   textMatch(gs, item, ['user_flair', ['author_flair_text']]) &&
   textMatch(gs, item, ['filter_url', ['url']])
@@ -150,11 +182,13 @@ const tagsMatch = (gs, item) =>
   itemIsOneOfSelectedTags(item, gs) !== Boolean(gs.exclude_tag)
 
 // The words, tags and numbers chosen in the filters
-export const getMatchTest = gs => item =>
-  tagsMatch(gs, item) &&
-  numbersMatch(gs, item) &&
-  asOfMatch(gs, item) &&
-  wordsMatch(gs, item)
+export const getMatchTest =
+  (gs, page_type = '') =>
+  item =>
+    tagsMatch(gs, item) &&
+    numbersMatch(gs, item) &&
+    asOfMatch(gs, item) &&
+    wordsMatch(gs, item, page_type)
 
 export const getCategoryTest = (gs, category, category_unique_field) => {
   const chosen = String(gs['categoryFilter_' + category] ?? '').toLowerCase()
@@ -166,28 +200,39 @@ export const getCategoryTest = (gs, category, category_unique_field) => {
     values.includes(String(item[category_unique_field]).toLowerCase())
 }
 
+// What happened to it is one of the things chosen, or none of them
+const getReasonTest = gs => {
+  const { removedByFilter } = gs
+  const hidesThem = Boolean(gs.exclude_action)
+  const actions = Object.keys(removedByFilter)
+  if (!actions.length) {
+    return () => true
+  }
+  const [otherActions, removedByActions] = filterSelectedActions(actions)
+  return item =>
+    itemIsOneOfSelectedActions(
+      item,
+      otherActions,
+      removedByActions,
+      hidesThem
+    ) !== hidesThem
+}
+
+// Whether things are asked for by what happened to them. They show then,
+// removed or not.
+export const asksByReason = gs =>
+  Object.keys(gs.removedByFilter).length > 0 && !gs.exclude_action
+
 // Removed or not, and what happened to it
 export const getStatusTest = gs => {
-  const { removedFilter, removedByFilter, exclude_action } = gs
-  const actions = Object.keys(removedByFilter)
-  const [otherActions, removedByActions] = filterSelectedActions(actions)
+  const isAskedFor = asksByReason(gs)
+  const passesReasons = getReasonTest(gs)
   return item => {
-    let isAskedFor = false
-    if (actions.length) {
-      const isOneOfActions = itemIsOneOfSelectedActions(
-        item,
-        otherActions,
-        removedByActions,
-        exclude_action
-      )
-      if (isOneOfActions === Boolean(exclude_action)) {
-        return false
-      }
-      isAskedFor = !exclude_action
+    if (!passesReasons(item)) {
+      return false
     }
-    switch (removedFilter) {
+    switch (gs.removedFilter) {
       case removedFilter_types.removed:
-        // what is asked for by name shows, removed or not
         return isAskedFor || itemIsRemoved(item)
       case removedFilter_types.not_removed:
         return !itemIsActioned(item)
@@ -204,6 +249,8 @@ export interface Listing {
   numMatching: number
   numMatchingPosts: number
   numRemoved: number
+  // how many "Show all" shows
+  numWithAll: number
   // not removed but harder to see, when they stand among the removed ones
   numHarder: number
   numHarderShown: number
@@ -223,18 +270,22 @@ export const getListing = ({
   const inOrder = list =>
     sortFn ? list.sort(reversible(sortFn, gs.localSortReverse)) : list
 
-  const matching = gs.items.filter(getMatchTest(gs))
+  const matching = gs.items.filter(getMatchTest(gs, page_type))
   const inCategory = matching.filter(
     getCategoryTest(gs, category, category_unique_field)
   )
   const passesStatus = getStatusTest(gs)
 
+  const passesReasons = getReasonTest(gs)
+
   const harder =
     pagesThatPreviewHarder.includes(page_type) &&
     gs.removedFilter === removedFilter_types.removed &&
-    !Object.keys(gs.removedByFilter).length &&
+    !asksByReason(gs) &&
     !Object.keys(gs.tagsFilter).length
-      ? inOrder(inCategory.filter(getHarderToSee))
+      ? inOrder(
+          inCategory.filter(item => getHarderToSee(item) && passesReasons(item))
+        )
       : []
   // the first of each kind, in the order chosen
   const isFirstOfItsKind = (item, i) =>
@@ -260,6 +311,9 @@ export const getListing = ({
     numMatching: inCategory.length,
     numMatchingPosts: inCategory.filter(isPost).length,
     numRemoved: inCategory.filter(itemIsRemoved).length,
+    numWithAll: asksByReason(gs)
+      ? inCategory.length
+      : inCategory.filter(passesReasons).length,
     numHarder: harder.length,
     numHarderShown: harderShown.size,
     countAction: action => {

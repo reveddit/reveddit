@@ -8,7 +8,7 @@ import {
   postIsDeleted,
   sortCreatedAsc,
   authorDeleted,
-  markSelftextRemoved,
+  textSaysRemoved,
 } from 'utils'
 import { getPostsByURL } from './posts'
 import { getItems as getRedditItems } from 'api/reddit'
@@ -67,7 +67,9 @@ export const getRevdditItems = global => {
           item.deleted = true
         }
       } else if (isPostID(item.name)) {
-        markSelftextRemoved(item)
+        if (textSaysRemoved(item.selftext)) {
+          item.selftext_said_removed = true
+        }
         redditPosts.push(item)
         if (itemIsRemovedOrDeleted(item)) {
           if (postIsDeleted(item)) {

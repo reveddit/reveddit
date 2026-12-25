@@ -45,7 +45,7 @@ const getNumFitting = (row: HTMLElement, max: number) => {
   while (num < Math.min(widths.length, max) && widths[num] <= room) {
     room -= widths[num++]
   }
-  return Math.max(1, num)
+  return Math.max(Math.min(1, max), num)
 }
 
 const showLinks = (row: HTMLElement, numShown: number) => {
@@ -130,7 +130,7 @@ export const ItemLinks = ({
   className = '',
 }: {
   links: ItemLink[]
-  // in view, where the others matter less
+  // in view, where the others matter less. With 0, all are under More.
   max?: number
   className?: string
 }) => {
@@ -177,7 +177,7 @@ export const ItemLinks = ({
               link={{
                 ...link,
                 onClick: event => {
-                  close()
+                  close({ refocus: true })
                   link.onClick?.(event)
                 },
               }}

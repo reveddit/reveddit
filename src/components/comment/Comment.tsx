@@ -63,7 +63,13 @@ const getLinks = (comment, state, pathname): ItemLink[] => {
   if (directLink) {
     links.push({
       text: 'Copy direct link',
-      onClick: () => copyLink(pathname + directLink),
+      onClick: () =>
+        copyLink(
+          pathname + directLink,
+          removed
+            ? "Link copied. Others won't see that it was removed."
+            : undefined
+        ),
     })
   }
   links.push({

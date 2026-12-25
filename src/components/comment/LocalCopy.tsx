@@ -72,7 +72,12 @@ const LocalCopy = ({ id }: { id: string }) => {
   return (
     <div className="local-copy-ask">
       {!final && (
-        <button type="button" onClick={show} disabled={asking}>
+        <button
+          type="button"
+          className="btn small"
+          onClick={show}
+          disabled={asking}
+        >
           Show your extension's local copy
         </button>
       )}

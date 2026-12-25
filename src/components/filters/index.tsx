@@ -1,15 +1,26 @@
 import React, { useState } from 'react'
-import { useGlobalStore } from 'state'
+import { clearFilterParams, create_qparams, unset, useGlobalStore } from 'state'
 import { usePageType } from 'contexts/page'
-import { useBackToClose } from 'hooks/useBackToClose'
+import { openPage, useBackToClose } from 'hooks/useBackToClose'
 import { useIsMobile } from 'hooks/mobile'
 import { Listing } from 'data_processing/listing'
+import { clearPaginationParams } from 'components/Pagination'
 import { Icon } from 'components/ui/Icon'
 import { Menu } from 'components/ui/Menu'
 import { Sheet } from 'components/ui/Dialog'
 import { showToast } from 'components/ui/Toast'
 import { TextField } from './fields'
 import { Category, FilterGroup, useFilterGroups } from './groups'
+
+// The user's whole list in Reddit's usual order, without the filters
+const getClearedAddress = () => {
+  const queryParams = create_qparams()
+  clearPaginationParams(queryParams)
+  clearFilterParams('user', queryParams)
+  unset('user', queryParams, ['sort', 't'])
+  const path = window.location.pathname.split('/').slice(0, 3).join('/')
+  return `${path}/${queryParams.toString()}`
+}
 
 const useActions = (groups: FilterGroup[]) => {
   const { clearFilters, saveDefaults } = useGlobalStore()
@@ -21,15 +32,20 @@ const useActions = (groups: FilterGroup[]) => {
         ({ key, isSet }) => isSet && ['sort', 'kind'].includes(key)
       )
       if (page_type === 'user' && needsLoading) {
-        window.location.href =
-          window.location.pathname.split('/').slice(0, 3).join('/') + '/'
+        openPage(getClearedAddress())
       } else {
         clearFilters(page_type)
       }
     },
     save: () => {
       saveDefaults(page_type)
-      showToast('Saved. These filters will be on next time')
+      // the kind is a page of its own, not a filter that can be saved
+      const hasKind =
+        page_type === 'user' &&
+        groups.some(({ key, isSet }) => key === 'kind' && isSet)
+      showToast(
+        `Saved. These filters will be on next time${hasKind ? ', except for the kind' : ''}`
+      )
     },
   }
 }
@@ -50,8 +66,6 @@ const GroupMenu = ({ group }: { group: FilterGroup }) => (
   </Menu>
 )
 
-const MORE_TITLES = { tags: 'Who wrote it, and where' }
-
 // Those with a title of their own inside
 const titled = ['numbers', 'flair']
 
@@ -60,7 +74,7 @@ const MoreMenu = ({ groups, clear, save }) => {
   const show = group => (
     <React.Fragment key={group.key}>
       {!titled.includes(group.key) && (
-        <p className="group-title">{MORE_TITLES[group.key] || group.title}</p>
+        <p className="group-title">{group.title}</p>
       )}
       {group.content('radio', () => {})}
     </React.Fragment>
@@ -77,10 +91,12 @@ const MoreMenu = ({ groups, clear, save }) => {
         </>
       }
     >
-      <div className={others.length ? 'columns' : ''}>
-        <div>{show(first)}</div>
-        {others.length > 0 && <div>{others.map(show)}</div>}
-      </div>
+      {first && (
+        <div className={others.length ? 'columns' : ''}>
+          <div>{show(first)}</div>
+          {others.length > 0 && <div>{others.map(show)}</div>}
+        </div>
+      )}
       <div className="foot">
         <button type="button" className="btn small" onClick={clear}>
           Clear all
@@ -103,7 +119,7 @@ const FilterRow = ({ groups }: { groups: FilterGroup[] }) => {
         .map(group => (
           <GroupMenu key={group.key} group={group} />
         ))}
-      {inMore.length > 0 && <MoreMenu groups={inMore} {...actions} />}
+      <MoreMenu groups={inMore} {...actions} />
     </div>
   )
 }
@@ -134,16 +150,12 @@ const FilterSheet = ({ groups, numShown }) => {
           close={close}
           headButton={
             <button type="button" className="btn small text" onClick={clear}>
-              Clear
+              Clear all
             </button>
           }
-          done={`Show ${numShown.toLocaleString()} item${numShown === 1 ? '' : 's'}`}
+          done={`Show ${numShown.toLocaleString('en-US')} item${numShown === 1 ? '' : 's'}`}
         >
-          <TextField
-            name="keywords"
-            label="Words in the title or text"
-            icon="search"
-          />
+          <TextField name="keywords" label="Find words" icon="search" />
           {groups.map(group => (
             <div className="accordion" key={group.key}>
               <button
@@ -167,7 +179,7 @@ const FilterSheet = ({ groups, numShown }) => {
           ))}
           <div className="accordion plain">
             <button type="button" onClick={save}>
-              Use these as my default
+              Use as my default
             </button>
           </div>
         </Sheet>

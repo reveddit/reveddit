@@ -1,0 +1,271 @@
+// The home page, from top to bottom
+
+.home-page
+  section
+    margin-top: 38px
+  h2
+    font-size: 20px
+    line-height: 1.35
+    font-weight: 700
+    letter-spacing: -0.01em
+    margin-bottom: 12px
+    scroll-margin-top: 14px
+  // a click on what was below moves the focus here
+  h2:focus
+    outline: 0
+  .more
+    margin-top: 10px
+    font-size: 14px
+    color: var(--text-secondary)
+    &.first
+      margin: -6px 0 12px
+      display: flex
+      gap: 14px
+    .link-button
+      font-weight: 400
+
+  .hero
+    text-align: center
+    margin: 0
+    padding: 26px 0 30px
+    h1
+      font-size: 38px
+      line-height: 1.16
+      letter-spacing: -0.02em
+      font-weight: 700
+      max-width: 17em
+      margin: 0 auto 12px
+      text-wrap: balance
+    p
+      color: var(--text-secondary)
+      font-size: 17px
+      line-height: 1.55
+      max-width: 40em
+      margin: 0 auto
+    .act
+      display: flex
+      flex-wrap: wrap
+      justify-content: center
+      align-items: center
+      gap: 12px
+      margin-top: 22px
+      color: var(--text-secondary)
+      font-size: 14.5px
+
+// ---- one comment, above and under water ----
+// Its colors are Reddit's and the water's, not this site's
+.water
+  border-radius: 18px
+  border: 1px solid var(--border)
+  overflow: hidden
+  .sky, .sea
+    padding: 34px 28px 58px
+  .sky
+    background: linear-gradient(#17191d, #1d2126)
+    :root[data-theme='light'] &
+      background: linear-gradient(#f7fafc, #eaf2f9)
+  .sea
+    position: relative
+    padding: 26px 28px 36px
+    background: linear-gradient(#0f5aa9, #0a3768 55%, #082a50)
+  .wave
+    position: absolute
+    left: 0
+    top: -27px
+    width: 100%
+    height: 28px
+    fill: #0f5aa9
+  .caption
+    font-size: 15px
+    font-weight: 600
+    text-align: center
+    margin-bottom: 10px
+  .sea .caption
+    color: #cfe6fa
+  .example
+    max-width: 520px
+    margin: 0 auto
+    padding: 14px 16px
+    border-radius: 12px
+    background: #fff
+    color: #1a1b1e
+    font-size: 15px
+    box-shadow: 0 8px 26px rgba(0, 0, 0, 0.3)
+    &.gone
+      background: #ffe6e6
+      border: 2px solid #e03e3e
+      strong
+        color: #8c2626
+        font-weight: 600
+      .face
+        background: #cfd6dd
+  .head, .foot
+    display: flex
+    align-items: center
+    font-size: 13px
+    color: #5c6670
+  .head
+    gap: 7px
+    margin-bottom: 4px
+    b
+      color: #1a1b1e
+  .foot
+    gap: 16px
+    margin-top: 7px
+  .face
+    width: 22px
+    height: 22px
+    border-radius: 99px
+    background: #ff7a45
+    flex: none
+
+// ---- the video ----
+.home-page .demo
+  margin-top: 14px
+  text-align: center
+  // as large as fits the window with what stands below it
+  > div
+    max-width: max(300px, calc((100vh - 190px) * 16 / 9))
+    margin: 0 auto
+  video
+    display: block
+    width: 100%
+    height: auto
+    aspect-ratio: 16 / 9
+    border-radius: 14px
+    border: 1px solid var(--border)
+    background: #0f1013
+  .note
+    margin: 10px 0 12px
+    font-size: 14px
+    color: var(--text-secondary)
+  .folds
+    max-width: 640px
+    margin: 0 auto
+    text-align: left
+    ol
+      margin: 0
+      padding-left: 22px
+    li + li
+      margin-top: 6px
+
+// ---- look something up ----
+.home-page .look
+  text-align: center
+  > div
+    max-width: 520px
+    margin: 0 auto
+  .lookup
+    height: 54px
+    border-radius: 12px
+    padding: 0 6px 0 16px
+    font-size: 17px
+    .btn
+      min-height: 42px
+      border-radius: 9px
+      padding: 0 20px
+      font-size: 15.5px
+
+// ---- what people say ----
+.quotes
+  display: grid
+  grid-template-columns: repeat(3, 1fr)
+  gap: 14px
+  figure
+    margin: 0
+    padding: 15px 16px
+    border: 1px solid var(--border)
+    border-radius: 12px
+    background: var(--bg-card)
+    font-size: 14.5px
+    line-height: 1.5
+    overflow-wrap: anywhere
+  blockquote
+    margin: 0
+  figcaption
+    margin-top: 10px
+    font-size: 13px
+    color: var(--text-secondary)
+    a
+      font-weight: 500
+
+// What they said, not where: each card has links to its thread
+.home-page .comment .item-title
+  display: none
+
+.home-page .steps
+  display: flex
+  align-items: center
+  gap: 4px
+  margin: -8px 0 10px -8px
+  font-size: 14px
+  color: var(--text-secondary)
+  .icon-button
+    width: 40px
+    height: 40px
+  a
+    margin-left: 14px
+
+// ---- news ----
+.news
+  list-style: none
+  margin: 0
+  padding: 0
+  border-top: 1px solid var(--border)
+  li
+    display: flex
+    flex-wrap: wrap
+    justify-content: space-between
+    gap: 2px 16px
+    padding: 11px 0
+    border-bottom: 1px solid var(--border)
+  a
+    font-weight: 500
+    overflow-wrap: anywhere
+  time
+    font-size: 14px
+    color: var(--text-secondary)
+
+@media (max-width: 700px)
+  .home-page
+    .hero
+      padding: 16px 0 22px
+      h1
+        font-size: 28px
+      p
+        font-size: 16px
+    .look .lookup
+      height: 50px
+    .demo .btn
+      min-height: 44px
+    .more a, .more .link-button
+      display: inline-block
+      padding: 8px 0
+      margin: -8px 0
+    .steps a
+      padding: 9px 0
+    .act a:not(.btn), figcaption a
+      padding: 8px 0
+  .water
+    .sky
+      padding: 24px 14px 50px
+    .sea
+      padding: 22px 14px 26px
+  .quotes
+    grid-template-columns: 1fr
+
+@media (max-width: 400px)
+  .home-page .look .lookup
+    padding: 0 5px 0 12px
+    input
+      font-size: 15.5px
+    .btn
+      padding: 0 13px
+
+@media (max-width: 350px)
+  .home-page .look .lookup
+    padding: 0 5px 0 10px
+    input
+      font-size: 14px
+    .btn
+      padding: 0 11px

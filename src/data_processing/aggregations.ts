@@ -1,101 +1,93 @@
+import { NO_BOT_CHECK, revedditErrorHandler } from 'api/common'
 import { getAggregations } from 'api/reveddit'
 import { getComments, getSubredditAbout } from 'api/reddit'
-import { sortCreatedAsc, display_post } from 'utils'
+import { getCustomClientID, sortCreatedAsc } from 'utils'
 
-export const getRevdditAggregations = async (subreddit, global, _archive_times_promise?, turnstile_token?) => {
+// A subreddit's most upvoted removed comments or posts, from this site's own
+// server. Each row stands for a period of 1,000 comments or posts: the share of
+// its karma that was removed, and the removed one with the most points.
+
+// The server fails on anything but whole seconds, so other values in an address
+// are left out
+export const toSeconds = (value): number | undefined =>
+  Math.trunc(Number(value)) || undefined
+
+// Not every row names the comment's post. Reddit tells which it is only to those
+// who have an API key.
+const addMissingPosts = async items => {
+  const ids = items.filter(({ link_id }) => !link_id).map(({ id }) => id)
+  if (!ids.length || !getCustomClientID()) {
+    return
+  }
+  const comments = await getComments({ ids }).catch(() => ({}))
+  for (const item of items) {
+    item.link_id ||= comments[item.id]?.link_id.slice(3)
+  }
+}
+
+export const getRevdditAggregations = async (
+  subreddit,
+  global,
+  _archive_times_promise?,
+  turnstile_token?
+) => {
   const {
     content: type,
     n: limit,
     sort,
-    before,
-    after,
     rate_less,
     rate_more,
+    ...state
   } = global.getState()
-  const subredditAbout = await getSubredditAbout(subreddit).catch(() => {
-    return {}
-  })
-  const over18 = subredditAbout.over18
+  const { over18 } = await getSubredditAbout(subreddit).catch(() => ({}))
   if (over18) {
     return global.returnSuccess({ over18 })
   }
-  return getAggregations({
+  const answer = await getAggregations({
     subreddit,
     type,
     limit,
     sort,
-    before,
-    after,
+    before: toSeconds(state.before),
+    after: toSeconds(state.after),
     rate_less,
     rate_more,
     turnstile_token,
-  }).then(res => {
-    const { data, meta = {} } = res || {}
-    const temp_items = Array.isArray(data) ? data : []
-    const items = []
-    for (const item of temp_items) {
-      display_post(items, item)
+  }).catch(error => {
+    throw turnstile_token ? error : new Error(NO_BOT_CHECK)
+  })
+  const { data, meta = {} } = answer || {}
+  // a refusal is an answer too
+  if (!Array.isArray(data)) {
+    revedditErrorHandler('no history in the answer')
+  }
+  const kind = type === 'posts' ? 't3_' : 't1_'
+  const items = data.map(row => {
+    const id = row.id_of_max_pos_removed_item
+    return {
+      ...row,
+      id,
+      name: kind + id,
+      removed: true,
+      // its own time isn't always known, the end of its period is
+      created_utc: row.created_utc || row.last_created_utc,
     }
-    let info_promise = Promise.resolve({})
-    if (type === 'comments') {
-      const lookup_ids = []
-      for (const item of temp_items) {
-        if (item.link_id) {
-          item.link_id_of_max_pos_removed_item = item.link_id
-        } else {
-          lookup_ids.push(item.id_of_max_pos_removed_item)
-        }
-      }
-      info_promise = getComments({ ids: lookup_ids }).catch(() => ({}))
-    }
-    return info_promise
-      .then(comments => {
-        //post processing for comments
-        if (Object.keys(comments).length) {
-          for (const c of items) {
-            const reddit_comment = comments[c.id_of_max_pos_removed_item]
-            if (reddit_comment) {
-              c.link_id_of_max_pos_removed_item =
-                reddit_comment.link_id.substr(3)
-            }
-          }
-        }
-        return comments
-      })
-      .then(() => {
-        //post processing for all items
-        let rate_least, rate_most, oldestTimestamp, newestTimestamp
-        for (const i of items) {
-          i.created_utc = i.last_created_utc
-          if (rate_least == undefined || i.rate < rate_least) {
-            rate_least = i.rate
-          }
-          if (rate_most == undefined || i.rate > rate_most) {
-            rate_most = i.rate
-          }
-          if (
-            oldestTimestamp == undefined ||
-            i.last_created_utc < oldestTimestamp
-          ) {
-            oldestTimestamp = i.last_created_utc
-          }
-          if (
-            newestTimestamp == undefined ||
-            i.last_created_utc > newestTimestamp
-          ) {
-            newestTimestamp = i.last_created_utc
-          }
-        }
-        return global.returnSuccess({
-          agg_most_recent_created_utc: meta.most_recent_created_utc,
-          items,
-          itemsSortedByDate: [...items].sort(sortCreatedAsc),
-          over18: false,
-          rate_least,
-          rate_most,
-          oldestTimestamp,
-          newestTimestamp,
-        })
-      })
+  })
+  if (type === 'comments') {
+    await addMissingPosts(items)
+  }
+  const rates = items.map(({ rate }) => rate)
+  const times = items.map(({ last_created_utc }) => last_created_utc)
+  return global.returnSuccess({
+    agg_most_recent_created_utc: meta.most_recent_created_utc,
+    items,
+    itemsSortedByDate: [...items].sort(sortCreatedAsc),
+    over18: false,
+    ...(items.length && {
+      rate_least: Math.min(...rates),
+      rate_most: Math.max(...rates),
+      oldestTimestamp: Math.min(...times),
+      newestTimestamp: Math.max(...times),
+    }),
   })
 }

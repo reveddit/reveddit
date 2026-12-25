@@ -15,7 +15,7 @@ import CardHead from './CardHead'
 import { ItemLink, ItemLinks } from './ItemLinks'
 import { PostText, hasText } from './PostText'
 
-const isOwnText = domain => /^self\.[^.]+$/.test(domain || '')
+export const isOwnText = domain => /^self\.[^.]+$/.test(domain || '')
 
 // Reddit has refused the lookup that this site's own list of them starts with
 // since October 2026, except to those who still have a key

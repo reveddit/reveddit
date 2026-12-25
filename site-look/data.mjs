@@ -107,3 +107,43 @@ export const whatPeopleSay = () => {
   return [mk(0, 'Made-up quote one. I had no idea my comments were gone until I looked here.'), mk(1, 'Made-up quote two. Check yours, it is eye opening.'), mk(2, 'Made-up quote three. Half of my replies were never seen by anyone.'), mk(3, 'Made-up quote four. Everyone should know about this.')]
 }
 export const nowUtc = now
+
+// ---- the site's own records, as its server answers for them ----
+const END = 1623283200
+const LONG = 'A made-up comment that goes on for longer than the records keep. It explains at some length which kind of soil holds water best, why the pots on the south side dry out first, how often they were moved during the summer, and what the neighbour said about it, before it gets to the point, which would be right about here in the text if'
+const records = (sub, type) => {
+  if (/^nohistory/.test(sub)) return []
+  const isPosts = type === 'posts'
+  const count = /^small/.test(sub) ? 5 : /^one/.test(sub) ? 1 : 260
+  const gap = /^busy/.test(sub) ? 3600 : 4.3 * D
+  return Array.from({ length: count }, (_, i) => {
+    const t = Math.round(END - i * gap)
+    return {
+      subreddit: sub, rate: /^tiny/.test(sub) ? ((i * 7) % 40) / 90000 + 0.0003 : 0.0004 + (((i * 37) % 97) / 97) ** 3 * 0.83, last_created_utc: t, last_id: 'gzz' + b36(500 + i), total_items: 1000,
+      id_of_max_pos_removed_item: (isPosts ? 'nzz' : 'gzz') + b36(4000 + i), created_utc: i % 9 === 4 ? null : t - 3 * 3600, title: titles[i % titles.length], score: i % 7 === 3 ? 1 : 40 + ((i * 137) % 23900),
+      ...(isPosts ? { num_comments: 20 + i } : { body: i % 11 === 2 ? LONG.slice(0, 300) : words[i % words.length], link_id: i % 13 === 5 ? null : 'mzz' + b36(4000 + i) }),
+    }
+  })
+}
+export const history = q => {
+  const num = name => (q.get(name) === null ? null : Number(q.get(name)))
+  if (['before', 'after'].some(name => q.get(name) !== null && !/^\d+$/.test(q.get(name)))) return null
+  const all = records(q.get('subreddit'), q.get('type'))
+  const data = all
+    .filter(r => (num('before') === null || r.last_created_utc <= num('before')) && (num('after') === null || r.last_created_utc >= num('after')) && (num('rate_less') === null || r.rate <= num('rate_less')) && (num('rate_more') === null || r.rate >= num('rate_more')))
+    .sort((a, b) => (q.get('sort') === 'new' ? b.last_created_utc - a.last_created_utc : b.rate - a.rate))
+    .slice(0, num('limit') ?? 50)
+  return { data, meta: { most_recent_created_utc: data.length ? all[0].last_created_utc : null } }
+}
+export const missing = q => {
+  const sub = q.get('subreddit') || ''
+  if (/^nomissing/.test(sub)) return { comments: {}, meta: { total_count: 0, page_number: 1, items_per_page: 100, num_pages: 1 } }
+  const page = Number(q.get('page') || 1)
+  const comments = {}
+  const count = page === 3 ? 30 : 100
+  for (let i = 0; i < count; i++) {
+    const id = 'mis' + b36(1000 + page * 200 + i)
+    comments[id] = { id, observed_utc: now - i * 3600, link_id: 't3_1zz2s' }
+  }
+  return { comments, meta: { total_count: 230, page_number: page, items_per_page: 100, num_pages: 3 } }
+}

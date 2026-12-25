@@ -1,27 +1,57 @@
 import { useEffect, useRef } from 'react'
-import { takeWrittenAddress } from 'state'
+import { keepWrittenAddress } from 'state'
 
 // What is open over the page, the uppermost last: how each one closes
 const openBoxes: Array<() => void> = []
 // Steps back taken here, to take out the entry of a box that closed
 let ownSteps = 0
+// What to do once such a step is done
+let next: (() => void) | null = null
+
+const goOn = () => {
+  const then = next
+  next = null
+  then?.()
+}
 
 window.addEventListener('popstate', () => {
   if (ownSteps) {
     ownSteps -= 1
   } else if (openBoxes.length) {
     openBoxes.pop()()
-  } else {
-    return
   }
-  // This entry is from before the box opened, so it lacks what the filters
-  // wrote in the address since
-  const written = takeWrittenAddress()
-  if (written) {
-    const address = written.replace(/#.*/, '') + window.location.hash
-    window.history.replaceState(window.history.state, '', address)
+  keepWrittenAddress()
+  if (!ownSteps) {
+    goOn()
   }
 })
+
+// For what leads from an open box to another page. It takes the box's entry
+// out first, so that Back leads from there to this page as it is now.
+// Returns false, and does nothing, where no box has added an entry.
+const MAX_WAIT_MS = 500
+
+export const leaveBoxes = (then: () => void) => {
+  if (!openBoxes.length) {
+    return false
+  }
+  next = then
+  ownSteps += 1
+  window.history.go(-openBoxes.splice(0).length)
+  // the step back is all but instant, but nothing promises that it is reported
+  window.setTimeout(() => next === then && goOn(), MAX_WAIT_MS)
+  return true
+}
+
+// Opens another page, from a box or from the page itself
+export const openPage = (address: string) => {
+  const open = () => {
+    window.location.href = address
+  }
+  if (!leaveBoxes(open)) {
+    open()
+  }
+}
 
 export const setAddressHash = (hash: string) => {
   const { pathname, search } = window.location
@@ -51,7 +81,6 @@ export const useBackToClose = (
     const { pathname } = window.location
     const closeThis = () => latestClose.current()
     keepsEntry.current = false
-    takeWrittenAddress()
     if (!inAddress) {
       window.history.pushState(window.history.state, '')
       openBoxes.push(closeThis)

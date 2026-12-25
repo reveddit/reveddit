@@ -10,6 +10,8 @@ export const REPLIES_PER_SEARCH = 20
 
 // Asked for already, whatever came of it
 const checked = new Set<string>()
+// No answer yet. These go last, so that one of them never holds up the others.
+const failed = new Set<string>()
 
 const isReply = item =>
   item.name.startsWith('t1_') && item.parent_id?.startsWith('t1_')
@@ -24,7 +26,11 @@ export const getUncheckedReplies = items =>
         !item.deleted &&
         !checked.has(item.name)
     )
-    .sort((a, b) => sortCreatedAsc(b, a))
+    .sort(
+      (a, b) =>
+        Number(failed.has(a.name)) - Number(failed.has(b.name)) ||
+        sortCreatedAsc(b, a)
+    )
 
 const markWhatIsGone = async item => {
   const { post, comments } = await getPostWithComments({
@@ -45,9 +51,13 @@ const markWhatIsGone = async item => {
 }
 
 // Reddit answered, and doesn't show this one thread: it is gone, or its
-// subreddit is private
-const threadIsNotShown = () =>
-  /^refused \((403|404)\)$/.test(getTransportStatus('bridge'))
+// subreddit is private. With an API key the answer itself says so.
+const threadIsNotShown = error =>
+  /^refused \((403|404)\)$/.test(getTransportStatus('bridge')) ||
+  [403, 404].includes(Number(error?.status || error?.error)) ||
+  /\b(private|banned|quarantined|forbidden)\b/i.test(
+    String(error?.data?.reason || error?.reason || error?.message || '')
+  )
 
 // One after another: the extension has room for 100 requests in 10 minutes
 export const findRemovedParents = async ({
@@ -79,8 +89,9 @@ export const findRemovedParents = async ({
         await global.setState({ items: [...global.getState().items] })
       }
     } catch (error) {
-      if (!threadIsNotShown()) {
+      if (!threadIsNotShown(error)) {
         console.error(error)
+        failed.add(reply.name)
         hasFailed = true
         break
       }

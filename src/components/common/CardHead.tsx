@@ -31,7 +31,7 @@ const Numbers = item => (
   </>
 )
 
-const SubredditLink = ({ subreddit, subreddit_subscribers }) => (
+export const SubredditLink = ({ subreddit, subreddit_subscribers }) => (
   <a
     href={`${PATH_STR_SUB}/${subreddit}/`}
     // Reddit gives the number with a post, not with a comment
@@ -45,7 +45,7 @@ const SubredditLink = ({ subreddit, subreddit_subscribers }) => (
   </a>
 )
 
-const PinnedLine = item => {
+export const PinnedLine = item => {
   if (!item.pinned && !item.stickied) {
     return null
   }
@@ -96,10 +96,10 @@ export const CardHead = ({
         </div>
       )}
       <PinnedLine {...item} />
-      <h3>
+      <h2 className="item-title">
         <Flair {...item} field="link_flair_text" filter="post_flair" />
         <a href={titleAddress}>{replaceAmpGTLT(title || '')}</a>
-      </h3>
+      </h2>
       <p className="where">
         {/* A user page has one author, named above. A role is worth the name */}
         {!isUserPage && `${kind} by `}

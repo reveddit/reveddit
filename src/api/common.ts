@@ -121,8 +121,15 @@ export const getModeratorsPostProcess = results => {
   }
 }
 
+// What went wrong at this site's own server, rather than at Reddit
+const OWN_SERVER = 'Reveddit error'
+
+export const NO_BOT_CHECK = `${OWN_SERVER}: no answer from the check for bots`
+
+export const isOwnServerError = (message = '') => message.startsWith(OWN_SERVER)
+
 export const revedditErrorHandler = e => {
-  throw new Error(`Reveddit error: ${e}`)
+  throw new Error(`${OWN_SERVER}: ${e}`)
 }
 
 // cf cache is 2 hours, make the period longer than that
@@ -198,6 +205,22 @@ export const subredditHasModlogs = async (subreddit, type) => {
   return modlogs[subreddit.toLowerCase()]?.[type]
 }
 
+// How a subreddit publishes its moderators' log: where this site can read it,
+// through u/modlogs, whose site no longer answers, or not at all
+export type PublicLogKind = 'read' | 'elsewhere' | 'none'
+
+export const getPublicLogKind = async (subreddit): Promise<PublicLogKind> => {
+  const subreddits = (await getAllSubredditsWithModlogs()) || {}
+  if (!Object.keys(subreddits).length) {
+    revedditErrorHandler("the list of public moderators' logs didn't load")
+  }
+  const codes = subreddits[subreddit.toLowerCase()] || {}
+  if (codes[U_PUBLICMODLOGS_CODE]) {
+    return 'read'
+  }
+  return codes[U_MODLOGS_CODE] ? 'elsewhere' : 'none'
+}
+
 export const getAllSubredditsWithModlogs = async () => {
   let modlogsStorage = get(MODLOGS_SUBREDDITS, { data: {} })
   const now = getNow()
@@ -223,10 +246,13 @@ export const getModlogsPromises = async (subreddit, type = 'comments') => {
   await getAllSubredditsWithModlogs() // cache the result prior to two function calls below. Saves 1 duplicate query
   if (type === 'comments') {
     return [
-      getModlogsComments({ subreddit, limit: 100 }),
+      getModlogsComments({ subreddit, limit: 100, mustAnswer: true }),
       getUmodlogsComments(subreddit),
     ]
   } else {
-    return [getModlogsPosts({ subreddit }), getUmodlogsPosts(subreddit)]
+    return [
+      getModlogsPosts({ subreddit, mustAnswer: true }),
+      getUmodlogsPosts(subreddit),
+    ]
   }
 }

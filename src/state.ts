@@ -64,6 +64,8 @@ export interface GlobalState {
   exclude_action: boolean
   exclude_tag: boolean
   tagsFilter: Record<string, boolean>
+  // so that a field with something in it that never counted is emptied too
+  numTimesCleared: number
   categoryFilter_subreddit: string
   categoryFilter_domain: string
   categoryFilter_link_title: string
@@ -360,11 +362,6 @@ export const removedFilter_types = {
   removed: 'removed' as const,
   not_removed: 'not_removed' as const,
 }
-export const removedFilter_text = {
-  all: 'all',
-  removed: 'actioned',
-  not_removed: 'not actioned',
-}
 export const localSort_types = {
   score: 'score',
   date: 'date',
@@ -484,6 +481,7 @@ const initialState: GlobalState = {
   exclude_action: false,
   exclude_tag: false,
   tagsFilter: {},
+  numTimesCleared: 0,
   categoryFilter_subreddit: 'all',
   categoryFilter_domain: 'all',
   categoryFilter_link_title: 'all',
@@ -551,6 +549,12 @@ const filterNames = Object.keys(
   urlParamKeys_filters_for_reset_to_show_all_items
 )
 
+// "Clear all" takes these back. Whether the page shows the removed ones or all
+// of them stays as it is.
+const clearedNames = [...filterNames, 'localSort', 'localSortReverse']
+export const clearFilterParams = (page_type, queryParams) =>
+  unset(page_type, queryParams, clearedNames)
+
 // "Use as my default" keeps these
 const savedNames = [
   'localSort',
@@ -595,6 +599,23 @@ const parseType = value => {
   return value
 }
 
+// What a page has on its own, with nothing chosen
+const getPageDefault = (page_type, selection) => {
+  const value = filter_pageType_defaults[selection]
+  if (typeof value !== 'object') {
+    return value
+  }
+  return page_type in value ? value[page_type] : initialState[selection]
+}
+
+// A page opens with what was saved for it, except where its address says
+// otherwise. So the address has to name a choice that undoes a saved one, even
+// where it is what the page has on its own.
+const isSavedOtherwise = (page_type, selection, value) => {
+  const saved = get(defaultFilters_str, {})[page_type] || {}
+  return selection in saved && !isSameValue(parseType(saved[selection]), value)
+}
+
 export const adjust_qparams_for_selection = (
   page_type,
   queryParams,
@@ -603,12 +624,8 @@ export const adjust_qparams_for_selection = (
 ) => {
   value = parseType(value)
   if (
-    value === filter_pageType_defaults[selection] ||
-    (typeof filter_pageType_defaults[selection] === 'object' &&
-      (value === filter_pageType_defaults[selection][page_type] ||
-        //don't set url parameter when the value is equal to the initial state
-        (!(page_type in filter_pageType_defaults[selection]) &&
-          value === initialState[selection])))
+    value === getPageDefault(page_type, selection) &&
+    !isSavedOtherwise(page_type, selection, value)
   ) {
     queryParams.delete(urlParamKeys[selection])
   } else {
@@ -617,19 +634,35 @@ export const adjust_qparams_for_selection = (
   return queryParams
 }
 
-// The address as it was last written here, for hooks/useBackToClose.ts
-let writtenAddress = ''
+// Takes choices back
+export const unset = (page_type, queryParams, selections: string[]) =>
+  selections.forEach(selection =>
+    adjust_qparams_for_selection(
+      page_type,
+      queryParams,
+      selection,
+      getPageDefault(page_type, selection)
+    )
+  )
 
-export const takeWrittenAddress = () => {
-  const address = writtenAddress
-  writtenAddress = ''
-  return address
-}
+// What the address last got from the filters, and for which page
+let written = { pathname: '', search: '' }
 
 export const updateURL = queryParams => {
-  const to = `${window.location.pathname}${queryParams.toString()}${window.location.hash}`
-  window.history.replaceState(null, null, to)
-  writtenAddress = to
+  const { pathname, hash } = window.location
+  const search = queryParams.toString()
+  window.history.replaceState(null, null, pathname + search + hash)
+  written = { pathname, search }
+}
+
+// Back and forward can lead to an entry of this same page from before that,
+// while the page still shows what was chosen last
+export const keepWrittenAddress = () => {
+  const { pathname, search, hash } = window.location
+  if (pathname === written.pathname && search !== written.search) {
+    const address = pathname + written.search + hash
+    window.history.replaceState(window.history.state, '', address)
+  }
 }
 
 const queryParamsOnPageLoad = create_qparams()
@@ -709,10 +742,12 @@ export const useGlobalStore = create<GlobalStore>()((set, getStore) => {
     page_type = getPageType(page_type)
     const stateVar = extraGlobalStateVars
     for (const [param, urlParamKey] of Object.entries(urlParamKeys)) {
-      const paramValue = queryParams.get(urlParamKey)
-      const paramValue_decoded =
-        paramValue === null ? paramValue : decodeURIComponent(paramValue)
-      setValuesForParam(param, paramValue_decoded, stateVar, page_type)
+      setValuesForParam(
+        param,
+        queryParams.get(urlParamKey),
+        stateVar,
+        page_type
+      )
     }
     return stateVar
   }
@@ -794,11 +829,15 @@ export const useGlobalStore = create<GlobalStore>()((set, getStore) => {
     categoryFilter_update: (type, value, page_type) =>
       selection_update('categoryFilter_' + type, value, page_type),
 
+    // To show all is also to show them whatever happened to them. Reasons to
+    // hide stay hidden.
     removedFilter_update: (value, page_type) => {
       const queryParams = create_qparams()
-      if (value !== removedFilter_types.removed) {
-        queryParams.delete(urlParamKeys.removedByFilter)
-        queryParams.delete(urlParamKeys.exclude_action)
+      if (
+        value !== removedFilter_types.removed &&
+        !getStore().state.exclude_action
+      ) {
+        unset(page_type, queryParams, ['removedByFilter'])
       }
       adjust_qparams_for_selection(
         page_type,
@@ -822,15 +861,8 @@ export const useGlobalStore = create<GlobalStore>()((set, getStore) => {
         }
       }
       const value = Object.keys(removedby_settings).join()
-      if (
-        target.checked &&
-        filter_pageType_defaults.removedFilter[page_type] ===
-          removedFilter_types.removed
-      ) {
-        queryParams.delete(urlParamKeys.removedFilter)
-      }
       if (!value) {
-        queryParams.delete(urlParamKeys.exclude_action)
+        unset(page_type, queryParams, ['exclude_action'])
       }
       adjust_qparams_for_selection(
         page_type,
@@ -854,7 +886,7 @@ export const useGlobalStore = create<GlobalStore>()((set, getStore) => {
       const value = Object.keys(settings).join()
       adjust_qparams_for_selection(page_type, queryParams, 'tagsFilter', value)
       if (!value) {
-        queryParams.delete(urlParamKeys.exclude_tag)
+        unset(page_type, queryParams, ['exclude_tag'])
       }
       return updateURLandState(queryParams, page_type)
     },
@@ -949,14 +981,12 @@ export const useGlobalStore = create<GlobalStore>()((set, getStore) => {
       updateURL(queryParams)
     },
 
-    // Back to what the page shows with nothing chosen. Whether that is the
-    // removed ones or all of them stays as it is.
     clearFilters: page_type => {
       const queryParams = create_qparams()
-      for (const name of [...filterNames, 'localSort', 'localSortReverse']) {
-        queryParams.delete(urlParamKeys[name])
-      }
-      updateURLandState(queryParams, page_type)
+      clearFilterParams(page_type, queryParams)
+      updateURLandState(queryParams, page_type, {
+        numTimesCleared: getStore().state.numTimesCleared + 1,
+      })
     },
 
     resetFilters: (page_type, setObj = {}) => {
@@ -967,16 +997,7 @@ export const useGlobalStore = create<GlobalStore>()((set, getStore) => {
         'removedFilter',
         removedFilter_types.all
       )
-      for (const globalVarName of Object.keys(
-        urlParamKeys_filters_for_reset_to_show_all_items
-      )) {
-        adjust_qparams_for_selection(
-          page_type,
-          queryParams,
-          globalVarName,
-          filter_pageType_defaults[globalVarName]
-        )
-      }
+      unset(page_type, queryParams, filterNames)
       for (const [globalVarName, value] of Object.entries(setObj)) {
         adjust_qparams_for_selection(
           page_type,

@@ -21,7 +21,7 @@ const run = async j => {
     if (j.data) res.data = await x.page.evaluate(j.data)
   } catch (e) { errs.push('job ' + String(e).slice(0, 500)) }
   await x.close()
-  return { name: j.name, errs: errs.filter(e => !/serviceWorker|service-worker|Failed to load resource|net::ERR/i.test(e)), ...res }
+  return { name: j.name, errs: errs.filter(e => !/serviceWorker|service.worker|Failed to load resource|Failed to preconnect|net::ERR/i.test(e)), ...res }
 }
 const picked = jobs.filter(j => !only || j.name.includes(only))
 const results = []

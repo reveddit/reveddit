@@ -4,7 +4,11 @@ import { useGlobalStore } from 'state'
 import ModalContext from 'contexts/modal'
 import { useIsMobile } from 'hooks/mobile'
 import useTheme from 'hooks/useTheme'
-import { useExtensionStatus } from 'api/reddit/extensionStatus'
+import { extensionSupportsBridge } from 'api/reddit/bridge'
+import {
+  useExtensionStatus,
+  useRunningExtensionVersion,
+} from 'api/reddit/extensionStatus'
 import { Icon } from 'components/ui/Icon'
 import { SiteName } from 'components/ui/Logo'
 import { Menu } from 'components/ui/Menu'
@@ -54,7 +58,11 @@ const ThemeButton = () => {
 const Header = () => {
   const { openModal } = useContext(ModalContext)
   const isMobile = useIsMobile()
-  const isRunning = useExtensionStatus() === 'running'
+  const extension = useExtensionStatus()
+  // known a little later than that it runs
+  useRunningExtensionVersion()
+  // The strip speaks of one that is too old for this site
+  const isRunning = extension === 'running' && extensionSupportsBridge()
 
   useEffect(() => {
     // Back can show this page as it was left, with a read that leaving cut

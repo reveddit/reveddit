@@ -1,22 +1,18 @@
 import React from 'react'
+import {
+  browserStore,
+  InstallLinks,
+  iOS_shortcut_link,
+  isMobileDevice,
+} from 'components/ui/Extensions'
+import { CopyButton, NewWindowLink } from 'components/ui/Links'
+import { Article } from 'pages/about/parts'
 import { ext_urls } from 'utils'
-import { CopyButton } from 'components/ui/Links'
-import { iOS_shortcut_link } from 'components/ui/Extensions'
-import { InternalPage } from 'components/Misc'
 
-export const meta = {
-  chrome: {
-    img: '/images/chrome-store.png',
-    att: 'c',
-  },
-  firefox: {
-    img: '/images/firefox-addon.png',
-    att: 'f',
-  },
-}
-
+// React takes javascript: out of an address, so it is set by hand
 export const bookmarklet = (
   <a
+    className="bookmarklet"
     ref={node =>
       node &&
       node.setAttribute(
@@ -29,129 +25,105 @@ export const bookmarklet = (
   </a>
 )
 
-const rev = 'Reveddit '
+const STORE_NAMES = { c: 'Chrome', e: 'Edge', f: 'Firefox' }
+// This browser's own first
+const STORES = Object.keys(STORE_NAMES).sort(
+  (a, b) => Number(b === browserStore) - Number(a === browserStore)
+)
 
-export default () => {
-  const textContent = {
-    rt: {
-      title: rev + 'Real-Time',
-      description: (
-        <>
-          <p>
-            Notifies you when any of your content on reddit has been removed.
-          </p>
-          <p>
-            <CopyButton url={window.location.origin + '/add-ons/direct/'}>
-              Copy a direct sharelink
-            </CopyButton>{' '}
-            - copies a link that navigates directly according to the browser.
-          </p>
-        </>
-      ),
-    },
-    linker: {
-      title: rev + 'Linker',
-      description: (
-        <p>
-          One click icon to jump between viewing content on reddit and reveddit.
-        </p>
-      ),
-    },
-    q: {
-      title: rev + 'Quarantined',
-      description: <p>Allows quarantined content to be viewed on reveddit.</p>,
-    },
-    rager: {
-      title: 'rAger',
-      description: (
-        <p>Shows the account age and karma for all accounts on reddit pages.</p>
-      ),
-    },
-    ios_shortcut: {
-      title: 'Miscellaneous',
-      description: (
-        <ul>
-          <li>{iOS_shortcut_link}</li>
-          <li>{bookmarklet} bookmarklet</li>
-        </ul>
-      ),
-      not_an_extension: true,
-    },
-  }
-
-  const extensionLink = (browser = 'chrome', extension) => {
-    const href = ext_urls[extension][meta[browser].att]
-    if (href) {
-      return (
-        <a
-          className="white"
-          target="_blank"
-          href={href}
-          style={{ marginRight: '35px' }}
-        >
-          <img alt={`Add to ${browser}`} src={meta[browser].img} />
-        </a>
-      )
-    }
-    return null
-  }
-
-  // Put this inside render b/c iOS_shortcut_link is only defined on render. Not sure why but this only renders once so no big deal
-  const linkWrap = toolCodeName => {
-    const toolMeta = textContent[toolCodeName]
+const Stores = ({ id }) => {
+  const stores = STORES.filter(store => ext_urls[id][store])
+  if (isMobileDevice) {
     return (
-      <>
-        <h2 className="about">{toolMeta.title}</h2>
-        <div style={{ margin: '0 5%' }}>
-          <div>{toolMeta.description}</div>
-          {toolCodeName === 'rt' && (
-            <div style={{ margin: '0 0 15px' }}>
-              <img
-                src="/images/screenshot-notification-smaller.png"
-                style={{ maxWidth: '100%' }}
-              />
-            </div>
-          )}
-          {!toolMeta.not_an_extension && (
-            <div style={{ display: 'flex', flexWrap: 'wrap' }}>
-              {extensionLink('chrome', toolCodeName)}
-              {extensionLink('firefox', toolCodeName)}
-            </div>
-          )}
-          {['q'].includes(toolCodeName) && (
-            <p>
-              This is not necessary if the Real-Time Extension is installed.
-            </p>
-          )}
-        </div>
-      </>
+      <span className="aside">
+        Install it on your computer:{' '}
+        {stores.map((store, i) => (
+          <React.Fragment key={store}>
+            {i > 0 && ' or '}
+            <NewWindowLink href={ext_urls[id][store]}>
+              {STORE_NAMES[store]}
+            </NewWindowLink>
+          </React.Fragment>
+        ))}
+      </span>
     )
   }
   return (
-    <InternalPage>
-      {linkWrap('rt')}
-      {linkWrap('linker')}
-      {linkWrap('rager')}
-      {linkWrap('q')}
-      {linkWrap('ios_shortcut')}
-      <h2 className="about">GhostedWatch</h2>
-      <div style={{ margin: '0 5%' }}>
-        <p>
-          Detects silent removals on patriots.win, scored.co, and
-          communities.win. The same problem reveddit solves on Reddit — your
-          content gets removed and you're never told. GhostedWatch monitors your
-          posts and notifies you when it happens.
-        </p>
-        <p>
-          <a
-            href="https://ghostedwatch.com"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            ghostedwatch.com
-          </a>
-        </p>
-      </div>
-    </InternalPage>
+    <>
+      {stores.map(store => (
+        <NewWindowLink key={store} className="btn" href={ext_urls[id][store]}>
+          Add to {STORE_NAMES[store]}
+        </NewWindowLink>
+      ))}
+    </>
   )
 }
+
+const AddOn = ({ id, children }) => (
+  <section className="card">
+    <h2>{ext_urls[id].n}</h2>
+    {children}
+    <p className="row">
+      <Stores id={id} />
+    </p>
+  </section>
+)
+
+const AddOns = () => (
+  <Article title="Add-ons">
+    <section className="card">
+      <h2>{ext_urls.rt.n}</h2>
+      <p>Notifies you when any of your content on reddit has been removed.</p>
+      <img
+        src="/images/screenshot-notification-smaller.png"
+        alt="A notification for redditor_3975: 4 new [mod removed] actions, click to view"
+        width="321"
+        height="44"
+      />
+      <div className="state-row">
+        <InstallLinks />
+      </div>
+      <p>
+        <CopyButton path="/add-ons/direct/">Copy a direct sharelink</CopyButton>{' '}
+        <span className="aside">
+          copies a link that navigates directly according to the browser.
+        </span>
+      </p>
+    </section>
+    <AddOn id="linker">
+      <p>
+        One click icon to jump between viewing content on reddit and reveddit.
+      </p>
+    </AddOn>
+    <AddOn id="rager">
+      <p>Shows the account age and karma for all accounts on reddit pages.</p>
+    </AddOn>
+    <AddOn id="q">
+      <p>Allows quarantined content to be viewed on reveddit.</p>
+      <p>This is not necessary if the Real-Time Extension is installed.</p>
+    </AddOn>
+    <section className="card">
+      <h2>Miscellaneous</h2>
+      <ul>
+        <li>{iOS_shortcut_link}</li>
+        <li>{bookmarklet} bookmarklet</li>
+      </ul>
+    </section>
+    <section className="card">
+      <h2>GhostedWatch</h2>
+      <p>
+        Detects silent removals on patriots.win, scored.co, and communities.win.
+        The same problem reveddit solves on Reddit: your content gets removed
+        and you're never told. GhostedWatch monitors your posts and notifies you
+        when it happens.
+      </p>
+      <p>
+        <NewWindowLink href="https://ghostedwatch.com">
+          ghostedwatch.com
+        </NewWindowLink>
+      </p>
+    </section>
+  </Article>
+)
+
+export default AddOns

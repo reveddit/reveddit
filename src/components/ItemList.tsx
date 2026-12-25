@@ -2,8 +2,10 @@ import React from 'react'
 import { useGlobalStore, removedFilter_types } from 'state'
 import { usePageType } from 'contexts/page'
 import { useIsMobile } from 'hooks/mobile'
-import { Listing } from 'data_processing/listing'
+import { Listing, asksByReason } from 'data_processing/listing'
 import { FindWords } from 'components/filters'
+import { Nouns, getFound } from 'components/found'
+import { getFoundByReason } from 'components/foundByReason'
 import { Headline } from 'components/Headline'
 import { Icon } from 'components/ui/Icon'
 import Post from 'components/common/Post'
@@ -13,45 +15,20 @@ import Comment from 'components/comment/Comment'
 // the number that was removed, the filters, a line or two about them, and the
 // items
 
-export interface Nouns {
-  one: string
-  many: string
-}
-
 const removedOnly = state => state.removedFilter === removedFilter_types.removed
 
-// "3 of 24 were removed"
-export const getFound = (
-  { numRemoved, numMatching }: Listing,
-  numItems: number,
-  nouns?: Nouns
-) => {
-  const things = nouns ? ` ${nouns.many}` : ''
-  if (!numMatching) {
-    return `None of the ${numItems}${things} match`
-  }
-  if (numMatching === 1) {
-    const thing = nouns ? `This ${nouns.one}` : 'This'
-    return numRemoved ? `${thing} was removed` : `${thing} wasn't removed`
-  }
-  if (!numRemoved) {
-    return `None of the ${numMatching}${things} were removed`
-  }
-  if (numRemoved === numMatching) {
-    return `All ${numMatching}${things} were removed`
-  }
-  const verb = numRemoved === 1 ? 'was' : 'were'
-  return `${numRemoved} of ${numMatching}${things} ${verb} removed`
-}
-
-// Beside the headline: the removed ones, or all of them
+// Beside the headline: the removed ones, or all of them. Not where that makes
+// no difference.
 export const ShowAll = ({ listing }: { listing: Listing }) => {
   const { state, removedFilter_update } = useGlobalStore()
   const page_type = usePageType()
   const { removed, all } = removedFilter_types
-  const showsAll = state.removedFilter === all
-  const { numRemoved, numMatching } = listing
-  if (!showsAll && numRemoved === numMatching) {
+  // what was asked for by reason is a part
+  const showsAll = state.removedFilter === all && !asksByReason(state)
+  const { shownItems, numRemoved, numMatching, numWithAll } = listing
+  if (
+    showsAll ? numRemoved === numMatching : shownItems.length === numWithAll
+  ) {
     return null
   }
   return (
@@ -65,7 +42,7 @@ export const ShowAll = ({ listing }: { listing: Listing }) => {
       <span className="box">
         <Icon name="check" />
       </span>
-      Show all {numMatching}
+      Show all {numWithAll.toLocaleString('en-US')}
     </button>
   )
 }
@@ -75,6 +52,7 @@ export const ListHeadline = ({
   facts = [],
   listing,
   found = '',
+  visible = undefined,
   canShowAll = true,
   copy = null,
 }: {
@@ -83,10 +61,12 @@ export const ListHeadline = ({
   listing: Listing
   // where "3 of 24 were removed" isn't what there is to say
   found?: string
+  // the ones a removal can be seen of, where that isn't all of them
+  visible?: { total: number; nouns: Nouns }
   canShowAll?: boolean
   copy?: React.ReactNode
 }) => {
-  const { items } = useGlobalStore().state
+  const { state } = useGlobalStore()
   const isMobile = useIsMobile()
   return (
     <Headline
@@ -100,7 +80,9 @@ export const ListHeadline = ({
         </>
       }
     >
-      {found || getFound(listing, items.length)}
+      {getFoundByReason(state, listing, visible) ||
+        found ||
+        getFound(listing, state.items.length)}
     </Headline>
   )
 }
@@ -135,21 +117,24 @@ export const HarderLine = ({
   showsAllHarder,
   setShowsAllHarder,
   search = null,
+  isSearching = false,
 }: {
   listing: Listing
   showsAllHarder: boolean
   setShowsAllHarder: (showsAll: boolean) => void
   // finds more of them
   search?: React.ReactNode
+  // it stays in view then, whatever the list shows
+  isSearching?: boolean
 }) => {
   const { state } = useGlobalStore()
   const { numHarder, numHarderShown } = listing
   const left = numHarder - numHarderShown
   const isListOfRemoved =
     removedOnly(state) &&
-    !Object.keys(state.removedByFilter).length &&
+    !asksByReason(state) &&
     !Object.keys(state.tagsFilter).length
-  if (!isListOfRemoved || (!numHarder && !search)) {
+  if (!isSearching && (!isListOfRemoved || (!numHarder && !search))) {
     return null
   }
   return (
@@ -182,21 +167,21 @@ export const HarderLine = ({
 const NothingMatches = ({ listing }: { listing: Listing }) => {
   const { state, removedFilter_update, clearFilters } = useGlobalStore()
   const page_type = usePageType()
-  const { items, keywords, removedByFilter } = state
-  const { numMatching } = listing
+  const { items, keywords } = state
+  const { numMatching, numWithAll } = listing
   const numTotal = items.length
   const words = String(keywords ?? '').trim()
-  // reasons chosen in "What happened" show whatever they name, removed or not
-  const numOthers =
-    removedOnly(state) && !Object.keys(removedByFilter).length ? numMatching : 0
-  const isFiltered = numMatching < numTotal
+  // reasons asked for in "What happened" show whatever they name, removed or
+  // not
+  const numOthers = removedOnly(state) && !asksByReason(state) ? numWithAll : 0
+  const isFiltered = numWithAll < numTotal
   const clear = (
     <button
       type="button"
       className="btn"
       onClick={() => clearFilters(page_type)}
     >
-      Clear the filters
+      Clear all filters
     </button>
   )
   if (!numOthers) {

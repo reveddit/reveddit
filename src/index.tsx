@@ -165,6 +165,12 @@ const URLNormalizer = ({ children }) => {
 const profile_search = new RegExp('^' + PATH_STR_USER + '/')
 const profile_replace = PATH_STR_SUB + '/u_'
 
+// Old links to a part of the home page, such as /about/#say
+const ToHome = () => {
+  const { search, hash } = useLocation()
+  return <Navigate replace to={{ pathname: '/', search, hash }} />
+}
+
 const App = () => (
   <BrowserRouter
     future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
@@ -173,7 +179,7 @@ const App = () => (
       <ErrorBoundary>
         <Suspense fallback={null}>
           <Routes>
-            <Route path="/about" element={<Navigate replace to="/" />} />
+            <Route path="/about" element={<ToHome />} />
             <Route
               path={PATH_STR_USER + '/:user/posts/*'}
               element={
@@ -409,6 +415,12 @@ const App = () => (
               }
             />
             <Route
+              path="/comments/:threadID/:title?/:commentID?"
+              element={
+                <DefaultLayout page_type="thread" component={ThreadRedirect} />
+              }
+            />
+            <Route
               path="/comments/*"
               element={
                 <DefaultLayout
@@ -435,7 +447,7 @@ const App = () => (
               }
             />
             <Route
-              path={PATH_STR_USER + '/:user/comments/:threadID'}
+              path={PATH_STR_USER + '/:user/comments/:threadID/*'}
               element={
                 <RouteRedirectWithParams
                   search={profile_search}
@@ -444,7 +456,7 @@ const App = () => (
               }
             />
             <Route
-              path={PATH_STR_USER + '/:user/duplicates/:threadID'}
+              path={PATH_STR_USER + '/:user/duplicates/:threadID/*'}
               element={
                 <RouteRedirectWithParams
                   search={profile_search}

@@ -35,6 +35,8 @@ const bridge = vi.hoisted(() => ({
   // whether the extension is there
   supported: true,
   answer: (_url: string): any => undefined,
+  // the status Reddit refuses a read with, which the extension passes on
+  refusal: (_url: string): number => 403,
   urls: [] as string[],
 }))
 vi.mock('./bridge', () => ({
@@ -45,7 +47,8 @@ vi.mock('./bridge', () => ({
     }
     const data = bridge.answer(url)
     if (data === undefined) {
-      throw new Error('bridge refused: 403')
+      const status = bridge.refusal(url)
+      throw Object.assign(new Error(`bridge refused: ${status}`), { status })
     }
     return {
       ok: true,
@@ -282,6 +285,7 @@ const load = async ({
   bridge.urls = []
   bridge.supported = extension
   bridge.answer = url => content(url)
+  bridge.refusal = () => 403
   // which oauth.reddit.com requests fail as network errors: offline, or an
   // answer without CORS headers
   const net = { fails: (_url: string) => false }
@@ -1143,6 +1147,42 @@ describe('the check whether an account is gone', () => {
       CONTROL,
     ])
     expect(page.sent.oauth).toEqual([])
+  })
+
+  // Reddit has refused the control read since October 24, 2026
+  it("takes Reddit's 404, which the extension passes on, without the control read", async () => {
+    const page = await load({ key: null, jsonp: false })
+    bridge.answer = url => (url === CONTROL ? undefined : content(url))
+    bridge.refusal = url => (url.includes('/user/gone/') ? 404 : 403)
+    GONE.add('gone')
+    expect(
+      await run(page.reddit.queryUserPage({ user: 'gone', kind: 'comments' }))
+    ).toEqual({ items: [], after: null, error: 404, message: 'Not Found' })
+    expect(page.sent.jsonp).not.toContain(CONTROL)
+    expect(bridge.urls).not.toContain(CONTROL)
+    // a 403 is also what a blocked visitor gets
+    bridge.refusal = () => 403
+    GONE.add('other')
+    expect(
+      await run(page.reddit.queryUserPage({ user: 'other', kind: 'comments' }))
+    ).toBeInstanceOf(Error)
+  })
+
+  it('calls an account suspended when its own page says so and its list is refused', async () => {
+    const page = await load({ key: null, jsonp: false })
+    bridge.answer = url => {
+      if (!url.includes('/user/halted/')) return content(url)
+      return url.includes('/about/')
+        ? { kind: 't2', data: { name: 'halted', is_suspended: true } }
+        : undefined
+    }
+    const opened = await openUserPage('halted')
+    await run(opened.done)
+    expect(opened.state().loadProblem).toMatchObject({
+      isConnection: false,
+      reason: 'suspended',
+    })
+    expect(page.sent.jsonp).not.toContain(CONTROL)
   })
 
   it('leaves a visitor without a key the error when the control read fails too', async () => {

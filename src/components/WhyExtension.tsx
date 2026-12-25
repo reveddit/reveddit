@@ -151,7 +151,7 @@ export const WHY_TITLE = 'Why an extension?'
 
 export const WhyExtension = () => (
   <>
-    <h4>{WHY_TITLE}</h4>
+    <h2>{WHY_TITLE}</h2>
     <WhyText />
   </>
 )

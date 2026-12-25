@@ -110,10 +110,10 @@
   // on a phone the reason opens inside the strip
   .why-text
     padding: 4px 16px 16px
-    h4
+    h2
       padding-top: 12px
       border-top: 1px solid var(--info-border)
-  &.warn .why-text h4
+  &.warn .why-text h2
     border-color: var(--warn-border)
 
 .why-button
@@ -135,7 +135,7 @@
   white-space: normal
   p + p
     margin-top: 9px
-  h4
+  h2
     margin: 0 0 8px
     font-size: 16px
     font-weight: 700
@@ -151,7 +151,7 @@
     color: var(--green-text)
     + p
       margin-top: 3px
-      + h4
+      + h2
         border-top: 1px solid var(--border)
         margin-top: 13px
         padding-top: 13px
@@ -184,6 +184,10 @@
       margin: -4px 0 -4px auto
     .btn
       margin: 8px 0 3px
+    // easier to hit, without moving the words around it
+    .why-button
+      padding: 12px 0
+      margin: -12px 0
   .popover.lookup-box
     position: fixed
     left: 10px

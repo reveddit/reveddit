@@ -202,10 +202,17 @@ details.technical
     max-width: 52ch
     color: var(--text-secondary)
     line-height: 1.55
+    text-wrap: balance
     & + p
       margin-top: 10px
   .aside
     font-size: 14px
+  .still-works
+    margin-top: 18px
+    color: var(--text-primary)
+    font-weight: 600
+    & + p
+      margin-top: 4px
   ul
     list-style: none
     margin: 6px 0 0
@@ -225,7 +232,7 @@ details.technical
       min-height: 42px
       padding: 0 18px
       font-size: 15px
-    > form
+    > :has(> .lookup)
       flex: 1 1 300px
       max-width: 380px
       min-width: 0
@@ -391,11 +398,17 @@ details.technical
     color: var(--text-secondary)
     display: inline-flex
     align-items: center
+    justify-content: center
+    min-width: 24px
     min-height: 32px
 
 @media (max-width: 700px)
   main.main
     padding: 14px 16px 90px
+    // A row of links is wider than the screen until those that don't fit are
+    // away (ItemLinks.tsx). A page that scrolls to its place in between would
+    // end up elsewhere.
+    overflow-x: clip
   .headline
     position: relative
     gap: 0
@@ -440,6 +453,7 @@ details.technical
   .site-footer
     gap: 4px 20px
     a
+      min-width: 40px
       min-height: 40px
 
 @media (max-width: 345px)

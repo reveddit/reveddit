@@ -31,17 +31,6 @@ export const isMobileDevice = ['mobile', 'tablet'].includes(
   bp.getPlatformType()
 )
 
-export const is_iOS =
-  [
-    'iPad Simulator',
-    'iPhone Simulator',
-    'iPod Simulator',
-    'iPad',
-    'iPhone',
-    'iPod',
-  ].includes(navigator.platform) ||
-  (navigator.userAgent.includes('Mac') && 'ontouchend' in document)
-
 export const iOS_shortcut_link = (
   <a href="https://www.icloud.com/shortcuts/d18cb266c9b6494faf8aef38ab60c607">
     iOS shortcut

@@ -5,6 +5,7 @@ import { createRequire } from 'module'
 import { readFileSync, existsSync, statSync, mkdirSync, writeFileSync } from 'fs'
 import { join, extname } from 'path'
 import * as D from './data.mjs'
+import { threadAnswer, threadLog, picture, THREADS } from './threads.mjs'
 
 const require = createRequire(import.meta.url)
 export const { chromium, webkit } = require('playwright')
@@ -51,12 +52,17 @@ const NAMES = {
   empty: 'quiet_account_test', // exists, no items
 }
 export { NAMES }
-const reddit = (url, own) => {
+let v18 = false
+// Since October 2026 Reddit looks things up by ID only for those with a key.
+// v.info: 'ok' answers as if it still did
+export const reddit = (url, own, v = {}) => {
+  if (url.includes('adultlogtest')) v18 = true
   const u = new URL(url)
   const p = u.pathname.replace(/\/?\.json$/, '').replace(/\/$/, '')
   const q = u.searchParams
   let m
   if (p === '/api/info') {
+    if (!v.apikey && v.info !== 'ok') return { status: 403, data: { message: 'Forbidden', error: 403 } }
     const ids = (q.get('id') || '').split(',').filter(Boolean)
     const items = ids.filter(full => !full.includes('zzzzz')).map((full, i) => {
       if (full === 't3_1a2b3c') return D.post(0, { id: '1a2b3c', name: 't3_1a2b3c' })
@@ -64,6 +70,7 @@ const reddit = (url, own) => {
       const id = full.slice(3)
       const tc = D.threadComments().find(c => c.id === id)
       if (tc) return tc
+      if (q.get('id').includes('pmlp') && v18) return D.post(+id.slice(4), { id, name: full, title: 'A made-up 18+ post ' + (+id.slice(4) + 1), subreddit: 'adultlogtest', over_18: true, permalink: '/r/adultlogtest/comments/' + id + '/a_made_up_post/', ...(+id.slice(4) % 2 ? { removed_by_category: null, is_robot_indexable: true } : { removed_by_category: 'moderator', is_robot_indexable: false }), author: 'allotment_test' })
       if (id.startsWith('pmlp')) return D.post(+id.slice(4), { id, name: full, title: 'A made-up removed post ' + (+id.slice(4) + 1), subreddit: 'examplelogs', permalink: '/r/examplelogs/comments/' + id + '/a_made_up_post/', removed_by_category: 'moderator', is_robot_indexable: false, author: 'allotment_test' })
       if (id.startsWith('pmlc')) return D.comment(+id.slice(4), { id, name: full, subreddit: 'examplelogs', author: '[deleted]', body: '[removed]', body_html: '&lt;div class="md"&gt;&lt;p&gt;[removed]&lt;/p&gt;&lt;/div&gt;', link_id: 't3_pmlp' + id.slice(4), permalink: '/r/examplelogs/comments/pmlp' + id.slice(4) + '/a_made_up_post/' + id + '/' })
       return full.startsWith('t1_') ? D.comment(i, { id, name: full, author: 'potting_shed_test' }) : D.post(i, { id, name: full })
@@ -80,6 +87,11 @@ const reddit = (url, own) => {
     return { status: 200, data: D.userAbout(m[1]) }
   }
   if ((m = p.match(/^\/user\/([^/]+)(?:\/([^/]+))?$/))) {
+    if (v.users === 'down') return { status: 500, data: { message: 'Internal Server Error', error: 500 } }
+    if (v.users === 'inthread') { // the author's page has what they wrote in the thread with every kind of name
+      const { post, comments } = THREADS['1znames'], theirs = comments.filter(c => c.author === m[1])
+      return { status: 200, data: D.listing('t1', theirs.map(c => ({ ...c, link_title: post.title, link_permalink: 'https://www.reddit.com' + post.permalink, link_author: post.author, num_comments: 12 }))) }
+    }
     if ([NAMES.gone, NAMES.never].includes(m[1])) return { status: 404, data: { message: 'Not Found', error: 404 } }
     if (m[1] === NAMES.suspended) return { status: 403, data: { message: 'Forbidden', error: 403 } }
     if (m[1] === NAMES.empty) return { status: 200, data: D.listing('any', []) }
@@ -98,6 +110,8 @@ const reddit = (url, own) => {
   // the random lookup reads a thread of r/all
   if (/^\/r\/all\/comments\//.test(p)) return { status: 200, data: [D.listing('t3', [D.threadPost()]), D.listing('t1', D.threadComments())] }
   if ((m = p.match(/\/comments\/([^/]+)/))) {
+    const answer = threadAnswer(p, q)
+    if (answer) return answer
     if (m[1] !== D.THREAD) {
       // one reply in its thread, with the comment it replies to: every third of those was removed
       const id = q.get('comment')
@@ -113,6 +127,7 @@ const reddit = (url, own) => {
   }
   if ((m = p.match(/^\/r\/([^/]+)\/about$/))) {
     if (m[1] === 'privatetest') return { status: 403, data: { reason: 'private', message: 'Forbidden', error: 403 } }
+    if (/^closed/.test(m[1])) return { status: 403, data: { message: 'Forbidden', error: 403 } }
     if (m[1] === 'bannedtest') return { status: 404, data: { reason: 'banned', message: 'Not Found', error: 404 } }
     if (m[1] === 'quarantinedtest') return { status: 403, data: { reason: 'quarantined', message: 'Forbidden', error: 403, quarantine_message: 'x' } }
     if (m[1] === 'nosuchsubtest') return { status: 404, data: { message: 'Not Found', error: 404 } }
@@ -120,13 +135,14 @@ const reddit = (url, own) => {
   }
   if ((m = p.match(/^\/r\/([^/]+)\/about\/(log|spam)$/))) {
     // a community that publishes its log through u/publicmodlogs
-    if (m[1] !== 'examplelogs' || m[2] === 'spam' || !/^remove/.test(q.get('type') || '')) return { status: 200, data: D.listing('any', []) }
+    if (!['examplelogs', 'adultlogtest', 'closedlogtest'].includes(m[1]) || m[2] === 'spam' || !/^remove/.test(q.get('type') || '')) return { status: 200, data: D.listing('any', []) }
     const link = q.get('type') === 'removelink'
+    const fromThreads = link ? [] : threadLog(m[1], q.get('type'))
     const acts = Array.from({ length: 6 }, (_, i) => {
       const id = (link ? 'pmlp' : 'pmlc') + i, post = link ? id : 'pmlp' + i
-      return { kind: 'modaction', data: { id: 'ModAction_zz' + (link ? 'p' : 'c') + i, action: q.get('type'), mod: i % 2 ? 'AutoModerator' : 'example_mod', mod_id36: 'zz' + i, details: i % 2 ? 'made-up rule' : 'remove', description: null, created_utc: D.nowUtc - (i + 1) * 9 * 3600, subreddit: 'examplelogs', sr_id36: '9zzzy', subreddit_name_prefixed: 'r/examplelogs', target_author: 'allotment_test', target_title: link ? 'A made-up removed post ' + (i + 1) : null, target_body: link ? '' : 'A made-up removed comment ' + (i + 1), target_fullname: (link ? 't3_' : 't1_') + id, target_permalink: '/r/examplelogs/comments/' + post + '/a_made_up_post/' + (link ? '' : id + '/') } }
+      return { kind: 'modaction', data: { id: 'ModAction_zz' + (link ? 'p' : 'c') + i, action: q.get('type'), mod: i % 2 ? 'AutoModerator' : 'example_mod', mod_id36: 'zz' + i, details: i % 2 ? 'made-up rule' : 'remove', description: null, created_utc: D.nowUtc - (i + 1) * (link ? 9 : 5) * 3600 + (i % 2 ? 3 : 2400), subreddit: 'examplelogs', sr_id36: '9zzzy', subreddit_name_prefixed: 'r/examplelogs', target_author: 'allotment_test', target_title: link ? 'A made-up removed post ' + (i + 1) : null, target_body: link ? '' : 'A made-up removed comment ' + (i + 1), target_fullname: (link ? 't3_' : 't1_') + id, target_permalink: '/r/examplelogs/comments/' + post + '/a_made_up_post/' + (link ? '' : id + '/') } }
     })
-    return { status: 200, data: { kind: 'Listing', data: { after: null, before: null, dist: acts.length, modhash: '', children: acts } } }
+    return { status: 200, data: { kind: 'Listing', data: { after: null, before: null, dist: acts.length, modhash: '', children: [...fromThreads, ...acts] } } }
   }
   if ((m = p.match(/^\/r\/([^/]+)\/(new|hot|top|controversial)$/))) {
     if (['privatetest'].includes(m[1])) return { status: 403, data: { reason: 'private', message: 'Forbidden', error: 403 } }
@@ -139,18 +155,26 @@ const reddit = (url, own) => {
 }
 
 // ---- made-up api.reveddit.com ---------------------------------------------
-const apiAnswer = u => {
+export const apiAnswer = (u, v = {}) => {
   const p = u.pathname.replace(/^\/(short|long)/, '')
   const now = D.nowUtc
   if (p.startsWith('/archive-times')) return { comment: 1781600000, submission: 1781600000, updated: 1781600000, last_checked: now - 60, beta_comment: 1781600000, created_utc_of_most_recent_overwrite: 1700000000 }
-  if (p.startsWith('/modlogs-subreddits')) return { examplelogs: { pml: true } }
+  if (p.startsWith('/modlogs-subreddits')) return { examplelogs: { pml: true }, emptylogtest: { pml: true }, adultlogtest: { pml: true }, closedlogtest: { pml: true }, othermodlogs: { ml: true } }
   if (p.startsWith('/moderators')) return { data: { children: [{ name: 'garden_mod_test' }, { name: 'AutoModerator' }] } }
   if (p.startsWith('/thread-comments')) return D.archivedThread()
   if (p.startsWith('/comments-by-id')) return {}
-  if (p.startsWith('/wayback-proxy')) return { data: {}, error: '' }
-  if (p.startsWith('/aggregations')) return D.aggregations(u.searchParams.get('subreddit'), u.searchParams.get('type'))
+  if (p.startsWith('/wayback-proxy')) {
+    if (v.wayback === 'timeout') return { data: {}, error: 'timed out' }
+    if (v.wayback === 'failed') return { data: {}, error: 'made-up failure' }
+    if (v.wayback === 'found') {
+      const id = u.searchParams.get('ids').split(',')[0]
+      return { data: { [id]: { id, link_id: 't3_' + u.searchParams.get('link_id').replace(/^t3_/, ''), author: 'rainwater_example', body: 'You can plant them deeper than that. The stem grows roots.', created_utc: +u.searchParams.get('created_utc'), wayback_path: '/web/20260614101500/https://old.reddit.com' + (u.searchParams.get('path') || '/x/'), retrieved_on: 1781432100 } }, error: '' }
+    }
+    return { data: {}, error: '' }
+  }
+  if (p.startsWith('/aggregations')) return D.history(u.searchParams)
   if (p.startsWith('/what-people-say')) return JSON.parse(STATIC_SAY)
-  if (p.startsWith('/missing-comments/get')) return { comments: {}, meta: {} }
+  if (p.startsWith('/missing-comments/get')) return D.missing(u.searchParams)
   if (p.startsWith('/missing-comments/post')) return {}
   return null
 }
@@ -166,7 +190,7 @@ const font = url => {
 const BLOCK_PAGE = `<!doctype html><html><head><title>Blocked</title></head><body>You've been blocked by network security.</body></html>`
 
 // ---- in the page: the extension's side ------------------------------------
-const initScript = ({ v, EXT_ID }) => {
+export const initScript = ({ v, EXT_ID }) => {
   if (window.top !== window) return
   try {
     if (v.theme) localStorage.setItem('reveddit-theme', v.theme)
@@ -183,6 +207,26 @@ const initScript = ({ v, EXT_ID }) => {
     if (refusals.includes(v.bridge)) return { ok: false, status: 0, error: v.bridge, ...(v.bridge === 'busy' ? { retryAfterMs: 1500 } : {}) }
     const r = await fetch('/__made_up_bridge__?u=' + encodeURIComponent(url))
     return r.json()
+  }
+  // what the extension's content-revddit.ts adds: "follow" at the end of each row
+  if (v.follow) {
+    const add = (owner, selector) => {
+      const links = owner?.querySelector(selector)
+      if (!links || owner.classList.contains('deleted') || links.querySelector('[data-rev-subscribe-run]')) return
+      const a = document.createElement('a')
+      a.href = ''
+      a.textContent = 'follow'
+      a.setAttribute('data-rev-subscribe-run', 'x')
+      a.onclick = e => { e.preventDefault(); e.stopPropagation(); a.textContent = a.textContent === 'follow' ? 'unfollow' : 'follow'; (window.__followed ||= []).push(owner.id + ': ' + owner.querySelector('.comment-body')?.textContent) }
+      links.appendChild(a)
+    }
+    const scan = root => {
+      const all = s => [...(root.matches?.(s) ? [root] : []), ...(root.querySelectorAll?.(s) || [])]
+      all('.comment-body-and-links').forEach(e => add(e.parentElement, '.comment-links'))
+      all('.post:not(.deleted)').forEach(e => add(e, '.post-links'))
+    }
+    new MutationObserver(records => records.forEach(r => r.addedNodes.forEach(scan))).observe(document, { childList: true, subtree: true })
+    setTimeout(() => scan(document), 1200)
   }
   if (v.ext === 'running') {
     if (!v.noMark) {
@@ -203,7 +247,8 @@ const initScript = ({ v, EXT_ID }) => {
           if (id !== EXT_ID) return
           if (msg.action === 'version') return setTimeout(() => cb({ version }), 5)
           if (msg.action === 'bridge-fetch') return answer(msg.url).then(cb)
-          if (msg.action === 'local-copies') return setTimeout(() => cb({ ok: true, ids: [] }), 5)
+          if (msg.action === 'local-copies') return setTimeout(() => cb({ ok: true, ids: msg.ids.filter(id => (v.copies || []).includes(id)) }), 5)
+          if (msg.action === 'local-copy') return setTimeout(() => cb(v.copyGone ? { ok: false, error: 'not_found' } : { ok: true, copy: { id: msg.id, author: 'rainwater_example', html: '<p>You can plant them deeper than that. The stem grows <em>roots</em>.</p>', readAt: Date.now() - 36e5 * 30, removedAt: Date.now() - 36e5 * 20, created: Date.now() - 36e5 * 40, score: 3 } }), 5)
           setTimeout(() => cb(undefined), 5)
         },
       }
@@ -212,7 +257,7 @@ const initScript = ({ v, EXT_ID }) => {
         const d = e.data
         if (e.source !== window || !d) return
         if (d.type === 'reveddit-bridge-request') answer(d.url).then(r => window.postMessage({ type: 'reveddit-bridge-response', id: d.id, ...r }, location.origin))
-        if (d.type === 'reveddit-copies-request') window.postMessage({ type: 'reveddit-copies-response', id: d.id, reply: { ok: true, ids: [] } }, location.origin)
+        if (d.type === 'reveddit-copies-request') window.postMessage({ type: 'reveddit-copies-response', id: d.id, reply: d.message?.action === 'local-copy' ? { ok: true, copy: { id: d.message.id, author: 'rainwater_example', html: '<p>You can plant them deeper than that. The stem grows <em>roots</em>.</p>', readAt: Date.now() - 36e5 * 30, removedAt: Date.now() - 36e5 * 20, created: Date.now() - 36e5 * 40, score: 3 } } : { ok: true, ids: (d.message?.ids || []).filter(id => (v.copies || []).includes(id)) } }, location.origin)
       })
     }
     if (document.readyState === 'complete') setTimeout(stamp, 50)
@@ -260,9 +305,12 @@ export const visitor = async (v, engine) => {
       if (u.pathname === '/__made_up_bridge__') {
         const target = u.searchParams.get('u')
         log.reddit.push('bridge ' + target)
+        if (v.slow && /\/comments\//.test(target)) await new Promise(r => setTimeout(r, v.slow))
+        if (v.slowUsers && /\/user\//.test(target)) await new Promise(r => setTimeout(r, v.slowUsers))
         if (v.slow && /\/user\/[^/]+\/(\.json|overview|$)|\/user\/[^/]+\.json/.test(target)) await new Promise(r => setTimeout(r, v.slow))
         if (v.bridge === 'blocked') return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: false, status: 403, data: null }) })
-        const r = reddit(target, true)
+        if (/\/api\/info/.test(target) && v.info !== 'ok') return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: false, status: 403, data: null }) })
+        const r = /\/search\/?\.json/.test(target) && v.search ? { status: 200, data: D.listing('t3', v.search === 'found' ? D.subPosts('allotments').slice(0, 4) : []) } : reddit(target, true, v)
         // The bridge passes Reddit's JSON on for any answer; it says ok only for 2xx
         return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(r.status === 200 ? { ok: true, status: 200, data: r.data } : { ok: false, status: r.status, data: r.data?.reason === 'private' ? r.data : null }) })
       }
@@ -289,9 +337,9 @@ export const visitor = async (v, engine) => {
       if (cb) {
         log.reddit.push('jsonp ' + u.pathname + ' -> ' + v.jsonp)
         if (v.jsonp === 'hang') return // never answered: the site's 20 s timeout
-        if (v.jsonp === 'blocked') return route.fulfill({ status: 403, contentType: 'text/html', body: BLOCK_PAGE })
+        if (v.jsonp === 'blocked' || (/\/api\/info/.test(u.pathname) && v.info !== 'ok' && !v.apikey)) return route.fulfill({ status: 403, contentType: 'text/html', body: BLOCK_PAGE })
         if (v.slowJsonp && !/about/.test(u.pathname)) await new Promise(r => setTimeout(r, v.slowJsonp))
-        const r = reddit(req.url(), false)
+        const r = reddit(req.url(), false, v)
         if (r.status !== 200) return route.fulfill({ status: r.status, contentType: 'application/json', body: JSON.stringify(r.data) })
         return route.fulfill({ status: 200, contentType: 'text/javascript', body: `/**/${cb}(${JSON.stringify(r.data)})` })
       }
@@ -302,17 +350,24 @@ export const visitor = async (v, engine) => {
       log.reddit.push('oauth ' + u.pathname)
       const cors = { 'access-control-allow-origin': ORIGIN, 'access-control-allow-headers': '*', 'access-control-expose-headers': 'x-ratelimit-remaining,x-ratelimit-used,x-ratelimit-reset', 'x-ratelimit-remaining': '95', 'x-ratelimit-used': '5', 'x-ratelimit-reset': '500' }
       if (req.method() === 'OPTIONS') return route.fulfill({ status: 200, headers: { ...cors, 'access-control-allow-methods': '*' } })
-      const r = reddit(req.url(), false)
+      const r = reddit(req.url(), false, v)
       return route.fulfill({ status: r.status, headers: cors, contentType: 'application/json', body: JSON.stringify(r.data) })
     }
     if (u.host === 'api.reveddit.com') {
       log.api.push(u.pathname + u.search)
       if (v.api === 'down') return route.abort()
-      const a = apiAnswer(u)
+      const cors = { 'access-control-allow-origin': ORIGIN }
+      // the site's server answers these only with a token of the check for bots
+      if (/aggregations/.test(u.pathname) && !u.searchParams.get('turnstile_token')) return route.fulfill({ status: 403, headers: cors, contentType: 'text/html', body: '<title>403 Forbidden</title>' })
+      if (v.api === 'busy' && /aggregations/.test(u.pathname)) return route.fulfill({ status: 503, headers: cors, contentType: 'text/html', body: '<title>503</title>' })
+      if (v.api === 'nolist' && /modlogs-subreddits/.test(u.pathname)) return route.fulfill({ status: 502, headers: cors, contentType: 'text/html', body: '<title>502</title>' })
+      if (v.slowApi && /wayback/.test(u.pathname)) await new Promise(r => setTimeout(r, v.slowApi))
+      const a = apiAnswer(u, v)
       return route.fulfill({ status: a === null ? 404 : 200, headers: { 'access-control-allow-origin': ORIGIN }, contentType: 'application/json', body: JSON.stringify(a) })
     }
     if (u.host === 'challenges.cloudflare.com' && v.turnstile !== 'blocked')
       return route.fulfill({ status: 200, contentType: 'text/javascript', body: v.turnstile === 'stuck' ? TURNSTILE_STUCK : TURNSTILE_OK })
+    if (/(^|\.)(preview\.redd\.it|i\.redd\.it|thumbs\.redditmedia\.com)$/.test(u.host)) return route.fulfill(picture(req.url()))
     log.refused.push(u.host + u.pathname)
     if (req.isNavigationRequest()) return route.fulfill({ status: 200, contentType: 'text/html', body: `<title>stub ${u.host}</title>stub for ${u.host}` })
     return route.abort()

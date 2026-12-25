@@ -1,6 +1,6 @@
 import React from 'react'
-import { PATH_STR_SUB } from 'utils'
 import { EmptyBox } from 'components/LoadState'
+import { HistoryLink } from 'components/HistoryLink'
 import { LookUp } from 'components/LookUp'
 import { NewWindowLink } from 'components/ui/Links'
 import { IconName } from 'components/ui/Icon'
@@ -28,15 +28,14 @@ const REASONS: Record<
     words:
       "This site can't list it. On Reddit you can open it after a warning.",
   },
+  // all that is known is that it refused
   forbidden: {
     icon: 'shield',
-    title: "Reddit doesn't show this subreddit",
-    words: 'It may be private, banned or quarantined.',
+    title: 'Reddit refused to show this subreddit',
+    words:
+      'It may be private or quarantined. If you see this for every subreddit, Reddit is refusing this browser for now.',
   },
 }
-
-export const getHistoryPath = (subreddit: string) =>
-  `${PATH_STR_SUB}/${subreddit}/history/`
 
 export const SubredditProblem = ({
   subreddit,
@@ -51,10 +50,14 @@ export const SubredditProblem = ({
       <EmptyBox
         who={who}
         icon="search"
-        title="No subreddit has this name"
+        title="Reddit shows no subreddit with this name"
         actions={<LookUp prefix="r/" startsWith={subreddit} />}
       >
-        <p>Check the spelling.</p>
+        <p>
+          Check the spelling. Reddit gives the same answer for one that it
+          banned. In that case its <HistoryLink subreddit={subreddit} />, may
+          still be here.
+        </p>
       </EmptyBox>
     )
   }
@@ -72,9 +75,7 @@ export const SubredditProblem = ({
     >
       {words && <p>{words}</p>}
       <p>
-        Its{' '}
-        <a href={getHistoryPath(subreddit)}>most upvoted removed comments</a>,
-        up to June 2021, may still be here.
+        Its <HistoryLink subreddit={subreddit} />, may still be here.
       </p>
     </EmptyBox>
   )

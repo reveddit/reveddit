@@ -6,6 +6,7 @@ import {
   getRemovedWithinText,
   postRemovedUnknownWithin,
   commentIsRemoved,
+  getPrettyDate,
   getPrettyTimeLength,
 } from 'utils'
 import ModalContext from 'contexts/modal'
@@ -29,6 +30,30 @@ export const ORPHANED = 'orphaned'
 export const RESTORED = 'restored'
 export const STILL_UP = 'still_up'
 export const AUTOMOD_LATENCY_THRESHOLD = 25
+
+// Without a moderators' log, all three say the same: removed, by a moderator
+// or by a bot
+export const REMOVED_BY_SOMEONE = [
+  UNKNOWN_REMOVED,
+  MOD_OR_AUTOMOD_REMOVED,
+  AUTOMOD_REMOVED,
+]
+
+// What Reddit gives as removed_by_category where its own staff took a post down
+const STAFF = [
+  'anti_evil_ops',
+  'community_ops',
+  'content_takedown',
+  'copyright_takedown',
+  'legal_operations',
+]
+
+export const isRemovedByStaff = ({ removed_by_category }) =>
+  STAFF.includes(removed_by_category)
+
+// By Reddit too, but by its spam filter
+export const isRemovedAsSpam = ({ removed, removed_by_category }) =>
+  Boolean(removed && removed_by_category === 'reddit')
 
 const faq = '/about/faq/'
 
@@ -54,6 +79,8 @@ interface ActionMeta {
   label: string
   // in the list of filters, where it differs
   filter_text: string
+  // in a headline: of one thing, and of several
+  said?: [string, string]
   desc: string
   jsx_desc?: React.ReactNode
   jsx_link?: React.ReactNode
@@ -65,10 +92,12 @@ export const REMOVAL_META: Record<string, ActionMeta> = {
   [ANTI_EVIL_REMOVED]: {
     filter_text: 'Removed by Reddit',
     label: 'Removed by Reddit',
-    desc: "Removed by Reddit's own staff.",
+    said: ['was removed by Reddit', 'were removed by Reddit'],
+    desc: "Removed by Reddit's own staff, or by its spam filter where the label says so.",
     jsx_desc: (
       <>
-        Removed by Reddit's own staff.{' '}
+        Removed by Reddit's own staff, or by its spam filter where the label
+        says so.{' '}
         <NewWindowLink reddit="/9qf5ma" short>
           More info
         </NewWindowLink>
@@ -85,12 +114,14 @@ export const REMOVAL_META: Record<string, ActionMeta> = {
   [MOD_OR_AUTOMOD_REMOVED]: {
     filter_text: 'Removed by a moderator',
     label: 'Removed by a moderator',
+    said: ['was removed by a moderator', 'were removed by a moderator'],
     desc: 'Likely removed by a moderator. There is also a chance it was removed automatically.',
     reddit_link: '/fifhp7',
   },
   [AUTOMOD_REMOVED]: {
     filter_text: 'Removed automatically',
     label: 'Removed automatically',
+    said: ['was removed automatically', 'were removed automatically'],
     desc: "Likely removed by a bot such as AutoModerator or Reddit's spam filter.",
     jsx_desc: (
       <>
@@ -102,6 +133,7 @@ export const REMOVAL_META: Record<string, ActionMeta> = {
   [AUTOMOD_REMOVED_MOD_APPROVED]: {
     filter_text: 'Removed, then approved',
     label: 'Removed, then approved',
+    said: ['was removed, then approved', 'were removed, then approved'],
     desc: 'It was removed automatically at first. Later a moderator approved it.',
     jsx_link: (
       <>
@@ -112,15 +144,30 @@ export const REMOVAL_META: Record<string, ActionMeta> = {
   [UNKNOWN_REMOVED]: {
     filter_text: 'Removed by a mod or a bot',
     label: 'Removed by a moderator or a bot',
+    said: ['was removed by a mod or a bot', 'were removed by a mod or a bot'],
     desc: "Reddit doesn't say whether a moderator or a bot removed it.",
     local_link: faq + '#unknown-removed',
   },
   [LOCKED]: {
     filter_text: 'Locked',
     label: 'Locked',
+    said: ['is locked', 'are locked'],
     desc: 'Nobody can reply to it.',
     reddit_link: '/brgr8i',
   },
+}
+
+const SPAM_META: ActionMeta = {
+  filter_text: 'Removed by Reddit',
+  label: "Removed by Reddit's spam filter",
+  desc: "Reddit's own filter took it for spam.",
+}
+
+// Where the log names the moderator, there is nothing to guess
+const NAMED_META: ActionMeta = {
+  filter_text: 'Removed by a moderator',
+  label: 'Removed by a moderator',
+  desc: "The moderators' log says who removed it.",
 }
 
 const APPROVED_META: ActionMeta = {
@@ -132,6 +179,7 @@ const APPROVED_META: ActionMeta = {
 export const COLLAPSED_META: ActionMeta = {
   filter_text: 'Collapsed for others',
   label: 'Collapsed for others',
+  said: ['is collapsed for others', 'are collapsed for others'],
   desc: 'Its score is positive, and still its thread shows it collapsed.',
   reddit_link: '/r/modnews/comments/e8vl4d/announcing_the_crowd_control_beta/',
 }
@@ -139,6 +187,7 @@ export const COLLAPSED_META: ActionMeta = {
 export const MISSING_IN_THREAD_META: ActionMeta = {
   filter_text: 'Missing in its thread',
   label: 'Missing in its thread',
+  said: ['is missing in its thread', 'are missing in their threads'],
   desc: 'It only appears on Reddit through a direct link to it, and not in its thread.',
   reddit_link: '/r/reveddit/comments/gwzbxp/tracking_missing_comments/',
 }
@@ -146,6 +195,7 @@ export const MISSING_IN_THREAD_META: ActionMeta = {
 export const ORPHANED_META: ActionMeta = {
   filter_text: 'Its parent or post was removed',
   label: 'Its parent or post was removed',
+  said: ['stands under something removed', 'stand under something removed'],
   desc: 'The post, or the comment it replies to, was removed.',
   local_link:
     '/r/TheoryOfReddit/comments/hctddn/reddit_has_a_problem_false_posts_get_removed/fvi50y9/?context=3&add_user=rhaksw.1..new...t1_fvi5di8#t1_fvi50y9',
@@ -154,6 +204,7 @@ export const ORPHANED_META: ActionMeta = {
 export const USER_REMOVED_META: ActionMeta = {
   filter_text: 'Deleted by its author',
   label: 'Deleted by its author',
+  said: ['was deleted by its author', 'were deleted by their authors'],
   desc: 'Its author deleted it.',
   reddit_link:
     '/r/removeddit/comments/ir1oyw/_/g5fgxgl/?context=3#thing_t1_g5fgxgl',
@@ -162,6 +213,7 @@ export const USER_REMOVED_META: ActionMeta = {
 const STILL_UP_META: ActionMeta = {
   filter_text: 'Nothing, still up',
   label: 'Still up',
+  said: ['is still up', 'are still up'],
   desc: 'Nothing happened to it that this page knows of.',
 }
 
@@ -196,7 +248,7 @@ export const USER_DELETED_BUT_FIRST_REMOVED_BY = {
 
 export const preserve_desc = (
   <>
-    <b>preserve:</b> This attempts to lookup and store the location of the
+    <b>Save this link:</b> This attempts to lookup and store the location of the
     comment in the URL and copies the new URL to the clipboard. If the lookup
     succeeds and the comment is later removed by a moderator, or if the archive
     becomes unavailable, then it can be viewed with this URL.
@@ -215,8 +267,10 @@ const temporarilyVisibleUntil = (
   </>
 )
 
-const ModlogDetails = ({ modlog, text, created_utc }) => {
-  const prettyTimeLength = getPrettyTimeLength(modlog.created_utc - created_utc)
+const ModlogDetails = ({ modlog, text, created_utc, only_in_log = false }) => {
+  const when = only_in_log
+    ? getPrettyDate(modlog.created_utc)
+    : `${getPrettyTimeLength(modlog.created_utc - created_utc)} after it was written`
   const detailsText =
     modlog.details && modlog.details !== 'remove'
       ? modlog.details
@@ -225,15 +279,16 @@ const ModlogDetails = ({ modlog, text, created_utc }) => {
         : ''
   return (
     <>
-      <h4>
+      <h3>
         From the{' '}
         <LinkWithCloseModal to="/about/faq/#removal-reason">
           moderators' log
         </LinkWithCloseModal>
-      </h4>
+      </h3>
       <ul>
-        <li>{`${text} ${prettyTimeLength} after it was written`}</li>
-        <li>Moderator: {modlog.mod}</li>
+        {/* a post from the list of spam comes without an action */}
+        <li>{modlog.action ? `${text} ${when}` : 'In the list of spam'}</li>
+        {modlog.mod && <li>Moderator: {modlog.mod}</li>}
         {detailsText && <li>Details: {detailsText}</li>}
       </ul>
     </>
@@ -242,12 +297,26 @@ const ModlogDetails = ({ modlog, text, created_utc }) => {
 
 // The action that names what happened to an item, or nothing
 const getAction = item => {
-  const { removed, deleted, modlog, removal_reason, rev_mod_removed } = item
+  const {
+    removed,
+    deleted,
+    modlog,
+    removal_reason,
+    removedby_evil,
+    rev_mod_removed,
+  } = item
   let { removedby } = item
   if (removedby === NO_LABEL) {
     return ''
   }
-  if (removed && !removedby && (!removal_reason || rev_mod_removed)) {
+  if (
+    removedby_evil &&
+    !rev_mod_removed &&
+    (!removedby || removedby === UNKNOWN_REMOVED)
+  ) {
+    // a reason has a label of its own
+    removedby = removal_reason ? undefined : ANTI_EVIL_REMOVED
+  } else if (removed && !removedby && (!removal_reason || rev_mod_removed)) {
     removedby = UNKNOWN_REMOVED
   }
   if (REMOVAL_META[removedby] || removedby === USER_REMOVED) {
@@ -268,13 +337,31 @@ const getAction = item => {
   return ''
 }
 
+// The moderator who removed it, where the log names one
+const getNamedMod = (item: Record<string, any>, action: string): string => {
+  const { removed, modlog } = item
+  return removed &&
+    modlog?.mod &&
+    action !== ANTI_EVIL_REMOVED &&
+    !modlogSaysBotRemoved(modlog, item)
+    ? modlog.mod
+    : ''
+}
+
+// What a label means, where that isn't what its action means elsewhere
+const getOwnMeta = (item, action): ActionMeta | undefined => {
+  if (getNamedMod(item, action)) {
+    return NAMED_META
+  }
+  return REMOVAL_META[action] && isRemovedAsSpam(item) ? SPAM_META : undefined
+}
+
 // What a label says, beyond the name of the action
 const getLabelText = (item, action) => {
   const {
     removed,
     deleted,
     modlog,
-    removed_by_category,
     archived_removed_by_category,
     selftext_said_removed,
   } = item
@@ -296,16 +383,17 @@ const getLabelText = (item, action) => {
   } else if (removed && modlog && action !== ANTI_EVIL_REMOVED) {
     const details =
       modlog.details && modlog.details !== 'remove' ? `: ${modlog.details}` : ''
-    if (modlog.mod && !modlogSaysBotRemoved(modlog, item)) {
-      return `Removed by u/${modlog.mod}${details}`
+    const mod = getNamedMod(item, action)
+    if (mod) {
+      return `Removed by u/${mod}${details}`
     }
     if (details) {
       return ALL_ACTIONS_META[action].label + details
     }
   }
   if (REMOVAL_META[action]) {
-    if (removed_by_category === 'reddit') {
-      return "Removed by Reddit's spam filter"
+    if (isRemovedAsSpam(item)) {
+      return SPAM_META.label
     }
     if (action === AUTOMOD_REMOVED && is_post && wasSpam) {
       return ALL_ACTIONS_META[action].label + ', as spam'
@@ -472,7 +560,11 @@ const RemovedBy = ({ gone_above = {}, ...item }: Happened) => {
   return (
     <>
       {action && (
-        <ActionLabel action={action} details={getDetails(item, action)}>
+        <ActionLabel
+          action={action}
+          meta={getOwnMeta(item, action)}
+          details={getDetails(item, action)}
+        >
           {getLabelText(item, action)}
         </ActionLabel>
       )}
@@ -534,14 +626,15 @@ const LabelButton = ({ look = '', desc = '', dialog, children }) => {
 
 export const ActionLabel = ({
   action,
+  meta = ALL_ACTIONS_META[action],
   details = [],
   children = undefined,
 }: {
   action: string
+  meta?: ActionMeta
   details?: React.ReactNode[]
   children?: string
 }) => {
-  const meta = ALL_ACTIONS_META[action]
   const dialog = details.length
     ? {
         title: meta.label,

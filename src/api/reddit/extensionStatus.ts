@@ -138,6 +138,16 @@ const settle = (next: ShownExtensionStatus, seenVersion?: string | null) => {
   waiters.forEach(resolve => resolve(status))
 }
 
+// It ran on this page and was turned off or removed since. bridge.ts finds out
+// when it asks for something.
+export const noteExtensionStopped = () => {
+  if (status !== 'running') {
+    return
+  }
+  status = 'not-running'
+  listeners.forEach(listener => listener())
+}
+
 const settleRelay = (ready: boolean) => {
   if (relayReady !== null) {
     return

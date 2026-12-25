@@ -3,10 +3,15 @@ import { Icon } from 'components/ui/Icon'
 import { lookUpAddress } from 'components/lookUpAddress'
 import { useExtensionStatus } from 'api/reddit/extensionStatus'
 import { useIsMobile } from 'hooks/mobile'
+import { openPage } from 'hooks/useBackToClose'
+import { getCustomClientID } from 'utils'
 
-// User pages load only through the extension, so names are offered only where
-// it runs. A typed u/name works either way.
-export const useNamesWork = () => useExtensionStatus() === 'running'
+// User pages load only through the extension, or with an API key, so names are
+// offered only where there is one of them. A typed u/name works either way.
+export const useNamesWork = () => {
+  const isRunning = useExtensionStatus() === 'running'
+  return isRunning || Boolean(getCustomClientID())
+}
 
 const useHint = () => {
   const namesWork = useNamesWork()
@@ -23,6 +28,7 @@ export const LookUp = ({
   prefix = '',
   subredditPage = '',
   startsWith = '',
+  loadsAll = false,
 }: {
   autoFocus?: boolean
   hasIcon?: boolean
@@ -31,6 +37,8 @@ export const LookUp = ({
   // which of a subreddit's pages a name leads to
   subredditPage?: string
   startsWith?: string
+  // a user's whole list, not just its first page
+  loadsAll?: boolean
 }) => {
   const namesWork = useNamesWork()
   const hint = useHint()
@@ -58,11 +66,11 @@ export const LookUp = ({
     const isName = /^\s*[\w-]+\s*$/.test(text)
     const { address, problem } = lookUpAddress(
       isName && subredditPage ? `r/${text.trim()}/${subredditPage}/` : text,
-      { bareNameIs: isUser ? 'user' : 'subreddit' }
+      { bareNameIs: isUser ? 'user' : 'subreddit', loadsAll }
     )
     if (address) {
       // a page started any other way would keep the last one's items
-      window.location.href = address
+      openPage(address)
     } else {
       setProblem(problem)
     }
@@ -107,8 +115,8 @@ export const LookUp = ({
   )
 }
 
-export const lookUpRandomUser = (subreddit = 'all') => {
-  window.location.href = `/r/${subreddit}/x/${window.location.search}`
-}
+// Without this page's filters: they were chosen for someone else
+export const lookUpRandomUser = (subreddit = 'all') =>
+  openPage(`/r/${subreddit}/x/`)
 
 export default LookUp

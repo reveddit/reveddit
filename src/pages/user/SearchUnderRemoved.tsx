@@ -14,7 +14,8 @@ const getWhatFailed = () =>
 // A reply is hard to find once the comment above it is removed, and nobody
 // tells its author. Finding out takes one request per reply, so it starts with
 // a click and goes 20 at a time.
-export const SearchUnderRemoved = ({ global }) => {
+// A hook of the page, so that a search goes on while the filters change.
+export const useSearchUnderRemoved = (global, canSearch: boolean) => {
   const [progress, setProgress] = useState(null)
   const [found, setFound] = useState({ numChecked: 0, numFound: 0 })
   const [hasFailed, setHasFailed] = useState(false)
@@ -29,7 +30,7 @@ export const SearchUnderRemoved = ({ global }) => {
     []
   )
 
-  const search = async () => {
+  const start = async () => {
     isStopped.current = false
     setHasFailed(false)
     const result = await findRemovedParents({
@@ -45,13 +46,16 @@ export const SearchUnderRemoved = ({ global }) => {
     }))
   }
   const button = words => (
-    <button type="button" className="link-button" onClick={search}>
+    <button type="button" className="link-button" onClick={start}>
       {words}
     </button>
   )
 
+  if (!canSearch) {
+    return { search: null, isSearching: false }
+  }
   if (progress) {
-    return (
+    const search = (
       <span className="search">
         <span className="progress" role="status">
           <span className="spinner small" />
@@ -67,15 +71,17 @@ export const SearchUnderRemoved = ({ global }) => {
         </button>
       </span>
     )
+    return { search, isSearching: true }
   }
   if (!numChecked && !hasFailed) {
-    return numLeft ? (
+    const search = numLeft > 0 && (
       <span className="search">
         {button('Look for replies under removed comments')}
       </span>
-    ) : null
+    )
+    return { search: search || null, isSearching: false }
   }
-  return (
+  const search = (
     <span className="search">
       <span role="status">
         {hasFailed && getWhatFailed()}
@@ -88,6 +94,7 @@ export const SearchUnderRemoved = ({ global }) => {
           button(`Look at ${Math.min(numLeft, REPLIES_PER_SEARCH)} more`)}
     </span>
   )
+  return { search, isSearching: false }
 }
 
-export default SearchUnderRemoved
+export default useSearchUnderRemoved

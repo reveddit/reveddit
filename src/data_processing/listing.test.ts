@@ -148,6 +148,13 @@ describe('getListing', () => {
     expect(bodies('nothing')).toEqual([])
   })
 
+  it("looks for words in a thread's comments, not in its title", () => {
+    const comment = item(1, { body: 'compost', link_title: 'Slugs again' })
+    const gs = state([comment], { removedFilter: 'all', keywords: 'slugs' })
+    expect(getListing({ gs, page_type: 'thread' }).shownItems).toEqual([])
+    expect(getListing({ gs, page_type: 'user' }).shownItems).toEqual([comment])
+  })
+
   it('counts each category as if it was chosen', () => {
     const items = [
       item(1, removed),

@@ -1,8 +1,10 @@
 import React from 'react'
 import { PATH_STR_USER, getTimeSpan, now } from 'utils'
 import { COMMENTS, GILDED, SUBMITTED } from 'api/reddit'
+import { loadMoreUserItems } from 'data_processing/user'
 import { EmptyBox } from 'components/LoadState'
 import { LookUp } from 'components/LookUp'
+import { getTrouble } from 'components/Problem'
 import { NewWindowLink } from 'components/ui/Links'
 
 // A user page that loaded and has nothing to list says why, as far as Reddit's
@@ -47,8 +49,9 @@ const OpenOnReddit = ({ user }) => (
   </NewWindowLink>
 )
 
-export const EmptyUser = ({ user, kind, state }) => {
-  const { user_about = {}, loadProblem, sort, t, after, before, show } = state
+export const EmptyUser = ({ user, kind, global }) => {
+  const { user_about = {}, loadProblem, sort, t } = global.state
+  const { after, before, show, userNext, items, error } = global.state
   const reason = user_about.is_suspended ? 'suspended' : loadProblem?.reason
   const who = `u/${user_about.name || user}`
   const page = `${PATH_STR_USER}/${user}/`
@@ -100,6 +103,40 @@ export const EmptyUser = ({ user, kind, state }) => {
       </EmptyBox>
     )
   }
+  if (show && userNext && !after && !before) {
+    const trouble = error && getTrouble(loadProblem?.message)
+    return (
+      <EmptyBox
+        {...box}
+        icon="search"
+        title={`Not among the first ${items.length} here`}
+        actions={
+          <>
+            <button
+              type="button"
+              className="btn main"
+              onClick={() => loadMoreUserItems(user, kind, global, true)}
+            >
+              {error ? 'Try again' : 'Look through the rest'}
+            </button>
+            <a className="btn" href={page}>
+              Show the whole page
+            </a>
+          </>
+        }
+      >
+        <p>
+          {trouble ? (
+            <>
+              The rest didn't load: {trouble.title}. {trouble.words}
+            </>
+          ) : (
+            'What this link was made for may be further down the list.'
+          )}
+        </p>
+      </EmptyBox>
+    )
+  }
   if (show || after || before) {
     return (
       <EmptyBox
@@ -147,6 +184,22 @@ export const EmptyUser = ({ user, kind, state }) => {
         }
       >
         <p>{words}</p>
+      </EmptyBox>
+    )
+  }
+  // no answer about the account, so nothing to tell the two apart by
+  if (!user_about.created_utc) {
+    return (
+      <EmptyBox
+        {...box}
+        icon="bubble"
+        title="Nothing to show"
+        actions={<OpenOnReddit user={user} />}
+      >
+        <p>
+          Reddit lists no posts or comments for this account. Either there are
+          none, or they are hidden from its profile.
+        </p>
       </EmptyBox>
     )
   }

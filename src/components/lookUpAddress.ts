@@ -15,7 +15,11 @@ const withoutGoogleAmp = (text: string) =>
   text.replace(/^(https?:\/\/)www\.google\.com\/amp(\/[^.]*)*\/(amp\.)?/i, '$1')
 
 // search: what follows the path, from the ? or # on
-const lookUpPath = (path: string, search = ''): LookUpResult => {
+const lookUpPath = (
+  path: string,
+  search = '',
+  loadsAll = false
+): LookUpResult => {
   const [, kind = '', name = '', rest = ''] =
     path.match(/^\/*([^/]+)\/+([^/]+)\/*(.*)$/) || []
   if (/^(u|user|y)$/i.test(kind)) {
@@ -23,7 +27,7 @@ const lookUpPath = (path: string, search = ''): LookUpResult => {
     if (rest) {
       return { address: userPath + rest + search }
     }
-    return { address: userPath + '?all=true' }
+    return { address: userPath + (loadsAll ? '?all=true' : '') }
   }
   if (/^[rv]$/i.test(kind)) {
     const subredditPath = `${PATH_STR_SUB}/${name}/`
@@ -31,11 +35,7 @@ const lookUpPath = (path: string, search = ''): LookUpResult => {
       return { problem: APP_LINK_PROBLEM }
     }
     if (/^c[a-z]*\/?$/i.test(rest)) {
-      return {
-        address:
-          subredditPath +
-          'comments/?removedby=collapsed,locked,automod-rem-mod-app,mod',
-      }
+      return { address: subredditPath + 'comments/' }
     }
     if (rest) {
       return { address: subredditPath + rest + search }
@@ -48,7 +48,7 @@ const lookUpPath = (path: string, search = ''): LookUpResult => {
   return { address: '/' + path.replace(/^\/+/, '') + search }
 }
 
-const lookUpLink = (text: string): LookUpResult => {
+const lookUpLink = (text: string, loadsAll: boolean): LookUpResult => {
   let link: URL
   try {
     link = new URL(/^https?:\/\//i.test(text) ? text : 'https://' + text)
@@ -57,7 +57,7 @@ const lookUpLink = (text: string): LookUpResult => {
   }
   const { hostname, pathname, search, hash } = link
   if (/(^|\.)(reddit|revddit|reveddit)\.com$/.test(hostname)) {
-    return lookUpPath(pathname, search + hash)
+    return lookUpPath(pathname, search + hash, loadsAll)
   }
   // redd.it/abc is a thread, i.redd.it/abc.png a picture
   if (/^(www\.)?redd\.it$/.test(hostname)) {
@@ -71,19 +71,22 @@ const lookUpLink = (text: string): LookUpResult => {
 
 export const lookUpAddress = (
   typed: string,
-  { bareNameIs = 'user' }: { bareNameIs?: 'user' | 'subreddit' } = {}
+  {
+    bareNameIs = 'user',
+    loadsAll = false,
+  }: { bareNameIs?: 'user' | 'subreddit'; loadsAll?: boolean } = {}
 ): LookUpResult => {
   const text = withoutGoogleAmp(typed.trim())
   if (/^\/|^(u|user|y|r|v)\//i.test(text)) {
     const [, path, search] = text.match(/^([^?#]*)(.*)$/)
-    return lookUpPath(path, search)
+    return lookUpPath(path, search, loadsAll)
   }
   if (/^[\w-]+$/.test(text)) {
     const prefix = bareNameIs === 'user' ? 'u/' : 'r/'
-    return lookUpPath(prefix + text)
+    return lookUpPath(prefix + text, '', loadsAll)
   }
   if (/^\S+\.\S+$/.test(text)) {
-    return lookUpLink(text)
+    return lookUpLink(text, loadsAll)
   }
   return { problem: UNCLEAR_PROBLEM }
 }

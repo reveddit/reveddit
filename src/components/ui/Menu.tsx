@@ -1,11 +1,21 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useIsMobile } from 'hooks/mobile'
+import { leaveBoxes, useBackToClose } from 'hooks/useBackToClose'
 
 const MARGIN = 8
 
 type Close = (options?: { refocus?: boolean }) => void
 
+// Help opened from a menu leads back to it
+const isInDialog = (element: Element | null) =>
+  Boolean(element?.closest?.('.scrim'))
+
+const opensElsewhere = (e, link: HTMLAnchorElement) =>
+  link.target === '_blank' || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey
+
 // A button with a box below it. A click outside, Escape, or moving on with Tab
-// closes the box, and so does close(), which its content is given.
+// closes the box, and so does close(), which its content is given. On a phone,
+// so does Back.
 export const Menu = ({
   label,
   children,
@@ -27,6 +37,8 @@ export const Menu = ({
   const root = useRef<HTMLSpanElement>(null)
   const button = useRef<HTMLButtonElement>(null)
   const box = useRef<HTMLDivElement>(null)
+  const isMobile = useIsMobile()
+  useBackToClose(isOpen && isMobile, () => setIsOpen(false))
 
   const close: Close = ({ refocus = false } = {}) => {
     setIsOpen(false)
@@ -38,7 +50,7 @@ export const Menu = ({
   useEffect(() => {
     if (!isOpen) return undefined
     const closeIfOutside = e => {
-      if (!root.current?.contains(e.target)) {
+      if (!root.current?.contains(e.target) && !isInDialog(e.target)) {
         close()
       }
     }
@@ -81,6 +93,21 @@ export const Menu = ({
     }
   }
 
+  const onBoxClickCapture = e => {
+    const link = e.target.closest('a[href]')
+    if (
+      link &&
+      !opensElsewhere(e, link) &&
+      leaveBoxes(() => {
+        link.click()
+        close()
+      })
+    ) {
+      e.preventDefault()
+      e.stopPropagation()
+    }
+  }
+
   // The header stays when a link leads to another page of the site
   const onBoxClick = e => {
     if (e.target.closest('a[href]')) {
@@ -88,8 +115,12 @@ export const Menu = ({
     }
   }
 
-  const onBlur = e => {
-    if (e.relatedTarget && !root.current.contains(e.relatedTarget)) {
+  const onBlur = ({ relatedTarget }) => {
+    if (
+      relatedTarget &&
+      !root.current.contains(relatedTarget) &&
+      !isInDialog(relatedTarget)
+    ) {
       close()
     }
   }
@@ -116,6 +147,7 @@ export const Menu = ({
         <div
           ref={box}
           className={`popover ${boxClass} ${side}`}
+          onClickCapture={onBoxClickCapture}
           onClick={onBoxClick}
         >
           {typeof children === 'function' ? children(close) : children}

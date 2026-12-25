@@ -209,6 +209,10 @@ img
     color: var(--text-primary)
     height: 32px
     padding: 0
+  // the arrow beside it is the field's own icon
+  select
+    appearance: none
+    -webkit-appearance: none
   // the list a select opens is drawn by the browser
   option
     background: var(--bg-card)
@@ -287,7 +291,9 @@ img
   bottom: 26px
   left: 50%
   transform: translateX(-50%)
-  max-width: calc(100vw - 32px)
+  width: max-content
+  max-width: min(440px, calc(100vw - 32px))
+  text-align: center
   background: var(--text-primary)
   color: var(--bg-primary)
   padding: 10px 18px

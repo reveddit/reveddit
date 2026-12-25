@@ -19,7 +19,8 @@ describe('where a look-up leads', () => {
       'old.reddit.com/u/some_name',
       'https://www.reveddit.com/y/some_name/',
     ]) {
-      expect(address(typed)).toBe('/y/some_name/?all=true')
+      expect(address(typed)).toBe('/y/some_name/')
+      expect(address(typed, { loadsAll: true })).toBe('/y/some_name/?all=true')
     }
   })
 
@@ -34,9 +35,7 @@ describe('where a look-up leads', () => {
     expect(address('https://www.reddit.com/r/gardening')).toBe(
       '/v/gardening/?localSort=num_comments'
     )
-    expect(address('r/gardening/comments')).toMatch(
-      /^\/v\/gardening\/comments\/\?removedby=/
-    )
+    expect(address('r/gardening/comments')).toBe('/v/gardening/comments/')
     expect(address('r/gardening/history')).toBe('/v/gardening/history')
   })
 
@@ -50,6 +49,9 @@ describe('where a look-up leads', () => {
       )
     ).toBe('/v/gardening/comments/abc123/_/def456/?context=3')
     expect(address('https://redd.it/abc123')).toBe('/abc123')
+    expect(address('https://www.reddit.com/comments/abc123/a_title/')).toBe(
+      '/comments/abc123/a_title/'
+    )
   })
 
   it("says why a link from Reddit's app can't be followed", () => {

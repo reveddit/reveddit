@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react'
+import React, { useContext, useState, useEffect, useRef } from 'react'
 import {
   ifNumParseInt,
   isCommentID,
@@ -19,7 +19,9 @@ import {
 } from 'state'
 import { kindsReverse, queryUserPage, EmptyUserPageResult } from 'api/reddit'
 import { getWaybackComments, WaybackStatus } from 'api/reveddit'
-import { Spin } from 'components/Misc'
+import ModalContext from 'contexts/modal'
+import { ItemLink } from 'components/common/ItemLinks'
+import { RESTORED_META } from 'components/common/RemovedBy'
 import { NewWindowLink } from 'components/ui/Links'
 import {
   copyFields,
@@ -28,22 +30,17 @@ import {
 } from 'data_processing/comments'
 import {
   createCommentTree,
+  getItemsInTree,
   ignoreArchiveErrors_comments,
 } from 'data_processing/thread'
-import { RestoreIcon } from 'components/common/svg'
 import { getAuth } from 'api/reddit/auth'
 import { redditLimiter } from 'api/common'
 import { getCommentsByThread as getPushshiftCommentsByThread } from 'api/pushshift'
 import { usePageType } from 'contexts/page'
 import { useTurnstile } from 'hooks/useTurnstile'
 
-// REPLACE: placeholders until the thread page is rebuilt
-const QuestionMarkModal: any = () => null
-const Help: any = ({ content }) => content
-const ModalWithButton: any = ({ children }) => children
-const buttonClasses = 'btn small'
-const unarchived_label_text = 'restored via user page'
-const EXCLUDE_UNARCHIVED_REGEX = '-"^\\[(removed|deleted)\\]$"'
+// What to search for to see only the comments whose words are here
+export const ONLY_WITH_WORDS = '-"^\\[(removed|deleted)\\]$"'
 
 const MAX_AUTHORS_NEARBY_BY_DATE = 25
 const MAX_AUTHORS_TO_SEARCH = 100
@@ -87,6 +84,7 @@ const addAuthorIfExists = (comment, set, alreadySearchedAuthors) => {
 export const unarchived_search_button_word = 'Restore'
 const unarchived_search_button_word_plus_all =
   unarchived_search_button_word + ' All'
+const unarchived_label_text = RESTORED_META.label
 const code_button = <code>{unarchived_search_button_word_plus_all}</code>
 export const unarchived_search_button_word_code = (
   <code>{unarchived_search_button_word}</code>
@@ -132,9 +130,9 @@ export const unarchived_search_help_content = (
       Clicking {unarchived_search_button_word_code} performs this search once
       for a group of users who have successfully commented in the thread. If
       there is no result after the first click, clicking more times may yield a
-      result. Clicking <code>author-focus</code>, <code>op-focus</code>, or{' '}
-      <code>preserve</code> automatically searches for missing comments from the
-      given author.
+      result. Clicking <code>Only this author</code>,{' '}
+      <code>Only the author's comments</code>, or <code>Save this link</code>{' '}
+      automatically searches for missing comments from the given author.
     </p>
     <p>
       Some new comments that can only be found on user pages may appear. This
@@ -146,23 +144,13 @@ export const unarchived_search_help_content = (
   </>
 )
 
-const search_comment_help = (
-  <Help
-    title={unarchived_search_button_word + ' Comment'}
-    content={unarchived_search_help_content}
-  />
-)
-
-const waybackMessages: Partial<Record<WaybackStatus, string>> = {
-  not_found: 'Not found on archive.org.',
+// These two are worth another try. Not finding it there is not the end yet.
+const waybackMessages: Partial<Record<WaybackStatus | 'searching', string>> = {
   timed_out:
     'Searching archive.org ran out of time. Click Restore to try again.',
   failed: "Searching archive.org didn't work. Click Restore to try again.",
 }
 
-const Wrap = ({ children }) => (
-  <div style={{ padding: '8px 0', minHeight: '25px' }}>{children}</div>
-)
 export const getAddUserMeta = (
   props,
   distance_input,
@@ -224,9 +212,30 @@ export const getAddUserMeta = (
   return { aug, distance }
 }
 
-const RestoreComment = props => {
+// What a removed comment says in place of its words, and the links that look
+// for them. Restore looks in archive.org, then on the pages of some people who
+// wrote in the thread. The next click goes on with others, until none are left.
+export interface Restore {
+  status: string
+  isSearching: boolean
+  // to look for them
+  links: ItemLink[]
+  // about the ones that can't be found
+  otherLinks: ItemLink[]
+}
+
+export const canBeRestored = comment =>
+  Boolean(
+    comment.removed &&
+    !comment.deleted &&
+    (commentIsRemoved(comment) || commentRemovedByReddit(comment))
+  )
+
+export const useRestore = (comment): Restore => {
   const global = useGlobalStore()
-  const _page_type = usePageType()
+  const page_type = usePageType()
+  const { openModal, closeModal } = useContext(ModalContext)
+  const { getToken } = useTurnstile()
   const [localLoading, setLocalLoading] = useState(false)
   const [meta, setMeta] = useState({ distance: 0, aug: null })
   const [searchAll, setSearchAll] = useState(false)
@@ -235,18 +244,15 @@ const RestoreComment = props => {
   const [waybackStatus, setWaybackStatus] = useState<
     WaybackStatus | 'searching'
   >()
+  const [hasSearched, setHasSearched] = useState(false)
   const waybackAutoSearchStarted = useRef(false)
-  const { getToken } = useTurnstile()
 
-  let searchButton: React.ReactNode
-  const { id, created_utc, score, controversiality, retrieved_on, link_id } =
-    props
+  const isNeeded = canBeRestored(comment)
+  const { id, created_utc, retrieved_on, link_id } = comment
   const {
     itemsLookup,
     alreadySearchedAuthors,
     threadPost,
-    itemsSortedByDate: _itemsSortedByDate,
-    add_user: _add_user,
     authors: globalAuthors,
     loading: globalLoading,
     items,
@@ -258,26 +264,26 @@ const RestoreComment = props => {
   } = global.state
 
   const loading = localLoading || globalLoading
-  const get_userPageSortAndTime_this = () =>
-    get_userPageSortAndTime({ created_utc, score, controversiality })
+  const { userPageSort, userPageTime } = get_userPageSortAndTime(comment)
   const isMounted = useRef(true)
   useEffect(() => {
+    isMounted.current = true
     return () => {
       isMounted.current = false
     }
   }, [])
-  const stopLocalLoading = async () => {
+  const stopLocalLoading = () => {
     if (isMounted.current) {
-      return setLocalLoading(false)
+      setLocalLoading(false)
+      setHasSearched(true)
     }
   }
 
   useEffect(() => {
-    if (!loading) {
-      const { userPageSort, userPageTime } = get_userPageSortAndTime_this()
+    if (isNeeded && !loading) {
       setMeta(
         getAddUserMeta(
-          props,
+          comment,
           meta.distance,
           userPageSort,
           userPageTime,
@@ -288,48 +294,53 @@ const RestoreComment = props => {
     // the result of this effect changes each time it runs b/c the output is used as input (distance)
     // it should only run once per comment per search
     // do not add 'add_user' as a dependency: it causes a separate state update
-  }, [JSON.stringify(alreadySearchedAuthors), globalLoading])
-  const removedByReddit = commentRemovedByReddit(props)
+  }, [isNeeded && JSON.stringify(alreadySearchedAuthors), globalLoading])
+  const removedByReddit = commentRemovedByReddit(comment)
   const countRemaining = ({ alreadySearchedAuthors }) =>
     removedByReddit
       ? 0
       : Object.keys(global.getState().authors).length -
         Object.keys(alreadySearchedAuthors).length
+  const targetNotFound = () =>
+    !itemsLookup[id] || commentIsRemoved(itemsLookup[id]) || removedByReddit
+
   useEffect(() => {
     let isCancelled = false
-    if (searchAll) {
-      const searchAllLoop = async () => {
-        const { userPageSort, userPageTime } = get_userPageSortAndTime_this()
-        let meta_var = meta
-        let numRemaining = countRemaining(global.getState())
-        setLocalLoading(true)
-        let needToSetSuccess = false
-        // either numRemaining > 0 or meta_var.aug.length() > 0 would be enough without the other.
-        // doing both in case to avoid bugs causing an infinite loop
-        while (!isCancelled && numRemaining > 0 && meta_var.aug.length() > 0) {
-          const state = await searchFromMeta(meta_var)
-          numRemaining = countRemaining(state)
-          meta_var = getAddUserMeta(
-            props,
-            meta_var.distance,
-            userPageSort,
-            userPageTime,
-            global.state
-          )
-          if (numRemaining > 0 && meta_var.aug.length() > 0) {
-            needToSetSuccess = true
-            await global.setLoading(state)
-          } else {
-            needToSetSuccess = false
-            global.setSuccess(state)
-          }
-        }
-        await stopLocalLoading()
-        if (needToSetSuccess) {
-          await global.setSuccess()
-        }
+    const searchAllLoop = async () => {
+      let meta_var = meta
+      let numRemaining = countRemaining(global.getState())
+      setLocalLoading(true)
+      // either numRemaining > 0 or meta_var.aug.length() > 0 would be enough without the other.
+      // doing both in case to avoid bugs causing an infinite loop
+      while (
+        !isCancelled &&
+        targetNotFound() &&
+        numRemaining > 0 &&
+        meta_var.aug.length() > 0
+      ) {
+        const state = await searchFromMeta(meta_var)
+        numRemaining = countRemaining(state)
+        meta_var = getAddUserMeta(
+          comment,
+          meta_var.distance,
+          userPageSort,
+          userPageTime,
+          global.getState()
+        )
+        // others wait until this one is done
+        await global.setLoading(state)
       }
+    }
+    if (searchAll) {
       searchAllLoop()
+        .catch(console.error)
+        .then(() => {
+          stopLocalLoading()
+          if (isMounted.current) {
+            setSearchAll(false)
+          }
+          return global.setSuccess()
+        })
     }
     return () => {
       isCancelled = true
@@ -337,8 +348,7 @@ const RestoreComment = props => {
   }, [searchAll])
 
   const searchFromMeta = async meta => {
-    const { alreadySearchedAuthors, add_user } = global.getState()
-    const { userPageSort, userPageTime } = get_userPageSortAndTime_this()
+    const { alreadySearchedAuthors, add_user, commentTree } = global.getState()
     const { authors, promises } = await meta.aug.query()
     const { user_comments, newComments } = (await Promise.all(promises).then(
       getUserCommentsForPost.bind(null, threadPost, itemsLookup)
@@ -355,11 +365,12 @@ const RestoreComment = props => {
         commentTree,
         userPageSort,
         userPageTime,
+        isPartOfThread: Boolean(initialFocusCommentID),
       })
     return {
       alreadySearchedAuthors,
       add_user: new_add_user || add_user,
-      commentTree: new_commentTree || commentTree,
+      ...(new_commentTree && { commentTree: new_commentTree }),
     }
   }
   const comment_age_in_seconds = now - created_utc
@@ -426,78 +437,85 @@ const RestoreComment = props => {
       add_user_on_page_load: add_user_on_page_load + 1, // triggers re-render
     }
   }
+  const searchArchive = async () => {
+    const { comments: pushshiftComments } = await getPushshiftCommentsByThread({
+      link_id: threadPost.id,
+      after: this_query_ps_after,
+      options: { timeout: 8000 },
+    }).catch(ignoreArchiveErrors_comments)
+    let new_ps_after = ps_after
+    for (const c of Object.values(pushshiftComments) as any[]) {
+      const currentCommentState = itemsLookup[c.id]
+      if (
+        !currentCommentState ||
+        (commentIsRemoved(currentCommentState) && !commentIsRemoved(c))
+      ) {
+        new_ps_after = global.get_updated_ps_after(this_query_ps_after)
+        break
+      }
+    }
+    setArchiveSearched(true)
+    // only need to update global state if new data was found.
+    if (new_ps_after == ps_after) {
+      return {}
+    }
+    // updateArchiveComments retrieves reddit comments, which is not necessary, but simplifies code
+    // b/c it reuses existing logic for state update and commentTree creation.
+    // Recreating commentTree b/c loading more archive comments may reveal more 'missing parent' IDs
+    const new_commentTree = await updateArchiveComments({
+      archiveComments: pushshiftComments,
+      itemsLookup,
+      items,
+      threadPost,
+      commentTree,
+      authors: globalAuthors,
+      isPartOfThread: Boolean(initialFocusCommentID),
+    })
+    return {
+      commentTree: new_commentTree || commentTree,
+      itemsLookup,
+      items,
+      authors: globalAuthors,
+      ps_after: new_ps_after,
+      add_user_on_page_load: add_user_on_page_load + 1, // triggers re-render
+    }
+  }
   const search = async () => {
-    let state = {}
-    await setLocalLoading(true)
-    const targetNotFound = () =>
-      !itemsLookup[id] || commentIsRemoved(itemsLookup[id]) || removedByReddit
-    // ! retrieved_on means it hasn't been looked up in the archive yet
-    if (canRunArchiveSearch) {
-      const { comments: pushshiftComments } =
-        await getPushshiftCommentsByThread({
-          link_id: threadPost.id,
-          after: this_query_ps_after,
-          options: { timeout: 8000 },
-        }).catch(ignoreArchiveErrors_comments)
-      let new_ps_after = ps_after
-      for (const c of Object.values(pushshiftComments) as any[]) {
-        const currentCommentState = itemsLookup[c.id]
-        if (
-          !currentCommentState ||
-          (commentIsRemoved(currentCommentState) && !commentIsRemoved(c))
-        ) {
-          new_ps_after = global.get_updated_ps_after(this_query_ps_after)
-          break
-        }
+    const state = {}
+    setLocalLoading(true)
+    try {
+      // ! retrieved_on means it hasn't been looked up in the archive yet
+      if (canRunArchiveSearch) {
+        Object.assign(state, await searchArchive())
       }
-      // only need to update global state if new data was found.
-      if (new_ps_after != ps_after) {
-        // updateArchiveComments retrieves reddit comments, which is not necessary, but simplifies code
-        // b/c it reuses existing logic for state update and commentTree creation.
-        // Recreating commentTree b/c loading more archive comments may reveal more 'missing parent' IDs
-        const new_commentTree = await updateArchiveComments({
-          archiveComments: pushshiftComments,
-          itemsLookup,
-          items,
-          threadPost,
-          commentTree,
-          authors: globalAuthors,
-        })
-        state = {
-          commentTree: new_commentTree || commentTree,
-          itemsLookup,
-          items,
-          authors: globalAuthors,
-          ps_after: new_ps_after,
-          add_user_on_page_load: add_user_on_page_load + 1, // triggers re-render
-        }
+      if (targetNotFound() && canRunWaybackSearch) {
+        Object.assign(state, await searchWayback())
       }
-      setArchiveSearched(true)
+      if (targetNotFound() && !removedByReddit && meta.aug) {
+        Object.assign(state, await searchFromMeta(meta))
+      }
+    } catch (error) {
+      console.error(error)
     }
-    if (targetNotFound() && canRunWaybackSearch) {
-      Object.assign(state, await searchWayback())
-    }
-    if (targetNotFound() && !removedByReddit) {
-      state = await searchFromMeta(meta)
-    }
-    await setLocalLoading(false)
+    stopLocalLoading()
     return global.setSuccess(state)
   }
   // When the page was loaded from this comment's link, search archive.org right away
   // instead of waiting for a click on Restore
   useEffect(() => {
     if (
+      isNeeded &&
       !globalLoading &&
       !waybackAutoSearchStarted.current &&
       id === initialFocusCommentID &&
       canRunWaybackSearch &&
-      (!itemsLookup[id] || commentIsRemoved(itemsLookup[id]) || removedByReddit)
+      targetNotFound()
     ) {
       waybackAutoSearchStarted.current = true
       const autoSearch = async () => {
         setLocalLoading(true)
         const state = await searchWayback()
-        await stopLocalLoading()
+        stopLocalLoading()
         if (Object.keys(state).length) {
           global.setSuccess(state)
         }
@@ -506,176 +524,126 @@ const RestoreComment = props => {
     }
   }, [globalLoading])
 
-  //states:
-  //  loading && needToFindAuthors (! aug) => show spin
-  //  loading && ! needToFindAuthors (aug)
-  //     hasAuthors => show spin
-  //     noAuthors => show spin (used to be "show nothing", but new logic may also search ps again)
-  //  ! loading && hasAuthors => show button
-  //  ! loading && noAuthors => show nothing
-  const numAuthorsRemaining = countRemaining({ alreadySearchedAuthors })
-  const waybackMessage =
-    waybackStatus && waybackMessages[waybackStatus] ? (
-      <div style={{ marginBottom: '8px' }}>
-        {waybackMessages[waybackStatus]}
-      </div>
-    ) : null
-  // Check for > 0 b/c globalAuthors is not populated until end of page load
-  const numAuthorsRemainingDiv =
-    numAuthorsRemaining > 0 ? (
-      <div style={{ marginTop: '10px' }}>
-        <span> ({numAuthorsRemaining.toLocaleString()} users left)</span>
-      </div>
-    ) : (
-      <></>
-    )
-  if (loading) {
-    const cancel = searchAll ? (
-      <a
-        className={buttonClasses}
-        style={{ marginLeft: '5px' }}
-        onClick={() => setSearchAll(false)}
-      >
-        cancel
-      </a>
-    ) : (
-      <></>
-    )
-    //    if (! meta.aug || meta.aug.length()) {
-    searchButton = (
-      <Wrap>
-        {waybackStatus === 'searching' ? (
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <Spin width="20px" />
-            <span>Searching archive.org…</span>
-          </div>
-        ) : (
-          <Spin width="20px" />
-        )}
-        {cancel}
-        {numAuthorsRemainingDiv}
-      </Wrap>
-    )
-    //    }
-  } else if (
-    (meta.aug?.length() && numAuthorsRemaining && !removedByReddit) ||
-    canRunArchiveSearch ||
-    canRunWaybackSearch
-  ) {
-    searchButton = (
-      <Wrap>
-        {waybackMessage}
-        <div>
-          <a className={buttonClasses} onClick={search}>
-            <RestoreIcon /> {unarchived_search_button_word}
-          </a>
-          <QuestionMarkModal
-            modalContent={{ content: search_comment_help }}
-            fill="white"
-          />
-        </div>
-        <div style={{ marginTop: '10px' }}>
-          {numAuthorsRemaining ? (
-            <>
-              <>{numAuthorsRemainingDiv}</>
-              <BodyButton>
-                <ModalWithButton
-                  text={unarchived_search_button_word_plus_all}
-                  title="WARNING"
-                  buttonText={unarchived_search_button_word_plus_all}
-                  buttonFn={() => setSearchAll(true)}
-                >
-                  <>
-                    <p>
-                      {code_button} searches every known commenter's last 100
-                      comments for this comment. It may use excessive bandwidth.
-                      Estimated usage for {numAuthorsRemaining} user queries:
-                    </p>
-                    <ul>
-                      <li>{formatBytes(30720 * numAuthorsRemaining)}</li>
-                    </ul>
-                    {comment_age_in_seconds > ONE_MONTH_IN_SECONDS ? (
-                      <p>
-                        This comment is{' '}
-                        {getPrettyTimeLength(comment_age_in_seconds)} old. It
-                        may not be recoverable if it is no longer among the
-                        author's most recent 100 comments.
-                      </p>
-                    ) : (
-                      <></>
-                    )}
-                    <p>
-                      {initialFocusCommentID ? (
-                        <>
-                          This page was loaded through a comment's direct link.
-                          Loading the{' '}
-                          <a
-                            href={
-                              window.location.pathname.split('/', 6).join('/') +
-                              '/' +
-                              window.location.search +
-                              '#t1_' +
-                              id
-                            }
-                          >
-                            full comments page
-                          </a>{' '}
-                          first may yield more results.{' '}
-                        </>
-                      ) : (
-                        <></>
-                      )}
-                      To continue, click {code_button}.
-                    </p>
-                  </>
-                </ModalWithButton>
-              </BodyButton>
-            </>
-          ) : (
-            <></>
-          )}
-          <HideUnarchivedComments />
-        </div>
-      </Wrap>
-    )
-  } else {
-    searchButton = (
-      <>
-        {waybackMessage}
-        <HideUnarchivedComments />
-      </>
-    )
+  if (!isNeeded) {
+    return { status: '', isSearching: false, links: [], otherLinks: [] }
   }
-  return searchButton
+
+  const numLeft = countRemaining({ alreadySearchedAuthors })
+  const usersLeft = `${numLeft.toLocaleString('en-US')} user${numLeft === 1 ? '' : 's'} left`
+  const canSearchUsers =
+    Boolean(meta.aug?.length()) && numLeft > 0 && !removedByReddit
+  const canSearch = canSearchUsers || canRunArchiveSearch || canRunWaybackSearch
+
+  const getStatus = () => {
+    if (waybackStatus === 'searching') {
+      return 'Searching archive.org'
+    }
+    if (localLoading) {
+      return numLeft > 0
+        ? `Looking for its words, ${usersLeft}`
+        : 'Looking for its words'
+    }
+    if (waybackMessages[waybackStatus]) {
+      return waybackMessages[waybackStatus]
+    }
+    if (hasSearched) {
+      return canSearchUsers
+        ? `No copy found so far, ${usersLeft}`
+        : 'No copy found'
+    }
+    return ''
+  }
+
+  const askToSearchAll = () =>
+    openModal({
+      title: unarchived_search_button_word_plus_all,
+      content: (
+        <RestoreAllWarning
+          {...{ id, numLeft }}
+          age={comment_age_in_seconds}
+          start={() => {
+            closeModal()
+            setSearchAll(true)
+          }}
+        />
+      ),
+    })
+
+  const links: ItemLink[] = []
+  if (searchAll) {
+    links.push({ text: 'Cancel', onClick: () => setSearchAll(false) })
+  } else if (canSearch || localLoading) {
+    links.push({
+      text: unarchived_search_button_word,
+      onClick: search,
+      disabled: loading,
+    })
+  }
+  if (canSearchUsers && !searchAll) {
+    links.push({
+      text: `${unarchived_search_button_word_plus_all} (${usersLeft})`,
+      onClick: askToSearchAll,
+      disabled: loading,
+    })
+  }
+  const otherLinks: ItemLink[] = [
+    {
+      text: 'Hide Unarchived',
+      onClick: () =>
+        global.selection_update('keywords', ONLY_WITH_WORDS, page_type),
+    },
+  ]
+  if (canSearch) {
+    otherLinks.push({
+      text: `What does ${unarchived_search_button_word} do?`,
+      onClick: () =>
+        openModal({
+          title: unarchived_search_button_word + ' Comment',
+          content: unarchived_search_help_content,
+        }),
+    })
+  }
+  return { status: getStatus(), isSearching: localLoading, links, otherLinks }
 }
 
-export const HideUnarchivedComments = () => {
-  const global = useGlobalStore()
-  const page_type = usePageType()
+const RestoreAllWarning = ({ id, numLeft, age, start }) => {
+  const { initialFocusCommentID } = useGlobalStore().state
+  const { pathname, search } = window.location
   return (
-    <BodyButton>
-      <a
-        className="pointer"
-        onClick={() => {
-          global.selection_update(
-            'keywords',
-            EXCLUDE_UNARCHIVED_REGEX,
-            page_type
-          )
-        }}
-      >
-        Hide Unarchived
-      </a>
-    </BodyButton>
-  )
-}
-
-//currently expects 1 child. use React.Children.map if a group is needed
-const BodyButton = ({ children }) => {
-  return (
-    <code style={{ marginRight: '10px', wordBreak: 'break-all' }}>
-      {children}
-    </code>
+    <>
+      <p>
+        {code_button} searches every known commenter's last 100 comments for
+        this comment. It may use excessive bandwidth. Estimated usage for{' '}
+        {numLeft} user queries:
+      </p>
+      <ul>
+        <li>{formatBytes(30720 * numLeft)}</li>
+      </ul>
+      {age > ONE_MONTH_IN_SECONDS && (
+        <p>
+          This comment is {getPrettyTimeLength(age)} old. It may not be
+          recoverable if it is no longer among the author's most recent 100
+          comments.
+        </p>
+      )}
+      <p>
+        {initialFocusCommentID && (
+          <>
+            This page was loaded through a comment's direct link. Loading the{' '}
+            <a href={`${pathname.split('/', 6).join('/')}/${search}#t1_${id}`}>
+              full comments page
+            </a>{' '}
+            first may yield more results.{' '}
+          </>
+        )}
+        To continue, click {code_button}.
+      </p>
+      <p>
+        <button type="button" className="btn main" onClick={start}>
+          {unarchived_search_button_word_plus_all}
+        </button>
+      </p>
+    </>
   )
 }
 
@@ -783,7 +751,7 @@ export class AddUserItem {
       limit: this.limit || 100,
     }).catch(_e => {
       console.error('USER PAGE LOOKUP FAILED:', this.author || '[]')
-      return EmptyUserPageResult
+      return { ...EmptyUserPageResult, isFailure: true }
     })
   }
   toString() {
@@ -882,6 +850,7 @@ export const addUserComments = (user_comments, commentsLookup) => {
         copyFields(addUserFields, user_comment, comment)
       }
     } else {
+      user_comment.is_unconfirmed = true
       commentsLookup[user_comment.id] = user_comment
       changed.push(user_comment)
       changedAuthors[user_comment.author] = user_comment
@@ -997,31 +966,36 @@ const updateArchiveComments = async ({
   threadPost,
   commentTree,
   authors = {},
+  isPartOfThread,
 }) => {
-  let new_commentTree
-  if (Object.keys(archiveComments).length) {
-    const combinedComments =
-      await retrieveRedditComments_and_combineWithPushshiftComments(
-        archiveComments
-      )
-    for (const comment of Object.values(combinedComments)) {
-      itemsLookup[comment.id] = comment
-      if (!itemsLookup[comment.id]) {
-        items.push(comment)
-      }
-      authors[comment.author] = comment.author_fullname
-    }
-    //itemsSortedByDate could also be resorted here to get accurate time summary
-    //but it's not worth the cost for large threads
-    const rootCommentID = window.location.pathname.split('/')[6]
-      ? commentTree[0].id
-      : undefined
-    new_commentTree = createCommentTree(
-      threadPost.id,
-      rootCommentID,
-      itemsLookup
-    )[0]
+  if (!Object.keys(archiveComments).length) {
+    return undefined
   }
+  const combinedComments =
+    await retrieveRedditComments_and_combineWithPushshiftComments(
+      archiveComments
+    ).catch(error => {
+      // Those from their authors' pages are in itemsLookup already. Whether
+      // they were removed stays unknown.
+      console.warn('Reddit did not look up comments by ID', error)
+      return {}
+    })
+  for (const comment of Object.values(combinedComments)) {
+    delete comment.is_unconfirmed
+    itemsLookup[comment.id] = comment
+    authors[comment.author] = comment.author_fullname
+  }
+  //itemsSortedByDate could also be resorted here to get accurate time summary
+  //but it's not worth the cost for large threads
+  const [new_commentTree] = createCommentTree(
+    threadPost.id,
+    isPartOfThread ? commentTree[0]?.id : undefined,
+    itemsLookup
+  )
+  const listed = new Set(items.map(({ id }) => id))
+  items.push(
+    ...getItemsInTree(new_commentTree).filter(({ id }) => !listed.has(id))
+  )
   return new_commentTree
 }
 
@@ -1035,6 +1009,7 @@ export const addUserComments_updateURL_createTreeIfNeeded = async ({
   commentTree,
   userPageSort,
   userPageTime,
+  isPartOfThread,
 }) => {
   const { new_add_user } = addUserComments_and_updateURL(
     user_comments,
@@ -1049,8 +1024,7 @@ export const addUserComments_updateURL_createTreeIfNeeded = async ({
     items,
     threadPost,
     commentTree,
+    isPartOfThread,
   })
   return { new_add_user, new_commentTree }
 }
-
-export default RestoreComment
