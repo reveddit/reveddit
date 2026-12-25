@@ -1,6 +1,6 @@
 # Checks and mockup for the new look
 
-For this branch only. Delete this folder before the branch is merged. What is left to do is in HANDOVER.md.
+For this branch only. Delete this folder before the branch is merged. What is left to do is in HANDOVER.md, and the plan for the extension's 0.0.6.6 in PLAN-6.6.md.
 
 ## Run it
 

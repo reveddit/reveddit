@@ -17,7 +17,7 @@ Checked, with invented data and no request to Reddit:
 
 What the checks still list, and why it stays:
 
-- axe, `link-in-text-block`: links in running text differ from it by color alone, as in the mockup. An underline would change the look, so it is the owner's choice.
+- axe, `link-in-text-block`: links in running text differ from it by color alone, as in the mockup. An underline is now a choice on the picks page (r5-links).
 - axe, `label-content-name-mismatch`: the demo's button says "1 minute 20" to a screen reader and shows "1:20".
 - `thread-use.mjs`, "help": looks for a button that a laptop doesn't show. The help itself opens ("label", "what happened").
 
@@ -27,28 +27,30 @@ Left as they are, on purpose: the age and karma of an account only beside names 
 
 Two cases the site gets wrong:
 
-- A moderator sees marks on someone else's page for what was removed in their own subreddits, and the site takes that page for their own. It has to wait for the extension's next version.
-- With an API key and the extension both, a user page is read with the key, as before this branch. The key can't see what was removed from one's own account, so one's own page counts only posts and says "someone else's comments". Reading user pages through the extension first would fix it (`getHost` in `api/reddit/index.ts`). That changes where requests go, so ask first.
+- A moderator sees marks on someone else's page for what was removed in their own subreddits, and the site takes that page for their own. PLAN-6.6.md, steps 1 and 2.
+- With an API key and the extension both, a user page is read with the key, as before this branch. The key can't see what was removed from one's own account, so one's own page counts only posts and says "someone else's comments". The owner agreed to plan the fix for the extension's 0.0.6.6: PLAN-6.6.md, steps 1 and 2. Not built, and not approved for building yet.
 
 ## Then
 
-- Delete this folder last, and only when the owner says so.
+- Delete this folder last, and only when the owner says so. Move PLAN-6.6.md first.
 
 ## Picks
 
 Artifact 6df94435-4518-423d-86f9-64087dfb0d02, collections `picks`, `audit`, `answers`. Never change the entries there. Read them again before finishing. Unanswered so far:
 
-- `picks` r4-ban and r4-tell: what one's own page and the extension say when an account is shadowbanned. Build nothing of it until picked. It needs the extension's next version.
+- `picks` r5-links: links inside text by color only (a, as built) or underlined (b). For b, underline links in `.article` p, li, dd and `.state-row span`, `.words`, `.empty-box p`, `.why-text`, `.comment-body`, `.needs-extension .actions span` and `.home-page .act span`, but not buttons or footnote numbers. Names, subreddits, titles and menus stay.
 - `audit` t3-restore, t3-preserve, t3-what, t3-shadow, t3-words, t3-unknown, t3-limits, t4-deleted: yes means the new help text (`mock/help-texts.js`; t4-deleted, for the F.A.Q.'s "Does Reveddit show user-deleted content?": "Reddit overwrites the titles and links of posts about three months after their authors deleted them. Reveddit used to fill them in from an archive, and can't any more."). Otherwise today's text stays.
-- `answers` marks3, edge3.
+- `answers` marks3 (decides step 4 of PLAN-6.6.md), edge3.
+
+Picked on December 25, for the extension's 0.0.6.6: r4-ban a and r4-tell b (PLAN-6.6.md, step 3).
 
 ## Rules
 
 Mockups before anything new: ask before changing how something looks. Red only for removals, and removals always red. No em-dashes, plain words, "subreddit" and not "community". Explain Reddit, don't villainize it. No added requests to Reddit, except the button that looks for replies under removed comments. One list, one order. No notes on one's own page, one line on others'. Nothing dropped silently. Never open reddit.com. "Awaiting moderator approval" only where Reddit says so.
 
-## Still owed in the final reply
+## Told the owner already
 
-- Two choices about shadowbans to pick. The extension can tell for one's own account, the site alone can't.
+- The extension can tell a shadowban for one's own account, the site alone can't.
 - "marks": the extension's next version would hand the site three things it already knows, without new requests: one's own removed words, which comments are collapsed for others, and that the page is one's own.
 - The two swapped shadowban links were in the F.A.Q. under "What is a shadowban?". They are fixed.
 - Edge installs from Chrome's store only after "Allow extensions from other stores" is switched on.

@@ -433,3 +433,5 @@ mark { background: #ffe08a; color: #1a1b1e; border-radius: 3px; padding: 0 1px }
 .veil.ban p { max-width: 58ch } .veil.ban .sm3 { margin-top: 10px; font-size: 14px }
 .bana { font-size: 14px; font-weight: 600; color: var(--text); text-decoration: underline; text-underline-offset: 3px } .veil.ban .bana { margin-top: 16px }
 .banb { border: 1px solid var(--redline); border-radius: 12px; padding: 16px 18px; display: flex; gap: 14px; margin-bottom: 20px } .banb > .i { width: 24px; height: 24px; margin-top: 1px; flex: none } .banb b { font-size: 17px } .banb p { margin: 4px 0 0; font-size: 14.5px; max-width: 78ch; text-wrap: pretty } .banb p.sm { font-size: 13.5px; margin-top: 6px } .banb .go2 { margin-top: 12px; display: flex; align-items: center; gap: 16px; justify-content: flex-start }
+/* links inside text, underlined (r5-links b) */
+.und-b :is(.qa .in, .chg dd, .chg p, .veil p, .veil li) a:not(.b, :has(> sup)) { text-decoration: underline; text-underline-offset: 3px }

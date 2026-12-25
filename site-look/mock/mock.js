@@ -556,7 +556,7 @@ const pages = { copy: copyPage, cases: casesPage, lines: linesPage, names: names
 /* ---------- drawing ---------- */
 function render() {
   root.dataset.theme = F.theme
-  document.body.className = ['head', 'btn', 'strip', 'filt', 'sheet', 'show', 'card', 'links', 'note', 'w', 'post', 'del', 'icons', 'names', 'look', 'r2'].map(k => k + '-' + (F[k] || 'no')).join(' ')
+  document.body.className = ['head', 'btn', 'strip', 'filt', 'sheet', 'show', 'card', 'links', 'note', 'w', 'post', 'del', 'icons', 'names', 'look', 'r2', 'und'].map(k => k + '-' + (F[k] || 'no')).join(' ')
   const bare = ['buttons', 'strips', 'og', 'share', 'icons', 'names', 'pins', 'cases', 'lines', 'copy'].includes(F.page)
   if (F.del === 'b') { root.style.setProperty('--delbg', F.theme === 'dark' ? '#2a2c31' : '#f0f2f5'); root.style.setProperty('--delline', F.theme === 'dark' ? '#6b7079' : '#98a1ab'); root.style.setProperty('--delt', 'var(--text2)'); root.style.setProperty('--deltag', F.theme === 'dark' ? '#6b7079' : '#626a75') }
   else if (F.del === 't') { root.style.setProperty('--delbg', F.theme === 'dark' ? 'rgb(33,77,149)' : 'rgb(219,234,254)'); root.style.setProperty('--delline', F.theme === 'dark' ? '#4c6ef5' : '#1971c2'); root.style.setProperty('--delt', F.theme === 'dark' ? '#cfe0ff' : '#1b4d86') }
