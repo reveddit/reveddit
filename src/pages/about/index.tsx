@@ -4,6 +4,7 @@ import BlankUser from 'components/BlankUser'
 import Comment from 'components/comment/Comment'
 import Time from 'components/common/Time'
 import { getWhatPeopleSay } from 'api/reveddit'
+import { useExtensionStatus } from 'api/reddit/extensionStatus'
 import {
   itemIsRemovedOrDeleted,
   PATH_STR_USER,
@@ -293,6 +294,7 @@ const news = [
 const sub = '<sub>'
 const About = ({ ...props }) => {
   const global = useGlobalStore()
+  const hasExtension = useExtensionStatus() === 'running'
   const url = new URL(window.location.href)
   const hashIsSay = url.hash.match(/^#say/)
   const initialIndex =
@@ -394,9 +396,17 @@ const About = ({ ...props }) => {
     <InternalPage props={props}>
       <ExtensionHero />
       <div className="rt-lookup">
+        {/* User pages can't show removed comments without the extension, so
+            names are offered only with it. A typed name works either way. */}
         <BlankUser
-          message={<>Look up a subreddit or a Reddit thread:</>}
-          placeholder="r/subreddit or link"
+          message={
+            hasExtension
+              ? 'Look up a user, subreddit or thread:'
+              : 'Look up a subreddit or a Reddit thread:'
+          }
+          placeholder={
+            hasExtension ? 'u/name, r/subreddit or link' : 'r/subreddit or link'
+          }
           showRandom={false}
           autoFocus={false}
           bottomMessage={<></>}
