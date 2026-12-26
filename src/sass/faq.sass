@@ -82,6 +82,7 @@
 
   // ---- one question ----
   details
+    position: relative
     border: 1px solid var(--border)
     border-radius: 11px
     background: var(--bg-card)
@@ -93,7 +94,7 @@
     list-style: none
     cursor: pointer
     display: flex
-    align-items: center
+    align-items: flex-start
     gap: 12px
     min-height: 48px
     padding: 12px 15px
@@ -102,22 +103,29 @@
       display: none
     &:hover .icon
       color: var(--text-primary)
+    // on the question's first line, as the link beside it
     .icon
-      margin-left: auto
+      margin: 2px 0 0 auto
       flex: none
       color: var(--text-muted)
   h3
     font-size: 15.5px
     line-height: 1.45
     font-weight: 600
+    // room for the link, also while there is none, so that opening an answer
+    // doesn't break its question anew
+    margin-right: 28px
   .inside
     padding: 0 15px 13px
     font-size: 15px
     line-height: 1.6
     overflow-wrap: anywhere
-    // the icon starts where the words do
+    // up on the question's line, left of its arrow, and its word left of it
     > .copy-link
-      margin: 4px 0 -6px -9px
+      position: absolute
+      top: 5px
+      right: 39px
+      flex-direction: row-reverse
 
   // ---- an answer ----
   .words

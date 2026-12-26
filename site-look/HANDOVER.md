@@ -37,7 +37,7 @@ Artifact 6df94435-4518-423d-86f9-64087dfb0d02, collections `picks`, `audit`, `an
 
 Three links of the old F.A.Q. went with the passages they were in, and stay out (the owner's decision): r/pushshift `jplcs1`, `/pgzf7g` and `/qgajxq`. All its other links to Reddit are still there, and must stay: the owner collected them by hand.
 
-An answer in the F.A.Q. ends with only the link icon, which says "Copied" beside itself for a moment (asked in the chat; the mock still has the words).
+An open answer in the F.A.Q. has only the link icon, on the line of its question, which says "Copied" beside itself for a moment (both asked in the chat; the mock still has the words, at the end).
 
 A click on "Look for replies under removed comments" shows everything that is harder to see, with nothing left to unfold, and a label names both the parent and the post when both are gone (asked in the chat). A parent that only its author deleted is said beside a removed post, not listed by itself.
 

@@ -61,11 +61,13 @@ const Fold = memo(
           <Icon name="down" />
         </summary>
         <div className="inside">
-          <div className="words">{content}</div>
+          {/* It leads to the question, so it stands on its line. Not inside the
+              summary: that is a button already. */}
           <CopyLinkIcon
             path={`/about/faq/#${id}`}
             label="Copy a link to this answer"
           />
+          <div className="words">{content}</div>
         </div>
       </details>
     )
