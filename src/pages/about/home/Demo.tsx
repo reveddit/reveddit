@@ -74,9 +74,42 @@ const TRANSCRIPT = (
   </ol>
 )
 
+const sizeOf = (element: Element) => element.getBoundingClientRect()
+
+// The video is taller than the picture (less tall on a phone). It grows out of
+// it while the picture fades, and what stands below moves along. This takes the
+// measures while the picture is there, and what it returns does the growing
+const growFrom = (section: HTMLElement) => {
+  const { height } = sizeOf(section)
+  const picture = section.querySelector('.picture')
+  const was = sizeOf(picture)
+  return () => {
+    const timing = { duration: 400, easing: 'cubic-bezier(0.3, 0, 0.2, 1)' }
+    const [video, ...below] = section.querySelector('.film').children
+    const is = sizeOf(video)
+    const shape = {
+      height: [`${was.height}px`, `${is.height}px`],
+      // in a low window it's narrower, too
+      width: [`${was.width}px`, `${is.width}px`],
+      marginLeft: [`${(is.width - was.width) / 2}px`, '0px'],
+    }
+    section.animate(
+      { height: [`${height}px`, `${sizeOf(section).height}px`] },
+      timing
+    )
+    video.animate({ ...shape, objectFit: ['cover', 'cover'] }, timing)
+    below.forEach(part => part.animate({ opacity: [0, 1] }, timing))
+    const copy = picture.cloneNode(true) as Element
+    video.before(copy)
+    copy.animate({ ...shape, opacity: [1, 0] }, timing).onfinish = () =>
+      copy.remove()
+  }
+}
+
 // A picture with its button below. A click on either puts the video in the picture's place
 export const Demo = () => {
   const [isOpen, setIsOpen] = useState(false)
+  const section = useRef<HTMLElement>(null)
   const box = useRef<HTMLDivElement>(null)
   const button = useRef<HTMLButtonElement>(null)
   const video = useRef<HTMLVideoElement>(null)
@@ -84,17 +117,25 @@ export const Demo = () => {
 
   const play = () => {
     const wasOnButton = document.activeElement === button.current
+    const grow = growFrom(section.current)
     // it has to be there within the click, or the browser won't play it
     flushSync(() => setIsOpen(true))
     // blocked or not loaded: its own controls are there to try again
     video.current.play().catch(() => {})
     // the button is gone, so whoever was on it goes on at the video
     if (wasOnButton) video.current.focus({ preventScroll: true })
-    box.current.scrollIntoView({ block: 'nearest' })
+    const isStill = window.matchMedia(
+      '(prefers-reduced-motion: reduce)'
+    ).matches
+    box.current.scrollIntoView({
+      block: 'nearest',
+      behavior: isStill ? 'auto' : 'smooth',
+    })
+    if (!isStill) grow()
   }
 
   return (
-    <section className="demo">
+    <section className="demo" ref={section}>
       {!isOpen && (
         <>
           {/* for the mouse and for touch, the button is there for everyone */}
@@ -128,9 +169,9 @@ export const Demo = () => {
           preload="none"
           width="1920"
           height="1080"
-          poster={POSTER_SRC}
           aria-label="Reveddit Real-Time in 80 seconds"
           aria-describedby="demo-note"
+          // no poster: the picture is there before, and one would flash up in between
         >
           <source src={VIDEO_SRC} type="video/mp4" />
           <a href={VIDEO_SRC}>Download the video (MP4, 11 MB)</a>

@@ -58,12 +58,19 @@
   border-radius: 18px
   border: 1px solid var(--border)
   overflow: hidden
+  // the sea gets deeper when the picture grows
+  display: flex
+  flex-direction: column
+  height: 100%
+  > *
+    flex: none
   .sky
     padding: 24px 28px 46px
     background: linear-gradient(#17191d, #1d2126)
     :root[data-theme='light'] &
       background: linear-gradient(#f7fafc, #eaf2f9)
   .sea
+    flex: 1 0 auto
     position: relative
     padding: 20px 28px 14px
     background: linear-gradient(#0f5aa9, #0a3768 55%, #082a50)
@@ -167,6 +174,10 @@
     max-width: max(300px, calc((100vh - 190px) * 16 / 9))
     margin: 0 auto
     scroll-margin: 14px
+    // over the video while it fades, where it also catches the second click of a double one
+    .picture
+      position: absolute
+      z-index: 1
   video
     display: block
     width: 100%
