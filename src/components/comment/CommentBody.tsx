@@ -22,11 +22,16 @@ const CommentBody = ({
   const page_type = usePageType()
   // some older archived comments have no name
   const name = comment.name || `t1_${comment.id}`
-  // Only a removal by moderators or Reddit, never its author's deletion, and
-  // only on the pages the extension answers
+  // Only a removal by moderators or Reddit, never its author's deletion, only
+  // on the pages the extension answers, and not where one's own words show
   const hasLocalCopy = useHasLocalCopy(
     name,
-    Boolean(comment.removed && !comment.deleted && COPY_PAGES.has(page_type))
+    Boolean(
+      comment.removed &&
+      !comment.deleted &&
+      !comment.reveddit_own_body &&
+      COPY_PAGES.has(page_type)
+    )
   )
   return (
     <div className="comment-body words-of-item">

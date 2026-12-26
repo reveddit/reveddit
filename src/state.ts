@@ -102,7 +102,6 @@ export interface GlobalState {
   selfposts: boolean
   itemsLookup: Record<string, RedditItem>
   commentTree: any[]
-  itemsSortedByDate: RedditItem[]
   initialFocusCommentID: string
   commentParentsAndPosts: Record<string, any>
   userCommentsByPost: Record<string, any[]>
@@ -120,7 +119,6 @@ export interface GlobalState {
   author_fullnames: Record<string, any>
   archiveTimes: any
   add_user: string
-  alreadySearchedAuthors: Record<string, boolean>
   all: boolean
   oldestTimestamp: number | undefined
   newestTimestamp: number | undefined
@@ -522,7 +520,6 @@ const initialState: GlobalState = {
   selfposts: true,
   itemsLookup: {},
   commentTree: [],
-  itemsSortedByDate: [],
   initialFocusCommentID: '',
   commentParentsAndPosts: {},
   userCommentsByPost: {},
@@ -537,7 +534,6 @@ const initialState: GlobalState = {
   author_fullnames: {},
   archiveTimes: null,
   add_user: '',
-  alreadySearchedAuthors: {},
   all: false,
   oldestTimestamp: undefined,
   newestTimestamp: undefined,

@@ -246,26 +246,9 @@ export const USER_DELETED_BUT_FIRST_REMOVED_BY = {
   legal_operations: 'Removed by Reddit',
 }
 
-export const preserve_desc = (
-  <>
-    <b>Save this link:</b> This attempts to lookup and store the location of the
-    comment in the URL and copies the new URL to the clipboard. If the lookup
-    succeeds and the comment is later removed by a moderator, or if the archive
-    becomes unavailable, then it can be viewed with this URL.
-    <br />
-    <br />
-    The lookup succeeds if the comment can be found in the user's most recent
-    100 comments. Otherwise, it may be found via the context link on their
-    reveddit user page.
-  </>
-)
 const TEMPORARILY_VISIBLE = 'Temporarily visible'
-const temporarilyVisibleUntil = (
-  <>
-    here until it falls out of the most recent mod log items. To save it, click{' '}
-    {preserve_desc}
-  </>
-)
+const temporarilyVisibleUntil =
+  'here until it falls out of the most recent mod log items.'
 
 const ModlogDetails = ({ modlog, text, created_utc, only_in_log = false }) => {
   const when = only_in_log

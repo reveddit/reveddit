@@ -37,19 +37,20 @@ export const iOS_shortcut_link = (
   </a>
 )
 
+// Where this browser gets an add-on. Edge has a store of its own, and gets from
+// Chrome's what isn't in it.
+const getStoreAddress = (extensionID): string | undefined => {
+  const addresses = ext_urls[extensionID]
+  return addresses?.[browserStore] || (isEdge ? addresses?.c : undefined)
+}
+
 export const ExtensionLink = ({ extensionID = 'rt' }) => {
-  const extensionMeta = ext_urls[extensionID]
-  if (isChrome) {
-    return (
-      <NewWindowLink href={extensionMeta.c}>{extensionMeta.n}</NewWindowLink>
-    )
-  } else if (isFirefox) {
-    return (
-      <NewWindowLink href={extensionMeta.f}>{extensionMeta.n}</NewWindowLink>
-    )
-  }
-  return (
-    <LinkWithCloseModal to="/add-ons/">{extensionMeta.n}</LinkWithCloseModal>
+  const address = getStoreAddress(extensionID)
+  const { n: name } = ext_urls[extensionID]
+  return address ? (
+    <NewWindowLink href={address}>{name}</NewWindowLink>
+  ) : (
+    <LinkWithCloseModal to="/add-ons/">{name}</LinkWithCloseModal>
   )
 }
 
@@ -106,20 +107,9 @@ export const InstallLinks = () => {
   )
 }
 
-const getExtensionURL = (extCode = 'rt') => {
-  if (extCode in ext_urls) {
-    if (isChrome) {
-      return ext_urls[extCode].c
-    } else if (isFirefox) {
-      return ext_urls[extCode].f
-    }
-  }
-  return '/add-ons/'
-}
-
 export const ExtensionRedirect = ({ extCode = 'rt' }) => {
   useEffect(() => {
-    window.location.replace(getExtensionURL(extCode))
+    window.location.replace(getStoreAddress(extCode) || '/add-ons/')
   }, [])
   return null
 }

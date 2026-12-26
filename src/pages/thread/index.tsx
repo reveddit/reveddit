@@ -262,7 +262,7 @@ const Thread = withFetch(({ filters }) => {
   const { state } = useGlobalStore()
   const { subreddit, commentID } = useParams()
   const { threadPost, loading, error } = state
-  // Restore loads things too, long after the page did
+  // Links under a comment load things too, long after the page did
   const [hasLoaded, setHasLoaded] = useState(false)
   const isThere = Boolean(threadPost.id)
   useJumpToLinked()

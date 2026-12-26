@@ -43,7 +43,6 @@ export const getRevdditMissingComments = async (subreddit, global) => {
           combinedComments_array.sort(sortCreatedAsc)
           return global.returnSuccess({
             items: combinedComments_array,
-            itemsSortedByDate: combinedComments_array,
             paginationMeta: missingCommentsMeta,
           })
         }

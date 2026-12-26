@@ -54,12 +54,13 @@ export const comment = (i, over = {}) => {
 }
 export const listing = (kind, items, after = null) => ({ kind: 'Listing', data: { after, before: null, dist: items.length, modhash: '', geo_filter: '', children: items.map(d => ({ kind: d.name.slice(0, 2), data: d })) } })
 
-export const userItems = (user, own) => {
+// asOwner: since 0.0.6.6, what only they see of it, on a page that asks for their own list
+export const userItems = (user, own, asOwner) => {
   const out = []
   for (let i = 0; i < 24; i++) {
-    if (i % 6 === 5) out.push(post(i, { author: user, title: titles[(i / 6 | 0) % titles.length] + ' (made up)', ...(i === 11 ? { removed_by_category: 'moderator', is_robot_indexable: false } : {}) }))
+    if (i % 6 === 5) out.push(post(i, { author: user, title: titles[(i / 6 | 0) % titles.length] + ' (made up)', ...(i === 11 ? { removed_by_category: 'moderator', is_robot_indexable: false, ...(asOwner && { is_self: true, selftext: '[removed]', reveddit_own_selftext: 'The words of my own removed post' }) } : {}) }))
     // The bridge rewrites the comments the extension found removed, on the visitor's own profile only
-    else out.push(comment(i, { author: user, ...(own && (i === 2 || i === 9) ? { body: '[removed]', author: '[deleted]', body_html: '&lt;div class="md"&gt;&lt;p&gt;[removed]&lt;/p&gt;\\n&lt;/div&gt;' } : {}) }))
+    else out.push(comment(i, { author: user, ...(own && (i === 2 || i === 9) ? { body: '[removed]', author: '[deleted]', body_html: '&lt;div class="md"&gt;&lt;p&gt;[removed]&lt;/p&gt;\\n&lt;/div&gt;', ...(asOwner && { reveddit_own_body: `The words of my own removed comment ${i}` }) } : {}), ...(asOwner && (i === 4 || i === 13) && { reveddit_collapsed: true }) }))
   }
   return out
 }

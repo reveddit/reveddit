@@ -9,7 +9,6 @@ import {
   PATH_STR_SUB,
   SimpleURLSearchParams,
   convertPathSub,
-  copyToClipboard,
   isCommentID,
   jumpToHash,
   validAuthor,
@@ -19,7 +18,8 @@ import { old_reddit, www_reddit } from 'api/reddit'
 import ModalContext from 'contexts/modal'
 import {
   AddUserItem,
-  addUserComments_and_updateURL,
+  LOOK_FOR_COPY,
+  LookForCopyHelp,
   addUserComments_updateURL_createTreeIfNeeded,
   getUserCommentsForPost,
   get_userPageSortAndTime,
@@ -28,9 +28,7 @@ import { insertParent } from 'data_processing/thread'
 import { getCommentsAbove, getName } from 'data_processing/threadView'
 import { getMessageModsPath } from 'components/Misc'
 import { ItemLink } from 'components/common/ItemLinks'
-import { preserve_desc } from 'components/common/RemovedBy'
 import { ExtensionLink } from 'components/ui/Extensions'
-import { showToast } from 'components/ui/Toast'
 
 // How many of the comments above one its context shows
 const CONTEXT = 3
@@ -42,23 +40,18 @@ const HIDES_OTHERS = ' and hides all other comments.'
 const LinksHelp = () => (
   <>
     <p>
+      <b>{LOOK_FOR_COPY}:</b> <LookForCopyHelp />
+    </p>
+    <p>
       <b>Only this author:</b> Shows only comments by this comment's author
-      {HIDES_OTHERS} This may also insert unarchived comments as described in{' '}
-      <b>Save this link</b>.
+      {HIDES_OTHERS} It also looks on their page for comments that are missing
+      here.
     </p>
     <p>
       <b>As it was then:</b> Shows only comments created before this comment
       {HIDES_OTHERS} Scores are current and do not reflect values from the time
       this comment was created.
     </p>
-    <p>{preserve_desc} It may also,</p>
-    <ul>
-      <li>
-        update the body of removed comments with any edits made after archival,
-        and
-      </li>
-      <li>insert unarchived comments found via the author's user page.</li>
-    </ul>
     <p>
       <b>Message the mods:</b> Prepares a message with a link to the comment
       addressed to the subreddit's moderators.
@@ -74,15 +67,6 @@ const LinksHelp = () => (
 
 const alreadyLookedUp = {}
 
-// What came of looking for a comment to put into the address
-const SAVED = {
-  found: 'Link copied',
-  missing:
-    "Link copied, but it can't keep this comment, which isn't on its author's page",
-  failed:
-    "Link copied, but it can't keep this comment, because its author's page didn't load",
-}
-
 // Looks through an author's page for what they wrote in this thread. That adds
 // what is missing here, and the address then says where it was found.
 export const useAuthorPage = item => {
@@ -97,7 +81,7 @@ export const useAuthorPage = item => {
   }, [])
   const { author } = item
 
-  const look = async (isForAddress = false) => {
+  const look = async () => {
     const {
       add_user,
       itemsLookup,
@@ -111,7 +95,6 @@ export const useAuthorPage = item => {
     const { userPageSort, userPageTime } = get_userPageSortAndTime(item)
     alreadyLookedUp[author] = true
     setIsLooking(true)
-    let result: keyof typeof SAVED = 'failed'
     try {
       const userPage: any = await new AddUserItem({
         author,
@@ -124,11 +107,6 @@ export const useAuthorPage = item => {
         itemsLookup,
         [userPage]
       )
-      if (user_comments.some(({ id }) => id === item.id)) {
-        result = 'found'
-      } else if (userPage.items && !userPage.isFailure) {
-        result = 'missing'
-      }
       const found = await addUserComments_updateURL_createTreeIfNeeded({
         user_comments,
         itemsLookup,
@@ -141,19 +119,7 @@ export const useAuthorPage = item => {
         userPageTime,
         isPartOfThread: Boolean(initialFocusCommentID),
       })
-      let new_add_user = found.new_add_user || add_user
-      if (isForAddress) {
-        // An empty list of known comments puts the page in the address even if
-        // it had nothing new
-        const saved = addUserComments_and_updateURL(
-          user_comments.map(comment => ({ ...comment })),
-          {},
-          new_add_user,
-          userPageSort,
-          userPageTime
-        )
-        new_add_user = saved.new_add_user || new_add_user
-      }
+      const new_add_user = found.new_add_user || add_user
       if (new_add_user !== add_user || found.new_commentTree) {
         await global.setSuccess({
           add_user: new_add_user,
@@ -166,32 +132,20 @@ export const useAuthorPage = item => {
     if (isMounted.current) {
       setIsLooking(false)
     }
-    return result
   }
 
   const showOnlyAuthor = async (hash = '') => {
     await global.resetFilters('thread', { categoryFilter_author: author })
     jumpToHash(hash)
-    const { alreadySearchedAuthors } = global.getState()
-    if (!alreadySearchedAuthors[author] && !alreadyLookedUp[author]) {
+    if (!alreadyLookedUp[author]) {
       await look()
     }
-  }
-
-  const saveLink = async () => {
-    const result = await look(true)
-    showToast(
-      copyToClipboard(window.location.href)
-        ? SAVED[result]
-        : "Your browser didn't allow the copy. The link is this page's address."
-    )
   }
 
   return {
     isLooking,
     canLook: !item.deleted && validAuthor(author),
     showOnlyAuthor,
-    saveLink,
   }
 }
 
@@ -253,8 +207,7 @@ export const useCommentLinks = (comment, { isRoot }: { isRoot: boolean }) => {
   const global = useGlobalStore()
   const { openModal } = useContext(ModalContext)
   const { goTo, history } = useThreadNavigation()
-  const { isLooking, canLook, showOnlyAuthor, saveLink } =
-    useAuthorPage(comment)
+  const { isLooking, canLook, showOnlyAuthor } = useAuthorPage(comment)
   const { itemsLookup, loading } = global.state
   const { id, parent_id, permalink, deleted, removed, created_utc } = comment
   const hash = '#' + getName(comment)
@@ -307,11 +260,6 @@ export const useCommentLinks = (comment, { isRoot }: { isRoot: boolean }) => {
         global
           .resetFilters('thread', { thread_before: created_utc })
           .then(() => jumpToHash(hash)),
-    },
-    save: canLook && {
-      text: 'Save this link',
-      onClick: saveLink,
-      disabled: isWaiting,
     },
     reddit: !deleted &&
       permalink && {

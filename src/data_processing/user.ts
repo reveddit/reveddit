@@ -36,6 +36,7 @@ import {
   SimpleURLSearchParams,
 } from 'utils'
 import { setMissingCommentMeta } from 'data_processing/missing_comments'
+import { showOwnersView } from 'data_processing/ownersView'
 
 function _lookupAndSetRemovedBy(global) {
   const comment_ids = []
@@ -371,6 +372,10 @@ const getItems = async (
         userCommentsByPost[item.link_id] = []
       }
       userCommentsByPost[item.link_id].push(item)
+    }
+    // After the above, which goes by what others see
+    if (data.asOwner) {
+      showOwnersView(item)
     }
     if (items.length > 0) {
       const prevItem = items[items.length - 1]

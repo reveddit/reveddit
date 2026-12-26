@@ -3,7 +3,7 @@ import { getRemovedWithinText, markdownToHTML, validAuthor } from 'utils'
 import { useGlobalStore } from 'state'
 import { useThreadView } from 'contexts/thread'
 import { getName, getSorter } from 'data_processing/threadView'
-import { useRestore } from 'data_processing/RestoreComment'
+import { useCopySearch } from 'data_processing/RestoreComment'
 import CommentBody, { hasWords } from 'components/comment/CommentBody'
 import Author from 'components/common/Author'
 import { Points } from 'components/common/CardHead'
@@ -165,7 +165,7 @@ const Comment = ({
   const [hidesReplies, setHidesReplies] = useState(false)
   // what someone chose, until the filters change
   const [chosen, setChosen] = useState({ look: '', filterKey: '' })
-  const restore = useRestore(comment)
+  const copySearch = useCopySearch(comment)
   const { links, isLooking } = useCommentLinks(comment, { isRoot })
 
   const { id, author, score, stickied, deleted, wayback_path } = comment
@@ -199,18 +199,17 @@ const Comment = ({
       onClick: () => setHidesReplies(!hidesReplies),
     }
   const row = [
-    ...(words ? [] : restore.links),
+    ...(words ? [] : copySearch.links),
     links.context,
     repliesLink,
     links.author,
     links.asOf,
-    links.save,
     links.reddit,
     links.mods,
     links.parent,
     links.permalink,
-    ...(words ? restore.links : []),
-    ...restore.otherLinks,
+    ...(words ? copySearch.links : []),
+    ...copySearch.otherLinks,
     links.help,
   ].filter(isLink)
 
@@ -261,7 +260,7 @@ const Comment = ({
         <RemovedBy {...comment} name={name} />
         {isCopy(comment) && <CopyLabel {...comment} />}
         {isOpen && !words && !deleted && (
-          <NoWords author={author} {...restore} />
+          <NoWords author={author} {...copySearch} />
         )}
         {!isOpen && words && (
           <span className="start-of-words" dir="auto">
@@ -291,7 +290,9 @@ const Comment = ({
       <div className="comment-body-and-links" hidden={!isOpen}>
         <CommentBody {...comment} />
         {words && wayback_path && <Source path={wayback_path} />}
-        {words && restore.status && <NoWords author={author} {...restore} />}
+        {words && copySearch.status && (
+          <NoWords author={author} {...copySearch} />
+        )}
         <ItemLinks
           className="comment-links"
           links={row}

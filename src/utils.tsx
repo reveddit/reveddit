@@ -575,12 +575,6 @@ export const archive_isOnline = (
 export const archive_isOffline_for_extendedPeriod = archiveTimes =>
   archiveTimes_isCurrent(archiveTimes) &&
   !archive_isOnline(archiveTimes, 60 * 45)
-const OVERWRITE_BUFFER = 2 * 60 * 60
-export const time_is_in_archive_storage_window = (created_utc, archiveTimes) =>
-  archiveTimes &&
-  archiveTimes.comment > created_utc &&
-  created_utc >
-    archiveTimes.created_utc_of_most_recent_overwrite - OVERWRITE_BUFFER
 
 export const getRemovedWithinText = props => {
   return props.retrieved_on
@@ -702,18 +696,6 @@ export const convertToEpoch = (number, unit) => {
 
 export const parseNumberAndUnit = paramValue => {
   return [paramValue.replace(/[a-z]/gi, ''), paramValue.replace(/[^a-z]/gi, '')]
-}
-
-export const formatBytes = (bytes, decimals = 1) => {
-  if (bytes === 0) return '0 Bytes'
-
-  const k = 1024
-  const dm = decimals < 0 ? 0 : decimals
-  const sizes = ['Bytes', 'KB', 'MB', 'GB', 'TB', 'PB', 'EB', 'ZB', 'YB']
-
-  const i = Math.floor(Math.log(bytes) / Math.log(k))
-
-  return parseFloat((bytes / Math.pow(k, i)).toFixed(dm)) + ' ' + sizes[i]
 }
 
 export const serviceWorkerRegistration = async () => {

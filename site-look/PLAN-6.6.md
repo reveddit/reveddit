@@ -1,6 +1,6 @@
 # Plan for the extension's 0.0.6.6
 
-A plan only. Nothing of it is built. It covers both repositories: `reveddit/real-time-extension` (its master is already numbered 0.0.6.6 and not released) and this branch. Move this file before the `site-look` folder is deleted.
+Built, not released. The extension's part is on `own-page-and-shadowban` in `reveddit/real-time-extension` (its master is already numbered 0.0.6.6 and not released), the site's on this branch. Move this file before the `site-look` folder is deleted.
 
 ## What gets fixed
 
@@ -35,34 +35,31 @@ When the answer is `no`, everything stays with the key, and `isOwnPage` is `fals
 What the extension has: `reportPublicProfileShadowban` runs when the profile is missing or empty for others while one's own list has items. A profile whose owner hides it is already told apart. What is missing:
 
 - **Since when.** `public_profile_unavailable` keeps only the last time, and only for a missing profile. Add `since` and whether it is missing or empty, keep `since` while the finding repeats, and clear it at the first good check. `isPublicProfileUnavailable` must go on answering only for missing profiles.
-- **Suspended accounts.** They look the same from outside, and Reddit tells people about a suspension itself. The login check's answer should say `is_suspended`. Confirm that with a real answer first. Then: no shadowban box, popup text or notification for them.
 - **One's own items.** The bridge answers 404 for one's own missing profile. Add a flag to the request, sent only for "Show my items", that serves them anyway. Without the flag it stays a 404, so the live site doesn't change.
 
-Site: the box from r4-ban a in place of the list, with the date, "Appeal to Reddit", "Show my N items" and the F.A.Q. link. N is known only once the list is read. Either read it along with the box, or say "Show my items".
+Site: the box from r4-ban a in place of the list, with the date, "Appeal to Reddit", "Show my N items" and the F.A.Q. link. The list is read along with the box, so N is known. If that fails, the button says "Show my items".
 
-Extension: the popup's text and two buttons, and one notification, once per shadowban, after two checks in a row found it. A click opens one's page on reveddit. Suggestion: the two checks at least 10 minutes apart, because checks can run every minute and two could hit the same hiccup.
+Extension: the popup's text and two buttons, and one notification, once per shadowban, after two checks in a row found it. A click opens one's page on reveddit. The two checks are at least 10 minutes apart, because checks can run every minute and two could hit the same hiccup.
 
-## Step 4: only if the owner says yes to `marks3`
+## Step 4: what only you see of your own list
 
-- One's own removed words next to `[removed]`, in fields of their own, so that older versions of the site don't show them by accident.
-- A flag on comments that others see collapsed.
+The owner said yes to all three parts of `marks3`. The third, that the page is one's own, is step 1.
 
-The third part of `marks3`, that the page is one's own, is step 1. Steps 2 and 3 can't work without it.
+- One's own removed words come next to `[removed]`, as `reveddit_own_body` and `reveddit_own_selftext`. The site shows them in place of `[removed]`.
+- `reveddit_collapsed` marks comments the extension found collapsed for others, unless that check is switched off.
+- Both only for a request with `own: true`, and only on the visitor's own list. An older site doesn't ask, and an older extension doesn't send them.
+- They go from the extension to the page inside the browser. No server gets them. `own-page.mjs` checks that.
+- In a thread, one's own removed comment still says `[removed]`.
 
-## Not in it
+## Later
 
-Watching for replies whose parent was removed. The owner brought it up, but it needs new requests to Reddit, so it gets its own plan.
+- **Suspended accounts.** From outside they look like shadowbanned ones, and the extension can't tell them apart yet. Until then a suspended person gets the shadowban box, which says "most likely". The login check's answer should say `is_suspended`: confirm that with a real answer first. Then no box, popup text or notification for them.
+- **Replies whose parent was removed.** The owner's idea. The extension would need new requests to Reddit, so it gets its own plan.
 
-## Order
+## Going live
 
-1. Extension, step 1, with tests for both ways to reach it, private windows, and a changed login.
-2. Site, steps 1 and 2. In `harness.mjs`, answer the new message and try: key and extension, key alone, extension alone, a moderator on someone else's page, a refusing extension, 0.0.6.5.
-3. Extension, then site, step 3.
-4. Step 4, if wanted.
+The site's part can go live before or after the extension's. It does nothing until 0.0.6.6 answers. If the site goes first:
 
-The site's part can go live before or after the extension's. It does nothing until 0.0.6.6 answers.
+- The F.A.Q.'s "Any limitations?" needs its line back until 0.0.6.6 is out: "User pages here don't mark collapsed comments yet."
 
-## Needed before building
-
-- The owner's yes to this plan, and to changing the extension's repository.
-- An answer to `marks3`, for step 4 only.
+In both cases, set the date on `/about/extension-privacy` to the day, and paste STORE_PRIVACY.txt's "Host permissions" into the stores' forms.

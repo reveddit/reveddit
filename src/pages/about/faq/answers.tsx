@@ -7,11 +7,8 @@ import { TwitterLink } from 'components/common/svg'
 import { ExtensionLink } from 'components/ui/Extensions'
 import { NewWindowLink } from 'components/ui/Links'
 import { HelpButton } from 'components/ui/Modals'
-import {
-  unarchived_search_help_content,
-  unarchived_search_button_word,
-  unarchived_search_button_word_code,
-} from 'data_processing/RestoreComment'
+import { RESTORED_META } from 'components/common/RemovedBy'
+import { LOOK_FOR_COPY } from 'data_processing/RestoreComment'
 import { bookmarklet } from 'pages/about/AddOns'
 import { shuffle } from 'utils'
 
@@ -100,8 +97,6 @@ const reasons = shuffle([
   </li>,
 ])
 const cantSayAnything_modlogConfig = '/r/CantSayAnything/wiki/modlog_config'
-const unarchived_search_button_word_lc =
-  unarchived_search_button_word.toLowerCase()
 const publicmodlogs = (
   <NewWindowLink reddit="/user/publicmodlogs">u/publicmodlogs</NewWindowLink>
 )
@@ -206,16 +201,23 @@ export const ANSWERS: Record<string, Answer> = {
     content: (
       <>
         <p>
-          Reveddit reveals content removed from Reddit by moderators. It does
-          not show user-deleted content.
+          Reveddit shows what was removed on Reddit. It does not show what
+          people deleted themselves.
           <AnswerLink id="user-deleted">
             <sup>1</sup>
           </AnswerLink>
         </p>
         <p>
-          To use it, insert <code>ve</code> or just <code>v</code> into the URL
-          of any page on Reddit, including user pages, subreddits, threads and
-          more.
+          Most of it happens in <ExtensionLink />, a free extension for Chrome,
+          Edge and Firefox. It watches your account and tells you when something
+          of yours is removed. Reddit often doesn't: it shows you your own
+          removed comments as if nothing happened.
+        </p>
+        <p>
+          This website needs the extension too. With it, change{' '}
+          <code>reddit</code> to <code>reveddit</code> in the address of a page
+          on Reddit, and that page opens here. (Just plain <code>revddit</code>{' '}
+          redirects here too.)
         </p>
         <p>
           Where transparency exists through the use of Reveddit, users are more
@@ -454,9 +456,8 @@ export const ANSWERS: Record<string, Answer> = {
           in order to see the title and user-submitted URL, and it still would
           not show the username. User pages never show any user-deleted content.
           Titles and links provide basic context necessary to review
-          discussions. These are now restored via the archive service because at
-          some point in early 2022 Reddit began overwriting the titles and links
-          of three-month-old user-deleted posts.
+          discussions. When Reddit no longer gives out the title or link of such
+          a post, Reveddit doesn't look for them anywhere else.
         </p>
         <p>Please note,</p>
         <ul>
@@ -593,61 +594,56 @@ export const ANSWERS: Record<string, Answer> = {
     content: (
       <>
         <p>
-          Viewing removed content for subreddits and threads relies on an
-          archive service called Pushshift which is{' '}
-          <a href="https://networkcontagion.us/wp-content/uploads/NCRI-White-Paper-COVID-19-13-Apr-2020.pdf">
-            part of NCRI
-          </a>
-          . Reveddit is unaffiliated. Pushshift can fall behind, fail to archive
-          content, or go offline. If a comment is removed before it is archived
-          then it may not appear on Reveddit. It may be possible to{' '}
-          <AnswerLink id={unarchived_search_button_word_lc}>restore</AnswerLink>{' '}
-          comments from a user page. Your /user page will always be up to date
-          since that only relies on data from Reddit.
+          Reddit gives out neither the words nor the author of a removed
+          comment. This site used to fill them in from an archive called
+          Pushshift, and can't any more.
         </p>
         <p>
-          Pushshift may also completely miss content resulting in{' '}
-          <NewWindowLink reddit="/r/pushshift/comments/jplcs1/growing_pains_and_moving_forward_to_bigger_and">
-            data gaps
-          </NewWindowLink>
-          . If a subreddit exposes{' '}
-          <AnswerLink id="removal-reason">mod logs</AnswerLink>, Reveddit may be
-          able to surface removed content that does not exist within Pushshift.
+          <AnswerLink id="restore">"{LOOK_FOR_COPY}"</AnswerLink> asks the
+          Internet Archive, which has copies of some threads.
+        </p>
+        <p>
+          Your own removed comments are marked on your user page when the
+          extension is installed.
         </p>
         {see_also_removed_replies}
       </>
     ),
   },
-  [unarchived_search_button_word_lc]: {
-    question: (
-      <>
-        What does the {unarchived_search_button_word_code} button on removed
-        comments do?
-      </>
-    ),
-    content: <>{unarchived_search_help_content}</>,
-  },
-  'unknown-removed': {
-    question: 'What does the "unknown removed" label mean?',
+  restore: {
+    question: `What does "${LOOK_FOR_COPY}" do?`,
     content: (
       <>
         <p>
-          The <code>mod/auto</code> label (formerly marked as{' '}
-          <code>unknown</code>) is applied when Reveddit cannot determine if
-          something was removed manually by a mod or removed automatically by
-          automod, Reddit's spam filter, or another bot. Pushshift, a database
-          that captures Reddit data as it is created, and which Reveddit
-          queries, can fall behind or fail to retrieve data. When that happens,
-          any removed items are marked as <code>[removed] by mod/auto</code>.
-          When Pushshift captures content soon after creation, and the content
-          has already been removed, then it is marked as{' '}
-          <code>[removed] automatically</code>. If Pushshift has a record of a
-          removed comment's body then the comment is labeled{' '}
-          <code>[removed] by mod</code>. More detail can be found in the{' '}
-          <a href="https://github.com/reveddit/reveddit/blob/60a34a28c5133fd54777d189fc9997afe89a2f39/src/data_processing/comments.js#L131">
-            source code
-          </a>
-          .
+          It is under removed comments in a thread, and asks the Internet
+          Archive for their words. The comment then shows them, with a link to
+          the copy they come from, or says that there is no copy.
+        </p>
+        <p>
+          The button used to be called "Restore" and also looked on the pages of
+          people who wrote nearby. Reddit no longer lists removed comments
+          there. Links that were saved with such a comment still work, and mark
+          it "{RESTORED_META.label}".{' '}
+          <NewWindowLink reddit="/ih86wk" short>
+            More about those
+          </NewWindowLink>
+        </p>
+      </>
+    ),
+  },
+  'unknown-removed': {
+    question: 'What does "Removed by a moderator or a bot" mean?',
+    content: (
+      <>
+        <p>
+          Reddit doesn't say who it was: a moderator, the subreddit's automatic
+          rules (AutoModerator), another bot, or Reddit's spam filter. When a
+          subreddit{' '}
+          <AnswerLink id="removal-reason">
+            publishes its moderators' log
+          </AnswerLink>
+          , the label names who did it. When Reddit's own staff removed
+          something, the label says so.
         </p>
         <p>
           Note, when an account is suspended by Reddit, all the posts and
@@ -749,28 +745,17 @@ export const ANSWERS: Record<string, Answer> = {
             display some content.
           </li>
           <li>Reddit live/chat comments</li>
+          <li>
+            Other people's removed comments. Reddit no longer shows them on
+            profiles.
+          </li>
         </ul>
-        <h4>II. Archive overwrites</h4>
+        <h4>II. The words of removed comments</h4>
         <p>
-          The archive service on which Reveddit relies changed its comment
-          retention behavior around September 2021. As a result, now comments in
-          threads may not be visible after about 1.5 days.{' '}
-          <NewWindowLink reddit="/pgzf7g" short>
-            This post
-          </NewWindowLink>{' '}
-          explains what is going on. That change does not impact{' '}
-          <ExtensionLink /> or user pages on Reveddit.
+          A thread shows where comments were removed, but not what they said.
+          The archive that had their words is no longer open to Reveddit.
         </p>
-        <h4>III. Collapsed comments on user pages</h4>
-        <p>
-          Collapsed comments may or may not be marked on user pages. It seems to
-          work for some accounts and not for others. See{' '}
-          <NewWindowLink reddit="/qgajxq" short>
-            here
-          </NewWindowLink>{' '}
-          for more info.
-        </p>
-        <h4>IV. Lost in 2026</h4>
+        <h4>III. Lost in 2026</h4>
         <p>
           Reddit closed the access Reveddit's servers used, so these no longer
           work:
@@ -948,13 +933,7 @@ export const GROUPS = [
   },
   {
     title: 'When something looks wrong',
-    ids: [
-      'errors',
-      'unarchived',
-      unarchived_search_button_word_lc,
-      'limits',
-      'javascript',
-    ],
+    ids: ['errors', 'unarchived', 'restore', 'limits', 'javascript'],
   },
   { title: 'More', ids: ['linker-extension', 'share', 'altered'] },
 ]

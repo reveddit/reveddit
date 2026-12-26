@@ -102,7 +102,7 @@ export const reddit = (url, own, v = {}) => {
       return { status: 200, data: D.listing('any', items, n < 2 ? 't1_page' + (n + 1) : null) }
     }
     // a moderator sees marks on others' pages too, for their own subreddits
-    let items = D.userItems(m[1], own && (m[1] === D.ME || v.moderator))
+    let items = D.userItems(m[1], own && (m[1] === D.ME || v.moderator), own === 'asked' && m[1] === D.ME)
     if (m[2] === 'comments') items = items.filter(i => i.name.startsWith('t1_'))
     if (m[2] === 'submitted') items = items.filter(i => i.name.startsWith('t3_'))
     if (m[2] === 'gilded') items = []
@@ -210,7 +210,7 @@ export const initScript = ({ v, EXT_ID }) => {
     if (v.hidden && own !== true && url.includes('/user/' + v.me + '/')) return { ok: false, status: 404, error: 'http 404' }
     const refusals = ['not_logged_in', 'rate_limited', 'budget_exhausted', 'unsupported_context', 'login_unconfirmed', 'busy']
     if (refusals.includes(v.bridge)) return { ok: false, status: 0, error: v.bridge, ...(v.bridge === 'busy' ? { retryAfterMs: 1500 } : {}) }
-    const r = await fetch('/__made_up_bridge__?u=' + encodeURIComponent(url))
+    const r = await fetch('/__made_up_bridge__?u=' + encodeURIComponent(url) + (own === true && knowsWhose ? '&own=1' : ''))
     return r.json()
   }
   // since 0.0.6.6, whose page it is; an older one gives no answer at all
@@ -321,7 +321,7 @@ export const visitor = async (v, engine) => {
         if (v.slow && /\/user\/[^/]+\/(\.json|overview|$)|\/user\/[^/]+\.json/.test(target)) await new Promise(r => setTimeout(r, v.slow))
         if (v.bridge === 'blocked') return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: false, status: 403, data: null }) })
         if (/\/api\/info/.test(target) && v.info !== 'ok') return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: false, status: 403, data: null }) })
-        const r = /\/search\/?\.json/.test(target) && v.search ? { status: 200, data: D.listing('t3', v.search === 'found' ? D.subPosts('allotments').slice(0, 4) : []) } : reddit(target, true, v)
+        const r = /\/search\/?\.json/.test(target) && v.search ? { status: 200, data: D.listing('t3', v.search === 'found' ? D.subPosts('allotments').slice(0, 4) : []) } : reddit(target, u.searchParams.get('own') ? 'asked' : true, v)
         // The bridge passes Reddit's JSON on for any answer; it says ok only for 2xx
         return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(r.status === 200 ? { ok: true, status: 200, data: r.data } : { ok: false, status: r.status, data: r.data?.reason === 'private' ? r.data : null }) })
       }

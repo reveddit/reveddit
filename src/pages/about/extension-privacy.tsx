@@ -63,6 +63,12 @@ const About_extensionPrivacy = () => (
         it, as described below.
       </li>
       <li>
+        From version 0.0.6.6, a user page there can also ask whether it is your
+        own. On your own, it gets the words of your removed posts and comments,
+        which of your comments others see collapsed, and since when others can't
+        see your account, if they can't. All of it stays in your browser.
+      </li>
+      <li>
         The extension downloads a small settings file from reveddit.com. Besides
         asking Reddit about the items it checks and the people you watch, it
         sends nothing about you to Reveddit or anyone else on its own: no

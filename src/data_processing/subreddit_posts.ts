@@ -48,7 +48,6 @@ export const getRevdditPostsBySubreddit = async (
         posts_array.sort(sortCreatedAsc)
         return global.returnSuccess({
           items: posts_array,
-          itemsSortedByDate: posts_array,
         })
       })
       .catch(global.returnError)

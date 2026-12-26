@@ -1,7 +1,7 @@
 import { NO_BOT_CHECK, revedditErrorHandler } from 'api/common'
 import { getAggregations } from 'api/reveddit'
 import { getComments, getSubredditAbout } from 'api/reddit'
-import { getCustomClientID, sortCreatedAsc } from 'utils'
+import { getCustomClientID } from 'utils'
 
 // A subreddit's most upvoted removed comments or posts, from this site's own
 // server. Each row stands for a period of 1,000 comments or posts: the share of
@@ -81,7 +81,6 @@ export const getRevdditAggregations = async (
   return global.returnSuccess({
     agg_most_recent_created_utc: meta.most_recent_created_utc,
     items,
-    itemsSortedByDate: [...items].sort(sortCreatedAsc),
     over18: false,
     ...(items.length && {
       rate_least: Math.min(...rates),

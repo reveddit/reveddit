@@ -273,7 +273,6 @@ export const getRevdditSearch = global => {
       })
       return global.returnSuccess({
         items,
-        itemsSortedByDate: items,
         oldestTimestamp,
         newestTimestamp,
       })

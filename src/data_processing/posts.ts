@@ -567,7 +567,7 @@ const searchRedditAndPushshiftPosts = (global, searchInput) => {
       })
         .then(items => {
           items.sort(sortCreatedAsc)
-          global.setState({ items, itemsSortedByDate: items })
+          global.setState({ items })
           return Promise.all(pushshift_promises).then(pushshift_results => {
             if (pushshift_results.length === 1) {
               return pushshift_results[0]
@@ -586,6 +586,6 @@ const searchRedditAndPushshiftPosts = (global, searchInput) => {
     })
     .then(items => {
       items.sort(sortCreatedAsc)
-      return global.returnSuccess({ items, itemsSortedByDate: items })
+      return global.returnSuccess({ items })
     })
 }

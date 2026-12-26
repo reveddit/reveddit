@@ -31,7 +31,20 @@ const say = (name, ok, what = '') => { if (!ok) bad++; console.log(ok ? 'ok     
 const COUNTS = /^3 of 24 were removed$/, POSTS = /^1 of 4 posts was removed$/
 const hidden = new Date(new Date().getFullYear(), 11, 23, 9).getTime()
 check('own, key and extension', { apikey: true }, ME, { h1: COUNTS, someone: false, own: 1, key: 0 })
-check('own, extension alone', {}, ME, { h1: COUNTS, someone: false, own: 1, plain: 0 })
+const MINE = 'The words of my own removed'
+const shows = x => x.page.evaluate(() => { const t = document.querySelector('main, #root, body').innerText; return { words: (t.match(/The words of my own removed (comment|post)/g) || []).length, blank: (t.match(/\[removed\]/g) || []).length, collapsed: [...document.querySelectorAll('.card .label, .card button, .card span')].filter(e => e.textContent.trim() === 'Collapsed for others').length > 0, also: (t.match(/Also here[^.]*\./) || [''])[0] } })
+check('own, extension alone', {}, ME, { h1: COUNTS, someone: false, own: 1, plain: 0 }, async x => {
+    const sent = []
+    x.page.on('request', r => sent.push(r.url() + ' ' + (r.postData() || '')))
+    const s = await shows(x)
+    say('own, the words of what was removed', s.words === 3 && s.blank === 0, JSON.stringify(s))
+    say('own, collapsed ones', /2/.test(s.also) || s.collapsed, s.also)
+    await x.page.goto(x.page.url().split('?')[0] + '?keywords=removed%20comment%209&all=true'); await x.page.waitForTimeout(1500)
+    const found = await look(x)
+    say('own, its words can be searched', (await shows(x)).words === 1, found.h1)
+    say('own, no server is sent them', !sent.some(r => !r.includes('/y/sample_reader/?keywords=') && decodeURIComponent(r.replace(/%(?![0-9a-f]{2})/gi, '%25')).includes(MINE)), sent.length + ' requests')
+  })
+check('own, words stay out with an older extension', { extVersion: '0.0.6.5' }, ME, { h1: COUNTS }, async x => { const s = await shows(x); say('older extension, [removed]', s.words === 0 && s.blank === 2, JSON.stringify(s)) })
 check('own, key and extension, Firefox’s way', { apikey: true, browser: 'edge' }, ME, { h1: COUNTS, someone: false, own: 1, key: 0 })
 check('own, typed in capitals', { apikey: true }, '/y/Sample_Reader/', { someone: false, own: 1, key: 0 })
 check('own, key alone', { apikey: true, ext: 'none' }, ME, { h1: POSTS, someone: true, own: 0, key: 1 })
