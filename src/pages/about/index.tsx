@@ -5,12 +5,10 @@ import Demo from './home/Demo'
 import Hero from './home/Hero'
 import News from './home/News'
 import Quotes from './home/Quotes'
-import Water from './home/Water'
 
 const Home = () => (
   <div className="home-page">
     <Hero />
-    <Water />
     <Demo />
     <section className="look">
       <h2>Look something up</h2>

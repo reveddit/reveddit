@@ -1,11 +1,12 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { Icon } from 'components/ui/Icon'
+import Water from './Water'
 
 // The explainer's source (HTML animation + render scripts) lives outside this
-// repo; these are its web encode (~10 MB) and poster frame.
-const VIDEO_SRC = '/media/reveddit-real-time.v2.mp4'
-const POSTER_SRC = '/media/reveddit-real-time-poster.v2.jpg'
+// repo; these are its web encode (~11 MB) and poster frame.
+const VIDEO_SRC = '/media/reveddit-real-time.v3.mp4'
+const POSTER_SRC = '/media/reveddit-real-time-poster.v3.jpg'
 const ORIGIN = 'https://www.reveddit.com'
 
 // VideoObject structured data for the home page only
@@ -20,7 +21,7 @@ const useVideoJsonLd = () => {
       description:
         'What a secret removal on Reddit looks like to you and to everyone else, and how the Reveddit Real-Time extension tells you about it, keeps a history, marks your removed comments on Reddit, and keeps copies of what you read.',
       thumbnailUrl: ORIGIN + POSTER_SRC,
-      uploadDate: '2026-12-25',
+      uploadDate: '2026-12-26',
       duration: 'PT1M20S',
       contentUrl: ORIGIN + VIDEO_SRC,
     })
@@ -73,36 +74,44 @@ const TRANSCRIPT = (
   </ol>
 )
 
-// A click puts the video in place of its button
+// A picture with a button on it. A click anywhere on it puts the video in its place
 export const Demo = () => {
   const [isOpen, setIsOpen] = useState(false)
   const box = useRef<HTMLDivElement>(null)
+  const button = useRef<HTMLButtonElement>(null)
   const video = useRef<HTMLVideoElement>(null)
   useVideoJsonLd()
 
   const play = () => {
+    const wasOnButton = document.activeElement === button.current
     // it has to be there within the click, or the browser won't play it
     flushSync(() => setIsOpen(true))
     // blocked or not loaded: its own controls are there to try again
     video.current.play().catch(() => {})
-    video.current.focus({ preventScroll: true })
-    box.current.scrollIntoView({ block: 'center' })
+    // the button is gone, so whoever was on it goes on at the video
+    if (wasOnButton) video.current.focus({ preventScroll: true })
+    box.current.scrollIntoView({ block: 'nearest' })
   }
 
   return (
     <section className="demo">
       {!isOpen && (
-        <button
-          type="button"
-          className="btn"
-          aria-label="Watch the demo, 1 minute 20"
-          onClick={play}
-        >
-          <Icon name="play" small />
-          Watch the demo, 1:20
-        </button>
+        // the button's click, by mouse, touch or key, gets here as well
+        <div className="picture" onClick={play}>
+          <Water>
+            <button
+              ref={button}
+              type="button"
+              className="btn"
+              aria-label="Watch the demo, 1 minute 20"
+            >
+              <Icon name="play" />
+              Watch the demo, 1:20
+            </button>
+          </Water>
+        </div>
       )}
-      <div ref={box} hidden={!isOpen}>
+      <div className="film" ref={box} hidden={!isOpen}>
         <video
           ref={video}
           controls
@@ -113,11 +122,9 @@ export const Demo = () => {
           poster={POSTER_SRC}
           aria-label="Reveddit Real-Time in 80 seconds"
           aria-describedby="demo-note"
-          // back to the picture it starts with
-          onEnded={() => video.current.load()}
         >
           <source src={VIDEO_SRC} type="video/mp4" />
-          <a href={VIDEO_SRC}>Download the video (MP4, 10 MB)</a>
+          <a href={VIDEO_SRC}>Download the video (MP4, 11 MB)</a>
         </video>
         <p className="note" id="demo-note">
           What a secret removal looks like from both sides, and what the

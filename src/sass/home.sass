@@ -66,7 +66,7 @@
       background: linear-gradient(#f7fafc, #eaf2f9)
   .sea
     position: relative
-    padding: 26px 28px 36px
+    padding: 40px 28px 36px
     background: linear-gradient(#0f5aa9, #0a3768 55%, #082a50)
   .wave
     position: absolute
@@ -75,6 +75,29 @@
     width: 100%
     height: 28px
     fill: #0f5aa9
+  // on the waterline
+  .btn
+    position: absolute
+    left: 50%
+    top: -8px
+    transform: translate(-50%, -50%)
+    min-height: 54px
+    padding: 0 26px 0 17px
+    border: 0
+    border-radius: 99px
+    color: #0f5aa9
+    font-size: 17px
+    box-shadow: 0 6px 20px rgba(4, 20, 40, 0.4)
+    &, &:hover:not(:disabled)
+      background: #fff
+    // a blue ring for the light sky, a white one for the water and the dark sky
+    &:focus-visible
+      outline: 3px solid #fff
+      outline-offset: 3px
+      box-shadow: 0 0 0 3px #0f5aa9
+    .icon
+      width: 28px
+      height: 28px
   .caption
     font-size: 15px
     font-weight: 600
@@ -119,14 +142,23 @@
     background: #ff7a45
     flex: none
 
-// ---- the video ----
+// ---- the demo: the picture, and the video in its place ----
 .home-page .demo
-  margin-top: 14px
+  margin-top: 0
   text-align: center
+  .picture
+    text-align: left
+    cursor: pointer
+    user-select: none
+    .btn
+      transition: transform 0.15s
+    &:hover .btn
+      transform: translate(-50%, -50%) scale(1.05)
   // as large as fits the window with what stands below it
-  > div
+  .film
     max-width: max(300px, calc((100vh - 190px) * 16 / 9))
     margin: 0 auto
+    scroll-margin: 14px
   video
     display: block
     width: 100%
@@ -263,8 +295,6 @@
         font-size: 16px
     .look .lookup
       height: 50px
-    .demo .btn
-      min-height: 44px
     .more a, .more .link-button
       display: inline-block
       padding: 8px 0
@@ -277,7 +307,11 @@
     .sky
       padding: 24px 14px 50px
     .sea
-      padding: 22px 14px 26px
+      padding: 36px 14px 26px
+    .btn
+      min-height: 48px
+      padding: 0 22px 0 14px
+      font-size: 16px
   .quotes
     grid-template-columns: 1fr
 
