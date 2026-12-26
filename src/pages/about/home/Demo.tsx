@@ -4,8 +4,8 @@ import { Icon } from 'components/ui/Icon'
 
 // The explainer's source (HTML animation + render scripts) lives outside this
 // repo; these are its web encode (~10 MB) and poster frame.
-const VIDEO_SRC = '/media/reveddit-real-time.mp4'
-const POSTER_SRC = '/media/reveddit-real-time-poster.jpg'
+const VIDEO_SRC = '/media/reveddit-real-time.v2.mp4'
+const POSTER_SRC = '/media/reveddit-real-time-poster.v2.jpg'
 const ORIGIN = 'https://www.reveddit.com'
 
 // VideoObject structured data for the home page only
@@ -18,9 +18,9 @@ const useVideoJsonLd = () => {
       '@type': 'VideoObject',
       name: 'Reveddit Real-Time in 80 seconds',
       description:
-        'What a secret removal on Reddit looks like to you versus everyone else, and how the Reveddit Real-Time extension alerts you, keeps a history, and flags removed comments and posts on Reddit.',
+        'What a secret removal on Reddit looks like to you and to everyone else, and how the Reveddit Real-Time extension tells you about it, keeps a history, marks your removed comments on Reddit, and keeps copies of what you read.',
       thumbnailUrl: ORIGIN + POSTER_SRC,
-      uploadDate: '2026-09-25',
+      uploadDate: '2026-12-25',
       duration: 'PT1M20S',
       contentUrl: ORIGIN + VIDEO_SRC,
     })
@@ -33,44 +33,43 @@ const useVideoJsonLd = () => {
 const TRANSCRIPT = (
   <ol>
     <li>
-      You comment on Reddit. It looks fine to you. Everyone else sees "Comment
-      removed by moderator." No notification. No warning. No way to tell.
+      You comment on Reddit. It looks normal to you. Everyone else sees "Comment
+      removed by moderator". Moderators can remove your comments without telling
+      you.
     </li>
     <li>
-      It happens quietly. Moderators and automatic filters remove comments and
-      posts without telling the author, and they vanish from your public
-      profile, too. You'd never know unless you logged out and checked.
+      It's gone from your public profile, too. You still see all six of your
+      comments. Everyone else sees three.
     </li>
     <li>
-      Reveddit Real-Time gets you notified when your Reddit content is secretly
-      removed. Free for Chrome, Firefox and Edge.
+      Who can see your comments? Reveddit Real-Time compares what you see with
+      what everyone else sees, and tells you when something of yours is removed.
     </li>
     <li>
-      Alerts: a desktop notification and a toolbar badge when your comment or
-      post is removed, locked, or reapproved.
+      Know when it happens: you get a notification, and a count on the icon.
     </li>
     <li>
-      History: what was removed, locked, or reapproved, and how long it took,
-      with your original text, kept in your browser.
+      See what was removed, and what it said: History lists every change, newest
+      first.
     </li>
     <li>
-      On your profile: removed items are flagged. They look normal to you, but
-      no one else can see them.
+      See it on Reddit, too: your removed comments get a red edge, on your
+      profile and in threads, on new and old Reddit.
     </li>
     <li>
-      In threads: your removed comments get a red edge, and removed posts get a
-      note saying the subreddit can't see them.
+      Keep what you read, even if it's removed later. This is optional, and the
+      copies stay in your browser.
     </li>
     <li>
-      Watch anything: subscribe to any post or comment from the toolbar or by
-      right-clicking a link to it, and get the same alerts.
+      Follow any post or comment: click the bell, and you get told if it's
+      removed.
     </li>
     <li>
-      Simple and private: it starts watching your account automatically, uses
-      your Reddit login with no sign-up, keeps your history in your browser, and
-      is free and open source.
+      Simple and private: no sign-up, as it uses your Reddit login. Your login
+      stays in your browser. It's free, and its code is public.
     </li>
     <li>Moderation is fine. Secret moderation is the problem.</li>
+    <li>Free for Chrome, Firefox and Edge, at reveddit.com.</li>
   </ol>
 )
 
