@@ -148,7 +148,8 @@ const User = ({
   const { showAccountInfo } = useSettings()
   const { search, staysInView } = useSearchUnderRemoved(
     global,
-    isRunning || Boolean(getCustomClientID())
+    isRunning || Boolean(getCustomClientID()),
+    () => setShowsAllHarder(true)
   )
   useLoadingAtTheEnd({ user, kind, global })
 

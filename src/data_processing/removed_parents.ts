@@ -1,8 +1,14 @@
 import { getPostWithComments } from 'api/reddit'
 import { getTransportStatus } from 'api/reddit/status'
-import { commentIsRemoved, postIsRemoved, sortCreatedAsc } from 'utils'
+import {
+  commentIsDeleted,
+  commentIsRemoved,
+  postIsDeleted,
+  postIsRemoved,
+  sortCreatedAsc,
+} from 'utils'
 
-// Finds replies whose parent comment was removed. Reddit doesn't say so with
+// Finds replies whose parent comment or post was removed. Reddit doesn't say so with
 // the reply, only in its thread, so this asks for one small part of a thread
 // per reply. It runs only when someone clicks.
 
@@ -32,6 +38,7 @@ export const getUncheckedReplies = items =>
         sortCreatedAsc(b, a)
     )
 
+// Whether it found something
 const markWhatIsGone = async item => {
   const { post, comments } = await getPostWithComments({
     threadID: item.link_id.slice(3),
@@ -40,14 +47,23 @@ const markWhatIsGone = async item => {
   })
   checked.add(item.name)
   const parent = comments[item.parent_id.slice(3)]
-  // Not a parent its own author deleted: that is no moderator's doing
-  if (parent && commentIsRemoved(parent)) {
+  const parentIsRemoved = Boolean(parent) && commentIsRemoved(parent)
+  // What authors deleted themselves is no moderator's doing, so that alone
+  // isn't a find. Beside something removed, it is said too.
+  if (!parentIsRemoved && !postIsRemoved(post)) {
+    return false
+  }
+  if (parentIsRemoved) {
     item.parent_removed_label = 'removed'
+  } else if (parent && commentIsDeleted(parent)) {
+    item.parent_removed_label = 'deleted'
   }
   if (postIsRemoved(post)) {
     item.post_removed_label = 'removed'
+  } else if (postIsDeleted(post)) {
+    item.post_removed_label = 'deleted'
   }
-  return Boolean(item.parent_removed_label)
+  return true
 }
 
 // Reddit answered, and doesn't show this one thread: it is gone, or its

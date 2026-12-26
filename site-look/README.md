@@ -26,7 +26,7 @@ Then, in this folder:
 - `node thread-use.mjs chromium` uses a thread like a person: links, filters, "Look for a copy". With `two` as second argument, the menus.
 - `node widths.mjs chromium "/y/sample_reader/" dark running`, `node keys.mjs /y/sample_reader/ 36` (what Tab reaches), `node contrast.mjs`, `node forced.mjs` (Windows high contrast), `node addresses.mjs` (short and look-up addresses), `node gone.mjs refused` (missing threads).
 
-Also `node_modules/.bin/vitest run` (395 tests), `node_modules/.bin/tsc --noEmit -p .` (no errors), `node_modules/.bin/eslint src` (no errors, 32 warnings). Run prettier only on files you change.
+Also `node_modules/.bin/vitest run` (398 tests), `node_modules/.bin/tsc --noEmit -p .` (no errors), `node_modules/.bin/eslint src` (no errors, 32 warnings). Run prettier only on files you change.
 
 Test accounts: `sample_reader` (one's own page), `potting_shed_test`, `quiet_account_test` (hidden), `long_history_test`, `suspended_test`, `gone_account_test`, `never_made_test`, `only_comments_test`. Threads: `1zz2s` in r/examplegarden, `1znames` in r/examplelogs (every kind of name), and 1zpics, 1zadult, 1zlink, 1zgone, 1zwords, 1zdel, 1zdeep, 1zbig, 1zempty, 1zghost, 1zone, 1zall, 1zevil, 1zmod. Subreddits: r/examplelogs has a public log; emptylogtest, adultlogtest, closedlogtest, privatetest, bannedtest, quarantinedtest, nosuchsubtest, nohistorytest. Visitor options are at the top of `harness.mjs`: `ext`, `theme`, `size`, `apikey`, `info`, `wayback`, `slow`, `users`, `bridge` and more.
 

@@ -16,7 +16,12 @@ const getWhatFailed = () =>
 // tells its author. Finding out takes one request per reply, so it starts with
 // a click and goes 20 at a time.
 // A hook of the page, so that a search goes on while the filters change.
-export const useSearchUnderRemoved = (global, canSearch: boolean) => {
+export const useSearchUnderRemoved = (
+  global,
+  canSearch: boolean,
+  // whoever asks for them wants to see all of them
+  onStart: () => void
+) => {
   const [progress, setProgress] = useState(null)
   const [found, setFound] = useState({ numChecked: 0, numFound: 0 })
   const [hasFailed, setHasFailed] = useState(false)
@@ -33,6 +38,7 @@ export const useSearchUnderRemoved = (global, canSearch: boolean) => {
 
   const start = async () => {
     isStopped.current = false
+    onStart()
     if (hasFailed) {
       endBridgePause()
     }

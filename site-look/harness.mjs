@@ -115,12 +115,14 @@ export const reddit = (url, own, v = {}) => {
     const answer = threadAnswer(p, q)
     if (answer) return answer
     if (m[1] !== D.THREAD) {
-      // one reply in its thread, with the comment it replies to: every third of those was removed
+      // one reply in its thread, with the comment it replies to: every third of those was removed.
+      // v.above: 'both': beside those, some posts were removed whose comment above was deleted by its author
       const id = q.get('comment')
       const n = id ? parseInt(id.slice(3), 36) - 1000 : -1
       if (n < 0 || n % 10 === 4) return { status: 404, data: { message: 'Not Found', error: 404 } }
-      const reply = D.comment(n), parent = D.comment(n + 4000, { id: reply.parent_id.slice(3), name: reply.parent_id, parent_id: reply.link_id, author: n % 3 ? 'compost_test' : '[deleted]', body: n % 3 ? 'A made-up question.' : '[removed]' })
-      return { status: 200, data: [D.listing('t3', [D.post(n % 5)]), D.listing('t1', [parent, reply])] }
+      const both = v.above === 'both' && n % 3 === 1
+      const reply = D.comment(n), parent = D.comment(n + 4000, { id: reply.parent_id.slice(3), name: reply.parent_id, parent_id: reply.link_id, author: n % 3 && !both ? 'compost_test' : '[deleted]', body: both ? '[deleted]' : n % 3 ? 'A made-up question.' : '[removed]' })
+      return { status: 200, data: [D.listing('t3', [D.post(n % 5, both ? { removed_by_category: 'moderator', is_robot_indexable: false } : {})]), D.listing('t1', [parent, reply])] }
     }
     let cs = D.threadComments()
     const want = q.get('comment')

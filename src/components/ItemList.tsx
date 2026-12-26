@@ -111,7 +111,8 @@ export const SavedFiltersLine = () => {
 }
 
 // Among the removed ones stand the first of those that are only harder to see.
-// This line says so, and shows the rest of them.
+// This line says so, and shows the rest of them. Once someone looked for more,
+// all of them show, and there is nothing to choose.
 export const HarderLine = ({
   listing,
   showsAllHarder,
@@ -146,7 +147,7 @@ export const HarderLine = ({
             Also here: {left ? `${numHarderShown} of ${numHarder}` : numHarder}{' '}
             that {numHarder === 1 ? "isn't" : "aren't"} removed, only harder to
             see.{' '}
-            {(left > 0 || showsAllHarder) && (
+            {!staysInView && (left > 0 || showsAllHarder) && (
               <button
                 type="button"
                 className="link-button"
