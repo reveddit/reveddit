@@ -33,9 +33,9 @@ One's own page is right only with the extension's 0.0.6.6 (PLAN-6.6.md, built on
 
 ## Picks
 
-Artifact 6df94435-4518-423d-86f9-64087dfb0d02, collections `picks`, `audit`, `answers`. Never change the entries there. Read them again before finishing. Everything is built. Open, asked in the chat:
+Artifact 6df94435-4518-423d-86f9-64087dfb0d02, collections `picks`, `audit`, `answers`. Never change the entries there. Read them again before finishing. Everything is built, and nothing is open.
 
-- Three links of the old F.A.Q. went with the passages they were in, and the picks page didn't show that: r/pushshift `jplcs1` (data gaps), `/pgzf7g` (the archive forgetting comments after 1.5 days) and `/qgajxq` (collapsed comments). All its other links to Reddit are still there.
+Three links of the old F.A.Q. went with the passages they were in, and stay out (the owner's decision): r/pushshift `jplcs1`, `/pgzf7g` and `/qgajxq`. All its other links to Reddit are still there, and must stay: the owner collected them by hand.
 
 Built from the last ones: r5-links b, t3-restore ("Look for a copy" asks the Internet Archive alone, because nothing shows that profiles still list older removed comments), t3-preserve, t3-what, t3-words, t3-unknown, t3-limits, t4-deleted and t3-shadow (their second tries, t3-shadow by a yes in the chat), marks3 (all three) and edge3 (Edge's own store everywhere; the Linker isn't in it, so Edge gets that from Chrome's).
 
