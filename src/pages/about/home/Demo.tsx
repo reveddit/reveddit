@@ -5,7 +5,7 @@ import Water from './Water'
 
 // The explainer's source (HTML animation + render scripts) lives outside this
 // repo; these are its web encode (~11 MB) and poster frame.
-const VIDEO_SRC = '/media/reveddit-real-time.v3.mp4'
+const VIDEO_SRC = '/media/reveddit-real-time.v4.mp4'
 const POSTER_SRC = '/media/reveddit-real-time-poster.v3.jpg'
 const ORIGIN = 'https://www.reveddit.com'
 
@@ -58,8 +58,8 @@ const TRANSCRIPT = (
       profile and in threads, on new and old Reddit.
     </li>
     <li>
-      Keep what you read, even if it's removed later. This is optional, and the
-      copies stay in your browser.
+      See other people's removed comments: it saves what you read, if you turn
+      that on. The copies stay in your browser.
     </li>
     <li>
       Follow any post or comment: click the bell, and you get told if it's
