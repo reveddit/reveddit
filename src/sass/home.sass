@@ -58,15 +58,14 @@
   border-radius: 18px
   border: 1px solid var(--border)
   overflow: hidden
-  .sky, .sea
-    padding: 34px 28px 58px
   .sky
+    padding: 24px 28px 46px
     background: linear-gradient(#17191d, #1d2126)
     :root[data-theme='light'] &
       background: linear-gradient(#f7fafc, #eaf2f9)
   .sea
     position: relative
-    padding: 40px 28px 36px
+    padding: 20px 28px 14px
     background: linear-gradient(#0f5aa9, #0a3768 55%, #082a50)
   .wave
     position: absolute
@@ -75,34 +74,11 @@
     width: 100%
     height: 28px
     fill: #0f5aa9
-  // on the waterline
-  .btn
-    position: absolute
-    left: 50%
-    top: -8px
-    transform: translate(-50%, -50%)
-    min-height: 54px
-    padding: 0 26px 0 17px
-    border: 0
-    border-radius: 99px
-    color: #0f5aa9
-    font-size: 17px
-    box-shadow: 0 6px 20px rgba(4, 20, 40, 0.4)
-    &, &:hover:not(:disabled)
-      background: #fff
-    // a blue ring for the light sky, a white one for the water and the dark sky
-    &:focus-visible
-      outline: 3px solid #fff
-      outline-offset: 3px
-      box-shadow: 0 0 0 3px #0f5aa9
-    .icon
-      width: 28px
-      height: 28px
   .caption
     font-size: 15px
     font-weight: 600
     text-align: center
-    margin-bottom: 10px
+    margin-bottom: 8px
   .sea .caption
     color: #cfe6fa
   .example
@@ -150,10 +126,42 @@
     text-align: left
     cursor: pointer
     user-select: none
-    .btn
-      transition: transform 0.15s
-    &:hover .btn
-      transform: translate(-50%, -50%) scale(1.05)
+  .bar
+    display: flex
+    align-items: center
+    gap: 8px
+    padding: 9px 18px 11px 11px
+    background: linear-gradient(#082a50, #051a34)
+    color: #e3f0fb
+    font-size: 13px
+    font-weight: 600
+    line-height: 20px
+    font-variant-numeric: tabular-nums
+    .icon
+      width: 20px
+      height: 20px
+    i
+      position: relative
+      flex: 1
+      height: 4px
+      border-radius: 99px
+      background: rgba(227, 240, 251, 0.28)
+      &::before
+        content: ''
+        position: absolute
+        left: 0
+        top: -3px
+        width: 10px
+        height: 10px
+        border-radius: 99px
+        background: currentColor
+  > .btn
+    margin-top: 14px
+    transition: transform 0.15s
+  // pointing at the picture is pointing at its button: they do the same
+  .picture:hover + .btn, > .btn:hover
+    background: var(--bg-surface-hover)
+    transform: scale(1.08)
   // as large as fits the window with what stands below it
   .film
     max-width: max(300px, calc((100vh - 190px) * 16 / 9))
@@ -295,6 +303,8 @@
         font-size: 16px
     .look .lookup
       height: 50px
+    .demo > .btn
+      min-height: 44px
     .more a, .more .link-button
       display: inline-block
       padding: 8px 0
@@ -305,13 +315,9 @@
       padding: 8px 0
   .water
     .sky
-      padding: 24px 14px 50px
+      padding: 20px 14px 46px
     .sea
-      padding: 36px 14px 26px
-    .btn
-      min-height: 48px
-      padding: 0 22px 0 14px
-      font-size: 16px
+      padding: 20px 14px 14px
   .quotes
     grid-template-columns: 1fr
 

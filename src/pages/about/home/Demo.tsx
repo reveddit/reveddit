@@ -74,7 +74,7 @@ const TRANSCRIPT = (
   </ol>
 )
 
-// A picture with a button on it. A click anywhere on it puts the video in its place
+// A picture with its button below. A click on either puts the video in the picture's place
 export const Demo = () => {
   const [isOpen, setIsOpen] = useState(false)
   const box = useRef<HTMLDivElement>(null)
@@ -96,20 +96,29 @@ export const Demo = () => {
   return (
     <section className="demo">
       {!isOpen && (
-        // the button's click, by mouse, touch or key, gets here as well
-        <div className="picture" onClick={play}>
-          <Water>
-            <button
-              ref={button}
-              type="button"
-              className="btn"
-              aria-label="Watch the demo, 1 minute 20"
-            >
-              <Icon name="play" />
-              Watch the demo, 1:20
-            </button>
-          </Water>
-        </div>
+        <>
+          {/* for the mouse and for touch, the button is there for everyone */}
+          <div className="picture" onClick={play}>
+            <Water>
+              {/* a player that waits, so that it doesn't look like a mere picture */}
+              <div className="bar">
+                <Icon name="play" />
+                <i />
+                1:20
+              </div>
+            </Water>
+          </div>
+          <button
+            ref={button}
+            type="button"
+            className="btn"
+            aria-label="Watch the demo, 1 minute 20"
+            onClick={play}
+          >
+            <Icon name="play" small />
+            Watch the demo
+          </button>
+        </>
       )}
       <div className="film" ref={box} hidden={!isOpen}>
         <video
