@@ -7,7 +7,7 @@ import { Article } from 'pages/about/parts'
 const About_extensionPrivacy = () => (
   <Article
     title="Reveddit Real-Time extension privacy"
-    date="Last updated December 24, 2026"
+    date="Last updated December 25, 2026"
   >
     <p>
       This covers the <Link to="/add-ons/direct">Reveddit Real-Time</Link>{' '}

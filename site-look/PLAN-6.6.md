@@ -1,6 +1,6 @@
 # Plan for the extension's 0.0.6.6
 
-Built, not released. The extension's part is on `own-page-and-shadowban` in `reveddit/real-time-extension` (its master is already numbered 0.0.6.6 and not released), the site's on this branch. Move this file before the `site-look` folder is deleted.
+Built, not released. The extension's part is on `own-page-and-shadowban` in `reveddit/real-time-extension` (its master is already numbered 0.0.6.6 and not released). The site's is live since December 25, 2026. Move this file before the `site-look` folder is deleted.
 
 ## What gets fixed
 
@@ -66,4 +66,4 @@ In a thread, one's own removed comments and post show their words too, which the
 
 The site's part can go live before or after the extension's. It does nothing until 0.0.6.6 answers. The texts are written as if 0.0.6.6 were out, whichever goes first (the owner's decision, so that nothing has to be changed later).
 
-Set the date on `/about/extension-privacy` to the day, and paste STORE_PRIVACY.txt's "Host permissions" into the stores' forms.
+The date on `/about/extension-privacy` is set. Paste STORE_PRIVACY.txt's "Host permissions" into the stores' forms.

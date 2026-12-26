@@ -1,6 +1,6 @@
 # Handover
 
-The new look of reveddit.com, on this branch. Commit and push only here. Nothing may go live (no merge to master, no deploy) until the owner says it is complete. Commit messages: one title line, no AI attribution.
+The new look of reveddit.com. The owner had it put live on December 25, 2026, by a merge into master. Later work: on a branch, and into master only when the owner says so. Commit messages: one title line, no AI attribution.
 
 Start with README.md in this folder.
 
