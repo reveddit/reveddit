@@ -66,7 +66,9 @@ const About_extensionPrivacy = () => (
         From version 0.0.6.6, a user page there can also ask whether it is your
         own. On your own, it gets the words of your removed posts and comments,
         which of your comments others see collapsed, and since when others can't
-        see your account, if they can't. All of it stays in your browser.
+        see your account, if they can't. A thread there gets the words of your
+        own removed comments in it, and of your post, with your user name. All
+        of it stays in your browser.
       </li>
       <li>
         The extension downloads a small settings file from reveddit.com. Besides

@@ -3,8 +3,9 @@ import { useParams } from 'react-router-dom'
 import { PATH_STR_SUB } from 'utils'
 import { useGlobalStore } from 'state'
 import { ThreadViewProvider, useThreadView } from 'contexts/thread'
-import { getThreadView } from 'data_processing/threadView'
+import { getThreadView, withOwnWords } from 'data_processing/threadView'
 import { useIsMobile } from 'hooks/mobile'
+import { useOwnWords } from 'hooks/ownWords'
 import { withFetch } from 'components/RevdditFetcher'
 import { FindWords } from 'components/filters'
 import { Headline } from 'components/Headline'
@@ -271,10 +272,11 @@ const Thread = withFetch(({ filters }) => {
       setHasLoaded(true)
     }
   }, [isThere, loading])
+  const ownWords = useOwnWords(state)
   // the store hands out a new state for every change
   const view = useMemo(
-    () => getThreadView(state, commentID),
-    [state, commentID]
+    () => getThreadView(state, commentID, ownWords),
+    [state, commentID, ownWords]
   )
 
   if (!isThere) {
@@ -286,7 +288,7 @@ const Thread = withFetch(({ filters }) => {
   }
   return (
     <ThreadViewProvider value={view}>
-      <ThreadPost />
+      <ThreadPost post={withOwnWords(threadPost, ownWords[threadPost.name])} />
       {loading && !hasLoaded ? <LoadingRest /> : <Comments filters={filters} />}
     </ThreadViewProvider>
   )

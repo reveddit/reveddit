@@ -49,7 +49,13 @@ The owner said yes to all three parts of `marks3`. The third, that the page is o
 - `reveddit_collapsed` marks comments the extension found collapsed for others, unless that check is switched off.
 - Both only for a request with `own: true`, and only on the visitor's own list. An older site doesn't ask, and an older extension doesn't send them.
 - They go from the extension to the page inside the browser. No server gets them. `own-page.mjs` checks that.
-- In a thread, one's own removed comment still says `[removed]`.
+
+In a thread, one's own removed comments and post show their words too, which the owner asked for as long as Reddit gets no extra request:
+
+- A new message, `own-words`, with the names of the removed items a thread shows. The answer has the words of those that are the visitor's own, and the account's name, because the page shows who wrote a comment.
+- It comes from what the extension has stored, so it works however the thread was read, with an API key too.
+- Only what the extension's checks found removed, and only in the thread at the page's address. Private windows get none.
+- On the site the words stay in the page's state (`src/hooks/ownWords.ts`), not in the store that requests are made from. `own-thread.mjs` checks that nothing sends them.
 
 ## Later
 
@@ -58,8 +64,6 @@ The owner said yes to all three parts of `marks3`. The third, that the page is o
 
 ## Going live
 
-The site's part can go live before or after the extension's. It does nothing until 0.0.6.6 answers. If the site goes first:
+The site's part can go live before or after the extension's. It does nothing until 0.0.6.6 answers. The texts are written as if 0.0.6.6 were out, whichever goes first (the owner's decision, so that nothing has to be changed later).
 
-- The F.A.Q.'s "Any limitations?" needs its line back until 0.0.6.6 is out: "User pages here don't mark collapsed comments yet."
-
-In both cases, set the date on `/about/extension-privacy` to the day, and paste STORE_PRIVACY.txt's "Host permissions" into the stores' forms.
+Set the date on `/about/extension-privacy` to the day, and paste STORE_PRIVACY.txt's "Host permissions" into the stores' forms.

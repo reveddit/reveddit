@@ -6,12 +6,12 @@ Start with README.md in this folder.
 
 ## Where it stands
 
-Every page is built, every finding of the two reviews is fixed and was tried out one by one, and nothing is left to build until the open pick below is answered.
+Every page is built, every finding of the two reviews is fixed and was tried out one by one, and every pick is built.
 
 Checked, with invented data and no request to Reddit:
 
-- 382 tests, no type errors, no lint errors.
-- Chromium: `sweep.mjs` on all 66 pages, laptop and phone, 320 to 1720 px, both themes, with the extension running, missing and off; `axe.mjs` on 76 states; `keys.mjs`; `forced.mjs`; `addresses.mjs`; `gone.mjs`; `thread-use.mjs`; `own-page.mjs`, also in Firefox and WebKit; every kind of page with a working and a refused API key, and with `info: 'ok'`.
+- 395 tests, no type errors, no lint errors.
+- Chromium: `sweep.mjs` on all 66 pages, laptop and phone, 320 to 1720 px, both themes, with the extension running, missing and off; `axe.mjs` on 76 states; `keys.mjs`; `forced.mjs`; `addresses.mjs`; `gone.mjs`; `thread-use.mjs`; `own-page.mjs` and `own-thread.mjs`, also in Firefox and WebKit; every kind of page with a working and a refused API key, and with `info: 'ok'`.
 - Firefox 162: the same sweep with the extension running, the reviewers' findings, the dialogs, right-to-left text and tables.
 - WebKit 26.6: the same sweep with the extension running, missing and off, the reviewers' findings, the dialogs, right-to-left text and tables.
 
@@ -33,11 +33,11 @@ One's own page is right only with the extension's 0.0.6.6 (PLAN-6.6.md, built on
 
 ## Picks
 
-Artifact 6df94435-4518-423d-86f9-64087dfb0d02, collections `picks`, `audit`, `answers`. Never change the entries there. Read them again before finishing. Everything answered is built. Open:
+Artifact 6df94435-4518-423d-86f9-64087dfb0d02, collections `picks`, `audit`, `answers`. Never change the entries there. Read them again before finishing. Everything is built. Open, asked in the chat:
 
-- `audit` t3-shadow: a second try is on the page, without an answer. Today's text stays until there is one.
+- Three links of the old F.A.Q. went with the passages they were in, and the picks page didn't show that: r/pushshift `jplcs1` (data gaps), `/pgzf7g` (the archive forgetting comments after 1.5 days) and `/qgajxq` (collapsed comments). All its other links to Reddit are still there.
 
-Built from the last ones: r5-links b, t3-restore ("Look for a copy" asks the Internet Archive alone, because nothing shows that profiles still list older removed comments), t3-preserve, t3-what, t3-words, t3-unknown, t3-limits, t4-deleted (its second try), marks3 (all three) and edge3 (Edge's own store everywhere; the Linker isn't in it, so Edge gets that from Chrome's).
+Built from the last ones: r5-links b, t3-restore ("Look for a copy" asks the Internet Archive alone, because nothing shows that profiles still list older removed comments), t3-preserve, t3-what, t3-words, t3-unknown, t3-limits, t4-deleted and t3-shadow (their second tries, t3-shadow by a yes in the chat), marks3 (all three) and edge3 (Edge's own store everywhere; the Linker isn't in it, so Edge gets that from Chrome's).
 
 ## Rules
 

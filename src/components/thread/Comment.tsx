@@ -101,13 +101,13 @@ interface CommentProps {
 
 const Replies = ({ comment, depth, shown, isBelowBrief }) => {
   const { state } = useGlobalStore()
-  const { filterKey } = useThreadView()
+  const { filterKey, getLatest } = useThreadView()
   const { goTo } = useThreadNavigation()
   // for the filters of that time
   const [askedForAll, setAskedForAll] = useState('')
   const all = comment.replies
   const showsAll = askedForAll === filterKey
-  const replies = showsAll ? getSorter(state)(all) : shown
+  const replies = showsAll ? getSorter(state)(all.map(getLatest)) : shown
   const numHidden = all.length - replies.length
   if (!all.length) {
     return null

@@ -44,7 +44,7 @@ const getFirst = (comments, numBelow) => {
 // the first of them.
 export const CommentSection = () => {
   const { state } = useGlobalStore()
-  const { roots, numBelow, linkedID, filterKey } = useThreadView()
+  const { roots, numBelow, linkedID, filterKey, getLatest } = useThreadView()
   const [showsMore, setShowsMore] = useState(false)
   // for the filters of that time
   const [askedForAll, setAskedForAll] = useState('')
@@ -52,7 +52,9 @@ export const CommentSection = () => {
 
   const isWholeTree = showContext && !linkedID
   const showsAll = isWholeTree && askedForAll === filterKey
-  const comments = showsAll ? getSorter(state)(commentTree) : roots
+  const comments = showsAll
+    ? getSorter(state)(commentTree.map(getLatest))
+    : roots
   const numHidden = isWholeTree ? commentTree.length - comments.length : 0
 
   const atFirst =

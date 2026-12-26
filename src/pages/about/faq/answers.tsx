@@ -383,12 +383,18 @@ export const ANSWERS: Record<string, Answer> = {
           by that group's moderators, or site-wide by Reddit admins.
         </p>
         <p>
-          Reveddit can indicate both subreddit-based and site-wide shadowbans
-          via a user's profile. A subreddit shadowban looks like{' '}
+          Reveddit can indicate both subreddit-based and site-wide shadowbans.
+          Moderators may tell you that subreddits can't shadowban, but they can.
+          On your own page, a subreddit shadowban looks like{' '}
           <NewWindowLink href="https://archive.ph/ktKp1">this</NewWindowLink>,
           where all content for one subreddit is removed. In some cases it may
-          indicate the user does not meet certain subreddit requirements, such
-          as karma, age, and having a verified email.
+          indicate that you don't meet certain subreddit requirements, such as
+          karma, age, and having a verified email.
+        </p>
+        <p>
+          When Reddit shadowbans your whole account, your own page here says
+          that only you can see it. For someone else's account it says "deleted
+          or shadowbanned", because Reddit gives the same answer for both.
         </p>
         <p>
           In 2020, Reddit's Automoderator documentation was changed to refer to

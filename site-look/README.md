@@ -21,11 +21,12 @@ Then, in this folder:
 - Firefox: `FIREFOX=/path/to/firefox-bin node sweep.mjs firefox` drives Firefox as Mozilla ships it (162 worked). It opens one window at a time, so set `WORKERS=1` and run a process for each of `'^u-'`, `'^t-'`, `'^s-'` and `'^p-'`. What it says "sticks out" with no text is inside a closed fold. Playwright's `fill`, `tap` and `goBack` don't work there: click, type and use `history.back()`.
 - `node axe.mjs` runs axe on 76 states in both themes.
 - `node own-page.mjs chromium` opens one's own page, someone else's and a hidden account, with a key, the extension or both, and says what isn't right. Also in `firefox` and `webkit`.
+- `node own-thread.mjs chromium` opens a thread with one's own removed comments, read in each way there is, and checks that their words show and go nowhere. Also in `firefox` and `webkit`.
 - `node look.mjs jobs/jobs-user.mjs /tmp/look/shots` takes pictures.
 - `node thread-use.mjs chromium` uses a thread like a person: links, filters, "Look for a copy". With `two` as second argument, the menus.
 - `node widths.mjs chromium "/y/sample_reader/" dark running`, `node keys.mjs /y/sample_reader/ 36` (what Tab reaches), `node contrast.mjs`, `node forced.mjs` (Windows high contrast), `node addresses.mjs` (short and look-up addresses), `node gone.mjs refused` (missing threads).
 
-Also `node_modules/.bin/vitest run` (382 tests), `node_modules/.bin/tsc --noEmit -p .` (no errors), `node_modules/.bin/eslint src` (no errors, 32 warnings). Run prettier only on files you change.
+Also `node_modules/.bin/vitest run` (395 tests), `node_modules/.bin/tsc --noEmit -p .` (no errors), `node_modules/.bin/eslint src` (no errors, 32 warnings). Run prettier only on files you change.
 
 Test accounts: `sample_reader` (one's own page), `potting_shed_test`, `quiet_account_test` (hidden), `long_history_test`, `suspended_test`, `gone_account_test`, `never_made_test`, `only_comments_test`. Threads: `1zz2s` in r/examplegarden, `1znames` in r/examplelogs (every kind of name), and 1zpics, 1zadult, 1zlink, 1zgone, 1zwords, 1zdel, 1zdeep, 1zbig, 1zempty, 1zghost, 1zone, 1zall, 1zevil, 1zmod. Subreddits: r/examplelogs has a public log; emptylogtest, adultlogtest, closedlogtest, privatetest, bannedtest, quarantinedtest, nosuchsubtest, nohistorytest. Visitor options are at the top of `harness.mjs`: `ext`, `theme`, `size`, `apikey`, `info`, `wayback`, `slow`, `users`, `bridge` and more.
 

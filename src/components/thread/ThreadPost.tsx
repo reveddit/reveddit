@@ -202,8 +202,7 @@ const FullPost = ({ post, isHidden, fold = undefined }) => {
   )
 }
 
-export const ThreadPost = () => {
-  const { threadPost: post } = useGlobalStore().state
+export const ThreadPost = ({ post }) => {
   const isMobile = useIsMobile()
   const [isOpen, setIsOpen] = useState(false)
   if (!isMobile) {

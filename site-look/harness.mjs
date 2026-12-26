@@ -216,6 +216,12 @@ export const initScript = ({ v, EXT_ID }) => {
   // since 0.0.6.6, whose page it is; an older one gives no answer at all
   const knowsWhose = version.split('.').map(n => n.padStart(3, '0')).join('') >= '000000006006'
   const whose = user => v.own === 'unknown' ? { ok: true, own: 'unknown' } : user.toLowerCase() !== v.me ? { ok: true, own: 'no' } : { ok: true, own: 'yes', ...(v.hidden && { hiddenSince: v.hidden }) }
+  // and what the visitor's own removed comments in a thread said
+  const ownWords = ids => {
+    (window.__askedWords ||= []).push(...ids)
+    const words = Object.fromEntries(ids.filter(id => v.ownWords?.[id]).map(id => [id, v.ownWords[id]]))
+    return { ok: true, ...(Object.keys(words).length && { author: v.me }), words }
+  }
   // what the extension's content-revddit.ts adds: "follow" at the end of each row
   if (v.follow) {
     const add = (owner, selector) => {
@@ -256,6 +262,7 @@ export const initScript = ({ v, EXT_ID }) => {
           if (msg.action === 'version') return setTimeout(() => cb({ version }), 5)
           if (msg.action === 'bridge-fetch') return answer(msg.url, msg.own).then(cb)
           if (msg.action === 'own-page' && knowsWhose) return setTimeout(() => cb(whose(msg.user)), 5)
+          if (msg.action === 'own-words' && knowsWhose) return setTimeout(() => cb(ownWords(msg.ids)), 5)
           if (msg.action === 'local-copies') return setTimeout(() => cb({ ok: true, ids: msg.ids.filter(id => (v.copies || []).includes(id)) }), 5)
           if (msg.action === 'local-copy') return setTimeout(() => cb(v.copyGone ? { ok: false, error: 'not_found' } : { ok: true, copy: { id: msg.id, author: 'rainwater_example', html: '<p>You can plant them deeper than that. The stem grows <em>roots</em>.</p>', readAt: Date.now() - 36e5 * 30, removedAt: Date.now() - 36e5 * 20, created: Date.now() - 36e5 * 40, score: 3 } }), 5)
           setTimeout(() => cb(undefined), 5)
@@ -266,6 +273,7 @@ export const initScript = ({ v, EXT_ID }) => {
         const d = e.data
         if (e.source !== window || !d) return
         if (d.type === 'reveddit-own-page-request' && knowsWhose) window.postMessage({ type: 'reveddit-own-page-response', id: d.id, reply: whose(d.user) }, location.origin)
+        if (d.type === 'reveddit-own-words-request' && knowsWhose) window.postMessage({ type: 'reveddit-own-words-response', id: d.id, reply: ownWords(d.ids) }, location.origin)
         if (d.type === 'reveddit-bridge-request') answer(d.url, d.own).then(r => window.postMessage({ type: 'reveddit-bridge-response', id: d.id, ...r }, location.origin))
         if (d.type === 'reveddit-copies-request') window.postMessage({ type: 'reveddit-copies-response', id: d.id, reply: d.message?.action === 'local-copy' ? { ok: true, copy: { id: d.message.id, author: 'rainwater_example', html: '<p>You can plant them deeper than that. The stem grows <em>roots</em>.</p>', readAt: Date.now() - 36e5 * 30, removedAt: Date.now() - 36e5 * 20, created: Date.now() - 36e5 * 40, score: 3 } } : { ok: true, ids: (d.message?.ids || []).filter(id => (v.copies || []).includes(id)) } }, location.origin)
       })
@@ -292,7 +300,8 @@ export const getBrowser = (engine = 'chromium') => {
 export const closeAll = async () => { for (const b of Object.values(browsers)) await (await b).close(); browsers = {} }
 
 // v: {browser, ext, jsonp, bridge, apikey, theme, size, scheme, turnstile, api, storage, extVersion,
-// own: 'unknown', hidden: since when (ms) others can't see sample_reader, moderator: marks on others' pages}
+// own: 'unknown', hidden: since when (ms) others can't see sample_reader, moderator: marks on others' pages,
+// ownWords: {t1_…: {body}, t3_…: {title, selftext}}, what the extension has of the visitor's own removed ones}
 // a new window's first request has no frame yet
 const frameOf = req => { try { return req.frame() } catch { return null } }
 
