@@ -1,9 +1,16 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { useGlobalStore } from 'state'
+import { old_reddit } from 'api/reddit'
 import { getWhatPeopleSay } from 'api/reveddit'
-import Comment from 'components/comment/Comment'
+import CommentBody from 'components/comment/CommentBody'
+import Time from 'components/common/Time'
+import {
+  getCommentAddresses,
+  getPermalink,
+} from 'components/common/itemAddresses'
 import { Icon } from 'components/ui/Icon'
+import { NewWindowLink } from 'components/ui/Links'
 import staticWhatPeopleSay from 'data/what-people-say.json'
 import { combinePushshiftAndRedditComments } from 'data_processing/comments'
 import { setPostAndParentDataForComments } from 'data_processing/info'
@@ -38,7 +45,6 @@ const toComments = ({ reddit, pushshift }): any[] => {
         !itemIsRemovedOrDeleted(comment) && !OUT_OF_DATE.includes(comment.id)
     )
     .sort((a, b) => b.created_utc - a.created_utc)
-    .map(comment => ({ ...comment, link_title: '' }))
 }
 
 // Those that came with the page, until the newest ones are here
@@ -51,25 +57,12 @@ const getStaticComments = () => {
 }
 
 const useComments = () => {
-  const global = useGlobalStore()
   const [comments, setComments] = useState(getStaticComments)
   useEffect(() => {
-    // A page loaded before this one loses its authors to those of the quotes,
-    // so it has to load again
-    global.setState({ storedPage: '' })
     getWhatPeopleSay()
-      .then(({ authors = {}, reddit, pushshift, moderators }) => {
+      .then(({ reddit, pushshift }) =>
         setComments(toComments({ reddit, pushshift }))
-        global.setState({
-          authors: Object.fromEntries(
-            Object.entries(authors).filter(
-              ([, author]) => Object.keys(author).length
-            )
-          ),
-          author_fullnames: { abc: 1 }, // dummy value to trigger loading data from authors dict
-          moderators,
-        })
-      })
+      )
       .catch(() => {
         // those that came with the page stay
       })
@@ -77,22 +70,72 @@ const useComments = () => {
   return comments
 }
 
+const getRedditAddress = comment =>
+  `${old_reddit}${getPermalink(comment)}?context=3`
+
+const WhoAndWhere = ({ author, subreddit }) => (
+  <>
+    {author === '[deleted]' ? (
+      author
+    ) : (
+      <a href={`${PATH_STR_USER}/${author}/`}>{author}</a>
+    )}{' '}
+    in <a href={`${PATH_STR_SUB}/${subreddit}/`}>r/{subreddit}</a>
+  </>
+)
+
 const ShortQuotes = ({ comments }) => {
   const shown = SHORT_ONES.map(id => comments.find(c => c.id === id))
     .filter(Boolean)
     .slice(0, NUM_SHORT)
   return (
     <div className="quotes">
-      {shown.map(({ id, author, subreddit, body }) => (
-        <figure key={id}>
-          <blockquote>"{body.split('\n\n')[0]}"</blockquote>
+      {shown.map(comment => (
+        <figure key={comment.id}>
+          <blockquote>"{comment.body.split('\n\n')[0]}"</blockquote>
           <figcaption>
-            <a href={`${PATH_STR_USER}/${author}/`}>{author}</a> in{' '}
-            <a href={`${PATH_STR_SUB}/${subreddit}/`}>r/{subreddit}</a>
+            <span>
+              <WhoAndWhere {...comment} />
+            </span>
+            <NewWindowLink
+              href={getRedditAddress(comment)}
+              className="icon-button"
+              aria-label={`Open the comment by ${comment.author} on Reddit`}
+              title="Open on Reddit"
+            >
+              <Icon name="out" />
+            </NewWindowLink>
           </figcaption>
         </figure>
       ))}
     </div>
+  )
+}
+
+// All of what someone said, and only the links someone may want from here
+const Quote = ({ comment }) => {
+  const { state } = useGlobalStore()
+  return (
+    <article className="card quote">
+      <CommentBody {...comment} />
+      <footer>
+        <span className="where">
+          <WhoAndWhere {...comment} /> ·{' '}
+          <Time created_utc={comment.created_utc} />
+        </span>
+        <span className="item-links">
+          <a
+            className="first"
+            href={getCommentAddresses(comment, state).context}
+          >
+            See it in context
+          </a>
+          <NewWindowLink href={getRedditAddress(comment)}>
+            Open on Reddit
+          </NewWindowLink>
+        </span>
+      </footer>
+    </article>
   )
 }
 
@@ -202,7 +245,7 @@ export const Quotes = () => {
             </button>
             {seeAll('See all')}
           </div>
-          <Comment key={single.id} {...single} />
+          <Quote comment={single} />
         </>
       )}
       {view === 'all' && (
@@ -211,7 +254,7 @@ export const Quotes = () => {
             {comments.length} comments {showFewer}
           </p>
           {comments.map(comment => (
-            <Comment key={comment.id} {...comment} />
+            <Quote key={comment.id} comment={comment} />
           ))}
           <p className="more">{showFewer}</p>
         </>

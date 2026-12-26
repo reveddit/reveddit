@@ -41,6 +41,8 @@ An answer in the F.A.Q. ends with only the link icon, which says "Copied" beside
 
 A click on "Look for replies under removed comments" shows everything that is harder to see, with nothing left to unfold, and a label names both the parent and the post when both are gone (asked in the chat). A parent that only its author deleted is said beside a removed post, not listed by itself.
 
+"What people say" on the home page (asked in the chat): names at the bottom of each box, with an arrow to the comment on Reddit. The long list has a card of its own, with only who, where, when, "See it in context" and "Open on Reddit". It no longer puts the quotes' accounts into the store, so a list stays loaded when someone goes home and back.
+
 Built from the last ones: r5-links b, t3-restore ("Look for a copy" asks the Internet Archive alone, because nothing shows that profiles still list older removed comments), t3-preserve, t3-what, t3-words, t3-unknown, t3-limits, t4-deleted and t3-shadow (their second tries, t3-shadow by a yes in the chat), marks3 (all three) and edge3 (Edge's own store everywhere; the Linker isn't in it, so Edge gets that from Chrome's).
 
 ## Rules

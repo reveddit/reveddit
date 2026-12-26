@@ -78,6 +78,8 @@ export const SHAPES = {
     </>
   ),
   moon: <path d="M20 14.5A8.5 8.5 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5Z" />,
+  // to another site
+  out: <path d="M7 17 17 7M8.5 7H17v8.5" />,
   person: (
     <>
       <circle cx="12" cy="8" r="4" />

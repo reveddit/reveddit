@@ -172,8 +172,10 @@
   grid-template-columns: repeat(3, 1fr)
   gap: 14px
   figure
+    display: flex
+    flex-direction: column
     margin: 0
-    padding: 15px 16px
+    padding: 15px 16px 9px
     border: 1px solid var(--border)
     border-radius: 12px
     background: var(--bg-card)
@@ -182,16 +184,41 @@
     overflow-wrap: anywhere
   blockquote
     margin: 0
+  // at the bottom of each box, however long the words are
   figcaption
-    margin-top: 10px
+    display: flex
+    align-items: flex-end
+    justify-content: space-between
+    gap: 8px
+    margin-top: auto
+    padding-top: 6px
     font-size: 13px
     color: var(--text-secondary)
     a
       font-weight: 500
+    // beside the middle of the arrow, or with its last line there
+    > span
+      padding-bottom: 8px
+    .icon-button
+      width: 36px
+      height: 36px
+      margin-right: -9px
 
-// What they said, not where: each card has links to its thread
-.home-page .comment .item-title
-  display: none
+// All they said, with who and where below, as in the short ones
+.quote.card
+  padding-top: 8px
+  footer
+    display: flex
+    flex-wrap: wrap
+    align-items: center
+    justify-content: space-between
+    gap: 0 18px
+  .where
+    padding-top: 6px
+    a
+      font-weight: 500
+  .item-links
+    margin-top: 0
 
 .home-page .steps
   display: flex
