@@ -65,20 +65,25 @@ Changed from what the steps above say:
 - With nobody signed in to Reddit, `own-page` answers `unknown` and `own-words` gives nothing.
 - The notification's click opens the account it was about.
 
-Found by the review and left for 0.0.6.7:
+Found by the review and fixed for 0.0.6.7, on the extension's branch `fixes-0.0.6.7` (it starts from 0.0.6.6's `own-page-and-shadowban`, which stays as it is until 0.0.6.6 is published):
 
-- "View on reveddit" in History (`history-rows.tsx`) leads to `/info?id=`, which no longer shows anything without an API key. The thread's address would work.
-- One's own page at `/y/<name>` doesn't clear the icon's count: `content.ts` knows only `/user/<name>`.
-- Followed items' links lead to the same `/info` page.
-- An outage that comes back can leave the wrong advice in the popup (`recordCheckOutcome` in `lookup-status.ts`).
-- "Noticed on" shows the day of the update to people whose account was hidden before it.
-- Two hidden accounts in one browser overwrite each other's record.
-- One's own words in a thread lose two-space line breaks and indented code, and a post is cut at 10,000 characters (`reformatRedditText`).
-- A problem report's copy of the log stays in storage until the next report.
-- An old pinned post makes an old removal by Reddit sound like news (`rememberOwnList`).
-- The hidden-account notification isn't in History's notification log.
-- On the site, no release needed: "Collapsed for others" stays after a comment has opened up again. "Found collapsed for others" would be true.
-- Whether removals should be told while a profile is empty. Today they wait until something of the person's shows again, as before 0.0.6.6.
+- "View on reveddit" in History opens the thread at the comment. A comment whose post isn't known has no such link.
+- Followed items' notification and popup row open History at the first new one. Their page links there too, in place of the dead `/info` page.
+- One's own page at `/y/<name>` clears the icon's count of what it shows. It no longer adds what no check has recorded yet, so a removal seen there first is still told.
+- After an outage that comes back, the popup says again that Reddit or the connection may be down.
+- Each hidden account has a record of its own. An earlier version's record is still read.
+- One's own words keep their line breaks and code. Up to 40,000 characters are kept, not 10,000. This is for words saved from then on.
+- A problem report's copy of the log goes at the first check after five minutes.
+- An old pinned post no longer makes an old removal by Reddit sound like news.
+- The hidden-account notification is in the notification log.
+- With the collapse check paused from afar, `own: true` marks nothing as collapsed.
+
+Left as it is: "Noticed on" shows the day of the update for accounts that were hidden before it, because nothing earlier was kept.
+
+Open for the owner, on the picks page (round 6):
+
+- `r6-coll`: "Found collapsed for others" on one's own page (A), or the same label with an explanation (B). It's the site's part alone, in `RemovedBy.tsx`.
+- `empty6`: whether removals should be told while a profile is empty. Today they wait until something of the person's shows again, as before 0.0.6.6.
 
 ## Later
 

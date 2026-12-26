@@ -33,7 +33,7 @@ One's own page is right only with the extension's 0.0.6.6 (PLAN-6.6.md, built on
 
 ## Picks
 
-Artifact 6df94435-4518-423d-86f9-64087dfb0d02, collections `picks`, `audit`, `answers`. Never change the entries there. Read them again before finishing. Everything is built, and nothing is open.
+Artifact 6df94435-4518-423d-86f9-64087dfb0d02, collections `picks`, `audit`, `answers`. Never change the entries there. Read them again before finishing. Everything up to round 5 is built. Round 6 (`r6-coll` in `picks`, `empty6` in `answers`) is open.
 
 Three links of the old F.A.Q. went with the passages they were in, and stay out (the owner's decision): r/pushshift `jplcs1`, `/pgzf7g` and `/qgajxq`. All its other links to Reddit are still there, and must stay: the owner collected them by hand.
 
