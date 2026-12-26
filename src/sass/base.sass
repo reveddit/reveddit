@@ -175,6 +175,33 @@ img
     height: 44px
     color: var(--text-secondary)
 
+// An icon that copies a link, and says so beside itself for a moment
+@keyframes copied-in
+  from
+    opacity: 0
+    transform: translateX(-4px)
+
+.copy-link
+  display: flex
+  align-items: center
+  gap: 6px
+  .icon-button
+    width: 36px
+    height: 36px
+  .copied
+    display: block
+    background: var(--text-primary)
+    color: var(--bg-primary)
+    // High contrast on Windows takes the background away, and shows this
+    border: 1px solid transparent
+    border-radius: 7px
+    padding: 2px 9px
+    font-size: 13px
+    line-height: 1.5
+    font-weight: 600
+    animation: copied-in 0.15s ease-out
+    pointer-events: none
+
 // The question mark on a label, which opens what the label means
 .help
   width: 20px

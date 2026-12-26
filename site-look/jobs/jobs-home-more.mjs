@@ -9,8 +9,8 @@ export default [
   { name: 'faq-light-P', phone: true, path: '/about/faq/#removal-reason', v: { theme: 'light' }, data: () => ({ open: [...document.querySelectorAll('details[open]')].map(d => d.id), y: scrollY }) },
   { name: 'faq-copy', path: '/about/faq/', act: async page => {
     await page.context().grantPermissions(['clipboard-read', 'clipboard-write']).catch(() => {})
-    await page.click('#true summary'); await page.click('#true >> text=Copy a link to this answer'); await page.waitForTimeout(300)
-    return page.evaluate(async () => ({ clip: await navigator.clipboard.readText().catch(e => 'cannot read: ' + e.message), toast: document.querySelector('.toast')?.innerText })) } },
+    await page.click('#true summary'); await page.locator('#true').getByRole('button', { name: 'Copy a link to this answer' }).click(); await page.waitForTimeout(300)
+    return page.evaluate(async () => ({ clip: await navigator.clipboard.readText().catch(e => 'cannot read: ' + e.message), said: document.querySelector('#true .copied')?.innerText })) } },
   { name: 'addons-copy', path: '/add-ons/', act: async page => {
     await page.context().grantPermissions(['clipboard-read', 'clipboard-write']).catch(() => {})
     await page.click('text=Copy a direct sharelink'); await page.waitForTimeout(300)

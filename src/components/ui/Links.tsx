@@ -1,7 +1,8 @@
-import React from 'react'
+import React, { useEffect, useState } from 'react'
 import { www_reddit, old_reddit } from 'api/reddit'
 import ModalContext from 'contexts/modal'
 import { copyToClipboard, getUrlWithTimestamp } from 'utils'
+import { Icon } from 'components/ui/Icon'
 import { showToast } from 'components/ui/Toast'
 import { Link } from 'react-router-dom'
 
@@ -107,5 +108,51 @@ export const CopyButton = ({
     <button type="button" className={className} onClick={copy}>
       {children}
     </button>
+  )
+}
+
+const COPIED_MS = 1500
+
+// Only the icon, which copies a link to a page of this site and says so beside
+// itself. The label is for screen readers, and for the mouse.
+export const CopyLinkIcon = ({
+  path,
+  label,
+}: {
+  path: string
+  label: string
+}) => {
+  // How many times it was used, until its word goes away again
+  const [count, setCount] = useState(0)
+  useEffect(() => {
+    if (!count) {
+      return undefined
+    }
+    const hiding = window.setTimeout(() => setCount(0), COPIED_MS)
+    return () => window.clearTimeout(hiding)
+  }, [count])
+  const copy = () => {
+    copyToClipboard(window.location.origin + path)
+    setCount(count => count + 1)
+  }
+  return (
+    <div className="copy-link">
+      <button
+        type="button"
+        className="icon-button"
+        aria-label={label}
+        title={label}
+        onClick={copy}
+      >
+        <Icon name="link" />
+      </button>
+      <span role="status">
+        {count > 0 && (
+          <span className="copied" key={count}>
+            Copied
+          </span>
+        )}
+      </span>
+    </div>
   )
 }

@@ -9,7 +9,7 @@ import { flushSync } from 'react-dom'
 import { useLocation } from 'react-router-dom'
 import { FullFooter } from 'components/Footer'
 import { Icon } from 'components/ui/Icon'
-import { CopyButton } from 'components/ui/Links'
+import { CopyLinkIcon } from 'components/ui/Links'
 import { ANSWERS, GROUPS } from './answers'
 import {
   Hit,
@@ -62,10 +62,10 @@ const Fold = memo(
         </summary>
         <div className="inside">
           <div className="words">{content}</div>
-          <CopyButton path={`/about/faq/#${id}`} className="link-button">
-            <Icon name="link" small />
-            Copy a link to this answer
-          </CopyButton>
+          <CopyLinkIcon
+            path={`/about/faq/#${id}`}
+            label="Copy a link to this answer"
+          />
         </div>
       </details>
     )

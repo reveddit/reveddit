@@ -438,6 +438,8 @@ export const getUrlWithTimestamp = () => {
 // Whether the browser allowed it
 export const copyToClipboard = (str): boolean => {
   const focused = document.activeElement as HTMLElement
+  // a mouse click left no ring on it, and going back to it shouldn't either
+  const focusVisible = Boolean(focused?.matches(':focus-visible'))
   const el = document.createElement('textarea')
   el.value = str
   el.readOnly = true
@@ -447,7 +449,7 @@ export const copyToClipboard = (str): boolean => {
   el.select()
   const isCopied = document.execCommand('copy')
   document.body.removeChild(el)
-  focused?.focus?.({ preventScroll: true })
+  focused?.focus?.({ preventScroll: true, focusVisible } as FocusOptions)
   return isCopied
 }
 
