@@ -1,14 +1,12 @@
 import {
   combinePushshiftAndRedditComments,
   copyModlogItemsToArchiveItems,
-  type CommentMap,
 } from 'data_processing/comments'
 import { combineRedditAndPushshiftPost } from 'data_processing/posts'
 import {
   getPost as getPushshiftPost,
   getCommentsByThread as getPushshiftCommentsByThread,
   commentsByThreadReturnValueDefaults,
-  getCommentsByID as getPushshiftComments,
   PUSHSHIFT_MAX_COUNT_PER_QUERY,
 } from 'api/pushshift'
 import {
@@ -29,10 +27,12 @@ import { redditLimiter, pushshiftLimiter } from 'api/common'
 import {
   jumpToHash,
   convertPathSub,
+  replaceAmpGTLT,
   sortCreatedAsc,
   validAuthor,
   commentIsRemoved,
   commentIsDeleted,
+  isCommentID,
 } from 'utils'
 import {
   AddUserParam,
@@ -40,8 +40,6 @@ import {
   getUserCommentsForPost,
   addUserComments,
   addUserComments_and_updateURL,
-  getAddUserMeta,
-  get_userPageSortAndTime,
 } from 'data_processing/RestoreComment'
 import {
   localSort_types,
@@ -62,6 +60,41 @@ const ignoreArchiveErrors = (returnValue = {}) => {
   // clone here so that the passed in object doesn't get used later and potentially modified
   return JSON.parse(JSON.stringify(returnValue))
 }
+
+// Since October 2026 Reddit looks comments up by their IDs only for those with
+// an API key. For anyone else, a thread shows what came with it, and the page
+// says how much of it is missing.
+const lookUpComments = async (ids: string[]) => {
+  try {
+    return { comments: await getRedditComments({ ids }), isRefused: false }
+  } catch (error) {
+    console.warn('Reddit did not look up comments by ID', error)
+    return { comments: {}, isRefused: true }
+  }
+}
+
+const NO_COMMENTS = {
+  comments: {},
+  moreComments: {},
+  moreCommentIDs: {},
+}
+
+const REASONS = { 403: 'forbidden', 404: 'no_thread' }
+
+// Where Reddit gives no reason, its number still tells something. With an API
+// key, its answer is the error.
+const nameReason = error => {
+  const { status, error: code, reason, data } = error
+  if (!reason && !data?.reason) {
+    error.reason = REASONS[status] || REASONS[code]
+  }
+  throw error
+}
+
+// Those that can be shown. An archive or a person's page may also have some
+// from elsewhere in the thread.
+export const getItemsInTree = commentTree =>
+  commentTree.flatMap(comment => [comment, ...getItemsInTree(comment.replies)])
 
 // maps reddit sort value to reveddit sort
 const sortMap = {
@@ -92,11 +125,11 @@ const addRemainingRedditComments_andCombine = async (
   add_user = undefined,
   updateURL = false
 ) => {
+  let isRefused = false
   if (ids.length) {
-    const remainingRedditComments = await getRedditComments({ ids })
-    ;(Object.values(remainingRedditComments) as any[]).forEach(comment => {
-      redditComments[comment.id] = comment
-    })
+    const found = await lookUpComments(ids)
+    isRefused = found.isRefused
+    Object.assign(redditComments, found.comments)
   }
   // consider: change this logic to update combinedComments incrementally rather than recreating it from scratch
   // currently, combinePushshiftAndRedditComments() is called 3x or 4x:
@@ -122,7 +155,7 @@ const addRemainingRedditComments_andCombine = async (
   } else {
     ;({ changed } = addUserComments(user_comments, combinedComments))
   }
-  return { combinedComments, changed, new_add_user }
+  return { combinedComments, changed, new_add_user, isRefused }
 }
 
 export const getRevdditThreadItems = async (
@@ -197,10 +230,10 @@ export const getRevdditThreadItems = async (
       addUserItems.reduce((map, item) => ((map[item.author] = 1), map), {})
     )
   }
-  let root_comment_promise: Promise<any> = Promise.resolve({})
+  let root_comment_promise: Promise<any> = Promise.resolve({ comments: {} })
   let pushshift_post_promise = Promise.resolve(undefined)
   if (commentID) {
-    root_comment_promise = getRedditComments({ ids: [commentID] })
+    root_comment_promise = lookUpComments([commentID])
   }
   const uModlogs_promise = getUmodlogsThread(subreddit, threadID)
   const reddit_pwc_baseArgs = {
@@ -232,7 +265,7 @@ export const getRevdditThreadItems = async (
         subreddit: reddit_post.subreddit,
         link_id: reddit_post.id,
       })
-      document.title = reddit_post.title
+      document.title = replaceAmpGTLT(reddit_post.title)
       if (reddit_post.quarantine && !quarantined) {
         quarantined = true
         // the URL marks the thread as quarantined, so a shared link shows it from the start
@@ -262,12 +295,9 @@ export const getRevdditThreadItems = async (
       // lookup can make use of its created_utc
       let oldest_comment_promise = Promise.resolve(oldestComment)
       if (!Object.keys(oldestComment).length && commentID) {
-        oldest_comment_promise = getRedditComments({
-          ids: [commentID],
-        }).then(oldestComments => {
-          oldestComment = oldestComments[commentID] || {}
-          Object.assign(redditComments, oldestComments)
-          return oldestComment
+        oldest_comment_promise = root_comment_promise.then(({ comments }) => {
+          Object.assign(redditComments, comments)
+          return comments[commentID] || {}
         })
       }
       oldestComment = await oldest_comment_promise
@@ -329,15 +359,16 @@ export const getRevdditThreadItems = async (
           redditComments,
           post_without_pushshift_data
         )
-      const { combinedComments } = await addRemainingRedditComments_andCombine(
-        post_without_pushshift_data,
-        {},
-        redditComments,
-        Object.keys(remainingRedditIDs),
-        user_comments
-      )
+      const { combinedComments, isRefused } =
+        await addRemainingRedditComments_andCombine(
+          post_without_pushshift_data,
+          {},
+          redditComments,
+          Object.keys(remainingRedditIDs),
+          user_comments
+        )
 
-      const [commentTree, itemsSortedByDate] = createCommentTree(
+      const commentTree = createCommentTree(
         threadID,
         root_comment_id,
         combinedComments
@@ -346,8 +377,7 @@ export const getRevdditThreadItems = async (
         .setState({
           ...localStateForURLUpdate,
           threadPost: post_without_pushshift_data,
-          items: itemsSortedByDate,
-          itemsSortedByDate,
+          items: getItemsInTree(commentTree),
           itemsLookup: combinedComments,
           commentTree,
           initialFocusCommentID: commentID,
@@ -371,6 +401,10 @@ export const getRevdditThreadItems = async (
             getRedditPostWithComments({
               ...reddit_pwc_baseArgs,
               sort,
+            }).catch(error => {
+              // the page has the first answer, so it does without this one
+              console.warn('Reddit did not give more comments', error)
+              return NO_COMMENTS
             })
           )
         )
@@ -386,17 +420,19 @@ export const getRevdditThreadItems = async (
         modlogs_comments_promise,
         modlogs_posts_promise,
         user_comments,
+        isRefused,
       }
-    }
+    },
+    nameReason
   )
 
-  reddit_pwc_promise.then(async ({ reddit_post, modlogs_posts_promise }) => {
+  const addArchivedPost = async ({ reddit_post, modlogs_posts_promise }) => {
     const modlogsPosts = await modlogs_posts_promise
     const ps_post = await pushshift_post_promise
     const uModlogsItems = await uModlogs_promise
     const uModlogsPost = uModlogsItems.posts[threadID]
     const combined_post = combineRedditAndPushshiftPost(reddit_post, ps_post)
-    document.title = combined_post.title
+    document.title = replaceAmpGTLT(combined_post.title)
     let modlog
     if (combined_post.id in modlogsPosts || uModlogsPost) {
       modlog = modlogsPosts[combined_post.id] || uModlogsPost
@@ -421,7 +457,9 @@ export const getRevdditThreadItems = async (
     return global
       .setState({ threadPost: combined_post })
       .then(() => combined_post)
-  })
+  }
+  // when there is no post, the next line says so
+  reddit_pwc_promise.then(addArchivedPost, () => {})
   const {
     reddit_post,
     reddit_comments_promises,
@@ -429,6 +467,7 @@ export const getRevdditThreadItems = async (
     moderators_promise,
     modlogs_comments_promise,
     user_comments,
+    isRefused: wasRefusedAtFirst,
   } = await reddit_pwc_promise
   let { root_comment_id } = await reddit_pwc_promise
   const redditCommentsResults = await Promise.all(reddit_comments_promises)
@@ -450,8 +489,8 @@ export const getRevdditThreadItems = async (
   const revedditComments = await reveddit_comments_promise
   const modlogsComments = await modlogs_comments_promise
   const uModlogsItems = await uModlogs_promise
-  const rootComment = await root_comment_promise
-  if (rootComment && rootComment[commentID] && !redditComments[commentID]) {
+  const { comments: rootComment } = await root_comment_promise
+  if (rootComment[commentID] && !redditComments[commentID]) {
     redditComments[commentID] = rootComment[commentID]
   }
   // await pushshift_remaining_promises, put the results into pushshiftComments
@@ -541,8 +580,6 @@ export const getRevdditThreadItems = async (
 
   const focusComment_pushshift = pushshiftComments[commentID]
 
-  let new_add_user
-  let forURL_timeSort_meta = { userPageSort: 'new', userPageTime: 'all' }
   const add_user_promises_forURL = []
   if (!focusComment_pushshift && !focusComment_reddit) {
     commentID = undefined
@@ -572,57 +609,17 @@ export const getRevdditThreadItems = async (
     false,
     reddit_post
   )
-  const [early_commentTree, early_itemsSortedByDate] = createCommentTree(
+  const early_commentTree = createCommentTree(
     threadID,
     root_comment_id,
     early_combinedComments,
     false
   )
-  const { alreadySearchedAuthors } = global.getState() // should be empty on page load, getting in case that changes
-  // attempt to restore directly linked unarchived removed comment
-  // if a directly linked comment is removed, auto-click the 'restore' button once.
-  const restoreDirectlyLinkedUnarchivedRemovedComment = async (
-    focusComment,
-    state
-  ) => {
-    if (focusComment && commentIsRemoved(focusComment)) {
-      state.threadPost = reddit_post // only need author from this
-      state.alreadySearchedAuthors = alreadySearchedAuthors
-      forURL_timeSort_meta = get_userPageSortAndTime(focusComment)
-      // previously was setting sort = 'new' and time = 'all' w/note about that making combining results easier
-      // I think that is fixed now by recording time/sort meta in forURL_timeSort_meta
-      const { aug } = getAddUserMeta(
-        focusComment,
-        0,
-        forURL_timeSort_meta.userPageSort,
-        forURL_timeSort_meta.userPageTime,
-        state
-      )
-      // waiting for aug.query(), which is async, to return its data. does not wait for the returned promises
-      const { authors, promises } = await aug.query()
-      Object.assign(alreadySearchedAuthors, authors)
-      return promises
-    }
-    return [] // return no promises
-  }
-  if (!add_user && commentID) {
-    // only run here if add_user is not set b/c add_user data hasn't been incorporated yet.
-    const promises = await restoreDirectlyLinkedUnarchivedRemovedComment(
-      early_combinedComments[commentID],
-      {
-        itemsLookup: early_combinedComments,
-        itemsSortedByDate: early_itemsSortedByDate,
-      }
-    )
-    add_user_promises_forURL.push(...promises)
-  }
   await global.setState({
-    items: early_itemsSortedByDate,
-    itemsSortedByDate: early_itemsSortedByDate,
+    items: getItemsInTree(early_commentTree),
     itemsLookup: early_combinedComments,
     commentTree: early_commentTree,
     initialFocusCommentID: commentID,
-    alreadySearchedAuthors,
     ps_after: new_ps_after,
   })
 
@@ -676,89 +673,60 @@ export const getRevdditThreadItems = async (
     }
   }
 
-  const { combinedComments } = await addRemainingRedditComments_andCombine(
-    reddit_post,
-    pushshiftComments,
-    redditComments,
-    Object.keys(remainingRedditIDs),
-    user_comments
-  )
-  const { new_add_user: newAddUser, changed } = addUserComments_and_updateURL(
+  const { combinedComments, isRefused } =
+    await addRemainingRedditComments_andCombine(
+      reddit_post,
+      pushshiftComments,
+      redditComments,
+      Object.keys(remainingRedditIDs),
+      user_comments
+    )
+  const { new_add_user, changed } = addUserComments_and_updateURL(
     user_comments_forURL,
     combinedComments,
     add_user,
-    forURL_timeSort_meta.userPageSort,
-    forURL_timeSort_meta.userPageTime
+    'new',
+    'all'
   )
-  new_add_user = newAddUser
   //could: check if pushshiftComments has any parent_ids that are not in combinedComments
   //      and do a reddit query for these. Possibly query twice if the result has items whose parent IDs
   //      are not in combinedComments after adding the result of the first query
   const logErrorsHere = add_user_promises_remainder.length ? false : true
-  const [commentTree, itemsSortedByDate] = createCommentTree(
+  const commentTree = createCommentTree(
     threadID,
     root_comment_id,
     combinedComments,
     logErrorsHere
   )
   const stateObj = {
-    items: itemsSortedByDate,
+    items: getItemsInTree(commentTree),
     itemsLookup: combinedComments,
     commentTree,
-    itemsSortedByDate,
     add_user: new_add_user || add_user,
     add_user_on_page_load: 0,
   }
 
   const processAUP_addRemaining_combine = async (
     promises,
-    combinedComments_input,
-    add_user = undefined,
-    updateURL = false
+    combinedComments_input
   ) => {
     const { user_comments, newComments } = await processAddUserPromises(
       promises,
       combinedComments_input,
       reddit_post
     )
-    const { combinedComments, changed, new_add_user } =
+    const { combinedComments, changed } =
       await addRemainingRedditComments_andCombine(
         reddit_post,
         pushshiftComments,
         redditComments,
         Object.keys(newComments),
-        user_comments,
-        add_user,
-        updateURL
+        user_comments
       )
-    return { combinedComments, changed, new_add_user }
+    return { combinedComments, changed }
   }
 
-  // when add_user is set, restoreDirectlyLinkedUnarchivedRemovedComment runs here instead of above
   let commentsUpdated_treeNotYetRebuilt = false
-  if (add_user && commentID) {
-    const promises = await restoreDirectlyLinkedUnarchivedRemovedComment(
-      combinedComments[commentID],
-      stateObj
-    )
-    if (promises.length) {
-      commentsUpdated_treeNotYetRebuilt = true
-      const updated_add_user = new_add_user || add_user
-      const {
-        combinedComments: combinedComments_2,
-        changed: changed_2,
-        new_add_user: newer_add_user,
-      } = await processAUP_addRemaining_combine(
-        promises,
-        combinedComments,
-        updated_add_user,
-        true
-      )
-      stateObj.itemsLookup = combinedComments_2
-      stateObj.add_user_on_page_load += changed_2.length
-      stateObj.add_user = newer_add_user || updated_add_user
-    }
-  }
   const remaining_removed_comment_ids = []
   let oldestRemainingRemovedComment = undefined
   for (const c of Object.values(stateObj.itemsLookup)) {
@@ -793,7 +761,8 @@ export const getRevdditThreadItems = async (
   }
   const missing = []
   markTreeMeta(
-    missing,
+    // whether these are missing or removed takes a lookup to tell
+    isRefused || wasRefusedAtFirst ? null : missing,
     origRedditComments,
     moreComments,
     commentTree,
@@ -809,6 +778,9 @@ export const getRevdditThreadItems = async (
   stateObj.add_user_on_page_load += changed.length
   const updateState = {
     moderators: { [subreddit_lc]: moderators },
+    numCommentsNotLoaded: Object.keys(moreCommentIDs).filter(
+      id => !stateObj.itemsLookup[id]
+    ).length,
   }
   Object.assign(stateObj, updateState)
   if (add_user_promises_remainder.length || commentsUpdated_treeNotYetRebuilt) {
@@ -833,15 +805,14 @@ export const getRevdditThreadItems = async (
     //       To do that, instead of storing comment objects in replies array,
     //       just store the IDs and use commentsLookup to retrieve them when used
     //  WHY: The previous "if (removed_leaf_comments_promise) {" code did not change reply IDs, it only changed the objects that represent them
-    const [commentTree_2, itemsSortedByDate_2] = createCommentTree(
+    const commentTree_2 = createCommentTree(
       threadID,
       root_comment_id,
       stateObj.itemsLookup,
       true
     )
     stateObj.commentTree = commentTree_2
-    stateObj.itemsSortedByDate = itemsSortedByDate_2
-    stateObj.items = itemsSortedByDate_2
+    stateObj.items = getItemsInTree(commentTree_2)
     if (commentsUpdated_treeNotYetRebuilt) {
       await global.setState(stateObj)
     }
@@ -856,73 +827,21 @@ export const getRevdditThreadItems = async (
   }
 }
 
+// A page opened from a comment's link has a tree that starts there, or a few
+// comments above it. This puts the one above in the tree, if it is loaded.
 export const insertParent = (child_id, global) => {
-  let promise = Promise.resolve()
-  let { commentTree } = global.getState()
-  const { items, itemsLookup, threadPost, initialFocusCommentID } =
-    global.getState()
+  const { commentTree, itemsLookup } = global.getState()
   const child = itemsLookup[child_id]
-  const [parent_kind, parent_id] = child.parent_id.split('_')
-  const parent = itemsLookup[parent_id]
-  if (!parent && parent_kind === 't1') {
-    promise = getRedditComments({ ids: [parent_id] }).then(redditComments => {
-      const comment = redditComments[parent_id]
-      if (comment) {
-        let combined = combinePushshiftAndRedditComments(
-          {} as CommentMap,
-          redditComments as CommentMap,
-          false,
-          threadPost
-        )
-        let ps_promise = Promise.resolve(combined)
-        if (comment.removed) {
-          ps_promise = getPushshiftComments({ ids: [parent_id] }).then(
-            pushshiftComments => {
-              if (pushshiftComments[parent_id]) {
-                combined = combinePushshiftAndRedditComments(
-                  pushshiftComments as CommentMap,
-                  redditComments as CommentMap,
-                  false,
-                  threadPost
-                )
-              }
-              return combined
-            }
-          )
-        }
-        return ps_promise.then(combined => {
-          const combinedComment = combined[parent_id]
-          combinedComment.replies = [child]
-          combinedComment.ancestors = {}
-          addAncestor(child, parent_id)
-          items.push(combinedComment)
-          itemsLookup[parent_id] = combinedComment
-          commentTree = [combinedComment]
-          return global.setSuccess({ items, itemsLookup, commentTree })
-        })
-      } else {
-        return global.setError()
-      }
-    })
-  } else if (parent && initialFocusCommentID) {
-    //need this condition b/c when add_user is set on page load,
-    //and top comment's context is clicked, the new ancestors might load w/out children
-    //because although the current add_user logic does recreate the comment tree when adding new comments,
-    //some 'inserted' comments might not connect until insertParent() runs a few times from successive clicks
-
-    // Only run this condition when initialFocusCommentID is set.
-    // In other cases, all comments should already have populated commentTree.
-    // If you set commentTree = [parent] when all comments are already loaded, then you're pruning the root-level comments
-
-    //only add child if it doesn't exist
-    if (!parent.replies.filter(c => c.id === child.id).length) {
-      parent.replies.push(child)
-    }
-    addAncestor(child, parent_id)
-    commentTree = [parent]
-    return global.setSuccess({ commentTree })
+  const parent =
+    isCommentID(child.parent_id) && itemsLookup[child.parent_id.slice(3)]
+  if (!parent || !commentTree.some(({ id }) => id === child_id)) {
+    return Promise.resolve()
   }
-  return promise
+  if (!parent.replies.some(({ id }) => id === child_id)) {
+    parent.replies.push(child)
+  }
+  addAncestor(child, parent.id)
+  return global.setSuccess({ commentTree: [parent] })
 }
 
 const addAncestor = (descendant, ancestor_id) => {
@@ -947,6 +866,7 @@ const markTreeMeta = (
   comments.forEach(comment => {
     comment.depth = depth
     if (
+      missing &&
       !origRedditComments[comment.id] &&
       (origRedditComments[comment.parent_id.substr(3)] ||
         (!root_comment_id && comment.parent_id.slice(0, 2) === 't3')) &&
@@ -984,8 +904,7 @@ export const createCommentTree = (
   const commentTree = []
   const commentsSortedByDate: any[] =
     Object.values(commentsLookup).sort(sortCreatedAsc)
-  for (const [i, comment] of commentsSortedByDate.entries()) {
-    comment.by_date_i = i
+  for (const comment of commentsSortedByDate) {
     comment.replies = []
     const parentID = comment.parent_id
     const parentID_short = parentID.substr(3)
@@ -1009,7 +928,7 @@ export const createCommentTree = (
     }
   }
   setAncestors(commentTree)
-  return [commentTree, commentsSortedByDate]
+  return commentTree
 }
 
 const setAncestors = (commentTree, ancestors = {}) => {

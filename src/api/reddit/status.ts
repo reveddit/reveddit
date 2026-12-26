@@ -43,28 +43,50 @@ const subscribe = (listener: () => void) => {
 export const useTransportStatus = (name: TransportName): string =>
   useSyncExternalStore(subscribe, () => status[name])
 
-// One line for error UIs. The caller passes API-key state to avoid an import
-// cycle with utils.
-export const getTransportSummary = ({
+// What went wrong with the visitor's own API key at its last request. Only a
+// refusal says that the key is bad.
+export const getKeyTrouble = (
+  outcome = status.apikey
+): '' | 'refused' | 'too_many' | 'no_answer' => {
+  if (/^token mint failed|^HTTP 40[13]$/.test(outcome)) {
+    return 'refused'
+  }
+  if (outcome === 'HTTP 429') {
+    return 'too_many'
+  }
+  return /^HTTP 5|^network error$/.test(outcome) ? 'no_answer' : ''
+}
+
+const capitalized = (words: string) => words[0].toUpperCase() + words.slice(1)
+
+// For error UIs. The caller passes API-key state to avoid an import cycle with
+// utils.
+export const getTechnicalDetails = ({
   hasApiKey,
+  message = '',
 }: {
   hasApiKey: boolean
+  // what the page's own request said
+  message?: string
 }): string => {
   const shown = getShownExtensionStatus()
-  const v = getKnownExtensionVersion()
+  const version = getKnownExtensionVersion()
   const extension =
     shown === 'running'
-      ? `running${v ? ` (v${v})` : ''}`
+      ? `running${version ? `, ${version}` : ''}`
       : shown === 'not-running'
-        ? `not running${v ? ` (last seen v${v})` : ''}`
-        : 'not detected'
-  return (
-    `direct reddit: ${status.jsonp} · extension: ${extension} · bridge: ` +
-    `${status.bridge} · API key: ` +
-    (hasApiKey
-      ? status.apikey === 'untried'
-        ? 'set, untried'
-        : status.apikey
-      : 'none')
-  )
+        ? `turned off${version ? `, last seen as version ${version}` : ''}`
+        : 'not found'
+  const apiKey = !hasApiKey
+    ? 'none'
+    : status.apikey === 'untried'
+      ? 'set, not tried'
+      : status.apikey
+  return [
+    `Direct access to Reddit: ${status.jsonp}.`,
+    `Extension: ${extension}.`,
+    ...(shown === 'running' ? [`Its request: ${status.bridge}.`] : []),
+    `API key: ${apiKey}.`,
+    ...(message ? [`This page: ${capitalized(message)}.`] : []),
+  ].join(' ')
 }

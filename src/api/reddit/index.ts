@@ -7,6 +7,7 @@ import {
 } from 'utils'
 import { getAuth, customKeyMintFailed } from './auth'
 import { redditFetch } from './jsonp'
+import { bridgeFetch } from './bridge'
 import {
   mapRedditObj,
   subredditHasModlogs,
@@ -117,18 +118,20 @@ const redditServesPosts = () => {
 export const getSubredditAbout = subreddit => {
   const host = getHost()
   const url = host + `r/${subreddit}/about/.json`
-  return getAuth()
-    .then(auth => redditFetch(url, auth))
-    .then(response => response.json())
-    .catch(_error => {
-      return {}
-    })
-    .then(results => {
-      if (results.reason === 'quarantined') {
-        throw results
-      }
-      return results.data || results
-    })
+  return (
+    getAuth()
+      .then(auth => redditFetch(url, auth))
+      .then(response => response.json())
+      // Reddit's answer to a refusal, or only its status: the extension passes
+      // on no more than that, except for a subreddit that is for members only
+      .catch(({ status, data }) => data || (status ? { error: status } : {}))
+      .then(results => {
+        if (results.reason === 'quarantined') {
+          throw results
+        }
+        return results.data || results
+      })
+  )
 }
 
 export const getPostsForURLs = async (urls, auth = null) => {
@@ -307,6 +310,25 @@ const getHost = () => {
 
 export const EmptyUserPageResult = { items: [], after: null }
 
+// What a page of a user's list holds, or the error Reddit sent in its place
+const readUserPage = (json, user) => {
+  if (json.data?.children) {
+    markServed(user)
+    return {
+      items: json.data.children.map(item => item.data),
+      after: json.data.after,
+    }
+  }
+  const empty: Record<string, any> = { ...EmptyUserPageResult }
+  if ('message' in json && 'error' in json) {
+    empty.message = json.message
+    empty.error = json.error
+  }
+  return empty
+}
+
+// asOwner: 'first' for the first page of the visitor's own list, 'only' for a
+// page that must come the same way or not at all.
 export const queryUserPage = async ({
   user,
   kind,
@@ -315,8 +337,8 @@ export const queryUserPage = async ({
   after = '',
   t = '',
   limit = 100,
+  asOwner = '' as '' | 'first' | 'only',
 }) => {
-  const host = getHost()
   const params: Record<string, any> = {
     ...(sort && { sort }),
     ...(limit && { limit }),
@@ -324,13 +346,29 @@ export const queryUserPage = async ({
     ...(after && { after }),
     ...(before && { before }),
   }
+  const path = `user/${user}/${kinds[kind]}.json` + '?' + paramString(params)
+  // Only the extension sees which of one's own comments were removed. A key
+  // reads the list as anyone else gets it, and so does JSONP.
+  if (asOwner) {
+    try {
+      const response = await bridgeFetch(www_reddit_slash + path, {
+        asOwner: true,
+      })
+      const page = readUserPage(await response.json(), user)
+      if (!page.error || asOwner === 'only') {
+        return { ...page, asOwner: true }
+      }
+    } catch (e: any) {
+      if (asOwner === 'only') {
+        return e
+      }
+    }
+  }
+  const host = getHost()
   const auth: any = await getAuth(host)
   let json
   try {
-    json = await fetchJsonAndValidate(
-      host + `user/${user}/${kinds[kind]}.json` + '?' + paramString(params),
-      auth
-    )
+    json = await fetchJsonAndValidate(host + path, auth)
   } catch (e: any) {
     // Only a failure of the public transports gets here. redditFetch sends a
     // read to them when the key is refused, resting, or fails on the network.
@@ -345,28 +383,17 @@ export const queryUserPage = async ({
     // Read now: getUserAbout's copy can be from before the account was
     // shadowbanned or deleted.
     const about = await getUserAboutNow(user)
+    // A 404 is Reddit's own answer, passed on by the extension. Without one, a
     // control request: only report account-gone when reddit is otherwise
     // reachable, else a rate-limited IP (e.g. CGNAT/cellular) would
-    // misreport every account as possibly shadowbanned.
-    if (!about && (await redditServesPosts())) {
+    // misreport every account as possibly shadowbanned. Reddit has refused
+    // that request to everyone without a key since October 24, 2026.
+    if (!about && (e?.status === 404 || (await redditServesPosts()))) {
       return { ...EmptyUserPageResult, error: 404, message: 'Not Found' }
     }
     return e
   }
-  if (json.data?.children) {
-    markServed(user)
-    return {
-      items: json.data.children.map(item => item.data),
-      after: json.data.after,
-    }
-  } else {
-    const empty: Record<string, any> = { ...EmptyUserPageResult }
-    if ('message' in json && 'error' in json) {
-      empty.message = json.message
-      empty.error = json.error
-    }
-    return empty
-  }
+  return readUserPage(json, user)
 }
 
 export const usernameAvailable = user => {
@@ -523,10 +550,6 @@ export const querySearch = ({ selftexts = [], urls = [] }) => {
     .then(json =>
       json.data.children.reduce((map, obj) => mapRedditObj(map, obj, 'id'), {})
     )
-    .catch(() => {
-      console.error('reddit.com/search failed')
-      return {}
-    })
 }
 
 const NUM_TOP_POSTS_TO_CONSIDER = 10
@@ -661,6 +684,8 @@ const getModlogsItems = async ({
   itemType,
   limit = 100,
   link_id,
+  // a list that starts from the log can't do without it
+  mustAnswer = false,
 }) => {
   const hasModlogs = await subredditHasModlogs(subreddit, U_PUBLICMODLOGS_CODE)
   if (!hasModlogs) {
@@ -689,25 +714,43 @@ const getModlogsItems = async ({
     urls.push(baseUrl + approved + '&limit=50')
   }
   const promises = urls.map(u => getJson(u, auth))
-  return Promise.all(promises).then(listings =>
-    postProcessModlogsListings(listings, link_id)
-  )
+  return Promise.all(promises).then(listings => {
+    // few give access to their list of spam, the first of these
+    if (mustAnswer && !listings[1]?.data) {
+      throw new Error("Could not connect to Reddit: the moderators' log")
+    }
+    return postProcessModlogsListings(listings, link_id)
+  })
 }
 
 export const getModlogsPosts = ({
   subreddit,
   limit = 100,
   link_id = undefined,
+  mustAnswer = false,
 }) => {
-  return getModlogsItems({ subreddit, itemType: 'link', limit, link_id })
+  return getModlogsItems({
+    subreddit,
+    itemType: 'link',
+    limit,
+    link_id,
+    mustAnswer,
+  })
 }
 
 export const getModlogsComments = ({
   subreddit,
   limit = 500,
   link_id = undefined,
+  mustAnswer = false,
 }) => {
-  return getModlogsItems({ subreddit, itemType: 'comment', limit, link_id })
+  return getModlogsItems({
+    subreddit,
+    itemType: 'comment',
+    limit,
+    link_id,
+    mustAnswer,
+  })
 }
 
 const postProcessModlogsListings = (listings, link_id = '') => {

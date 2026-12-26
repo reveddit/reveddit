@@ -1,4 +1,3 @@
-import React from 'react'
 import SnuOwnd from 'snuownd'
 import {
   AUTOMOD_REMOVED_MOD_APPROVED,
@@ -6,8 +5,6 @@ import {
 } from 'components/common/RemovedBy'
 import scrollToElement from 'scroll-to-element'
 import { useRef, useEffect } from 'react'
-
-import { NewWindowLink } from 'components/ui/Links'
 
 export const CLIENT_ID_SET_BY_USER_VAR_NAME = 'REVEDDIT_USER_CUSTOM_CLIENT_ID'
 
@@ -248,8 +245,10 @@ export const getPrettyTimeLength = (seconds, conservative = false) => {
     [10, 'century', 'centuries'],
     [10, 'millenium', 'millenia'],
   ]
-  if (seconds < 60) return Math.round(seconds) + ' seconds'
-  let time = seconds
+  // a clock can be a little behind Reddit's
+  const whole = Math.max(0, Math.round(seconds))
+  if (whole < 60) return whole + (whole === 1 ? ' second' : ' seconds')
+  let time = whole
   for (let i = 0; i < thresholds.length; i++) {
     const divisor = thresholds[i][0]
     let text = thresholds[i][1]
@@ -278,6 +277,24 @@ export const getPrettyTimeLength = (seconds, conservative = false) => {
   }
   return String(Math.floor(time)) + ' millenia'
 }
+const DAY = 86400
+const TIME_UNITS: [string, number][] = [
+  ['year', 365 * DAY],
+  ['month', (365 / 12) * DAY],
+  ['week', 7 * DAY],
+  ['day', DAY],
+  ['hour', DAY / 24],
+]
+
+// One number and one unit, for what needs no more than that: "9 days"
+export const getTimeSpan = (seconds: number) => {
+  const [unit, length] = TIME_UNITS.find(
+    ([, length]) => seconds >= 2 * length
+  ) || ['hour', DAY / 24]
+  const num = Math.max(1, Math.round(seconds / length))
+  return num === 1 ? unit : `${num} ${unit}s`
+}
+
 export const getPrettyDate = (createdUTC, noAgo = false) => {
   const seconds = Math.floor(new Date().getTime() / 1000) - createdUTC
   return getPrettyTimeLength(seconds) + (noAgo ? '' : ' ago')
@@ -291,8 +308,11 @@ export const getQueryString = queryParams => {
   return '?' + queryVals.join('&')
 }
 
+const BACKSLASHES = /\\|%(?:25)?5C/gi
+
 // because archive.is & older iOS safari versions do not support URLSearchParams
 export class SimpleURLSearchParams {
+  // as they stand in the address
   params: Record<string, string>
   //?removal_status=all
   constructor(search = undefined) {
@@ -302,9 +322,9 @@ export class SimpleURLSearchParams {
         .replace(/^\?/, '')
         .split('&')
         .forEach(kv => {
-          const [key, value] = kv.split('=')
+          const [key, ...value] = kv.split('=')
           if (key) {
-            params[key] = value
+            params[key] = value.join('=')
           }
         })
     }
@@ -314,28 +334,35 @@ export class SimpleURLSearchParams {
     return param in this.params
   }
   get(param) {
-    if (param in this.params) {
-      return decodeURIComponent(this.params[param])
-    } else {
+    if (!(param in this.params)) {
       return null
     }
+    const value = this.params[param]
+    try {
+      return decodeURIComponent(value)
+    } catch {
+      // a % that stands for itself, as in ?keywords=50%
+      return value
+    }
   }
+  // Leaves the others as they are. Encoding them again could change an address
+  // that has nothing to remove, and whoever compares the two would go on for
+  // ever.
   removeBackslash(exclude = new Set()) {
-    for (const key of Object.keys(this.params)) {
-      let value = this.get(key)
-      const newKey = key.replace(/\\|%5C/g, '')
-      if (!exclude.has(newKey)) {
-        value = value.replace(/\\|%5C/g, '')
-      }
+    for (const [key, value] of Object.entries(this.params)) {
+      const newKey = key.replace(BACKSLASHES, '')
       if (key !== newKey) {
         this.delete(key)
       }
-      this.set(newKey, value)
+      this.params[newKey] = exclude.has(newKey)
+        ? value
+        : value.replace(BACKSLASHES, '')
     }
     return this
   }
   set(param, value) {
-    this.params[param] = encodeURIComponent(value).replace(/[!()*]/g, escape)
+    // an apostrophe too, as browsers do in an address
+    this.params[param] = encodeURIComponent(value).replace(/[!'()*]/g, escape)
     return this
   }
   setParams(params) {
@@ -366,10 +393,6 @@ export const ifNumParseInt = x => {
     return parseInt(x)
   }
   return x
-}
-
-export const roundToX = (num, X) => {
-  return +(Math.round(Number(num + 'e+' + X)) + 'e-' + X)
 }
 
 export const replaceAmpGTLT = string => {
@@ -412,13 +435,22 @@ export const getUrlWithTimestamp = () => {
   return urlWithTimestamp
 }
 
-export const copyToClipboard = str => {
+// Whether the browser allowed it
+export const copyToClipboard = (str): boolean => {
+  const focused = document.activeElement as HTMLElement
+  // a mouse click left no ring on it, and going back to it shouldn't either
+  const focusVisible = Boolean(focused?.matches(':focus-visible'))
   const el = document.createElement('textarea')
   el.value = str
+  el.readOnly = true
+  // in view, so that selecting it doesn't scroll the page
+  el.style.cssText = 'position: fixed; top: 0; opacity: 0'
   document.body.appendChild(el)
   el.select()
-  document.execCommand('copy')
+  const isCopied = document.execCommand('copy')
   document.body.removeChild(el)
+  focused?.focus?.({ preventScroll: true, focusVisible } as FocusOptions)
+  return isCopied
 }
 
 export const copyLink = (e, useHref = false) => {
@@ -438,14 +470,6 @@ export const jumpToHash = (hash, offset = -10) => {
     } catch (_err) {
       console.warn('error in hash', hash)
     }
-  }
-}
-
-export const jumpToCurrentHash = () => jumpToHash(window.location.hash)
-
-export const jumpToCurrentHash_ifNoScroll = prevY => {
-  if (window.scrollY === prevY) {
-    jumpToCurrentHash()
   }
 }
 
@@ -538,14 +562,6 @@ export const usePrevious = value => {
   return ref.current
 }
 
-export const useFocus = () => {
-  const ref = useRef(null)
-  const setFocus = () => {
-    ref.current?.focus()
-  }
-  return [ref, setFocus]
-}
-
 export const paramString = params => {
   return Object.keys(params)
     .map(k => `${k}=${params[k]}`)
@@ -561,72 +577,6 @@ export const archive_isOnline = (
 export const archive_isOffline_for_extendedPeriod = archiveTimes =>
   archiveTimes_isCurrent(archiveTimes) &&
   !archive_isOnline(archiveTimes, 60 * 45)
-const OVERWRITE_BUFFER = 2 * 60 * 60
-export const time_is_in_archive_storage_window = (created_utc, archiveTimes) =>
-  archiveTimes &&
-  archiveTimes.comment > created_utc &&
-  created_utc >
-    archiveTimes.created_utc_of_most_recent_overwrite - OVERWRITE_BUFFER
-
-export const getRemovedMessage = (props, itemType, globalState) => {
-  let prefix = '[removed]'
-  let removedMessage = ''
-  const { archiveTimes, error, loading } = globalState
-  const is_comment = 'body' in props
-  if (props.retrieved_on) {
-    // In August or September 2021, archive started overwriting comments after a day or two
-    if (
-      is_comment &&
-      props.created_utc > 1629248296 &&
-      props.retrieved_on - props.created_utc > 43200
-    ) {
-      removedMessage = (
-        <>
-          {' '}
-          Click Restore to try an alternate source. This comment may not have
-          been archived in time or{' '}
-          <NewWindowLink reddit="/pgzdav" short>
-            may have been overwritten
-          </NewWindowLink>{' '}
-          after {getPrettyTimeLength(props.retrieved_on - props.created_utc)}.
-        </>
-      )
-    } else {
-      removedMessage += ',' + getRemovedWithinText(props)
-    }
-  } else if (loading) {
-    removedMessage = ' content loading...'
-  } else if (error) {
-    return (
-      <>
-        [archive unavailable]{' '}
-        <NewWindowLink reddit="/1393z7x" short>
-          more info
-        </NewWindowLink>
-      </>
-    )
-  } else if (archiveTimes) {
-    // comment overwrites began some time prior to 1630649330
-    if (
-      is_comment &&
-      (props.created_utc < 1630649330 ||
-        time_is_in_archive_storage_window(props.created_utc, archiveTimes))
-    ) {
-      prefix = ''
-      removedMessage = 'Click Restore to load this comment.'
-    } else if (archive_isOnline(archiveTimes)) {
-      removedMessage +=
-        '. The current delay is ' +
-        getPrettyTimeLength(archiveTimes.updated - archiveTimes[itemType])
-    }
-  }
-  return (
-    <>
-      {prefix}
-      {removedMessage}
-    </>
-  )
-}
 
 export const getRemovedWithinText = props => {
   return props.retrieved_on
@@ -748,27 +698,6 @@ export const convertToEpoch = (number, unit) => {
 
 export const parseNumberAndUnit = paramValue => {
   return [paramValue.replace(/[a-z]/gi, ''), paramValue.replace(/[^a-z]/gi, '')]
-}
-
-export const swapKeysAndValues = obj =>
-  Object.fromEntries(Object.entries(obj).map(a => a.reverse()))
-
-export const formatBytes = (bytes, decimals = 1) => {
-  if (bytes === 0) return '0 Bytes'
-
-  const k = 1024
-  const dm = decimals < 0 ? 0 : decimals
-  const sizes = ['Bytes', 'KB', 'MB', 'GB', 'TB', 'PB', 'EB', 'ZB', 'YB']
-
-  const i = Math.floor(Math.log(bytes) / Math.log(k))
-
-  return parseFloat((bytes / Math.pow(k, i)).toFixed(dm)) + ' ' + sizes[i]
-}
-
-export const redirectToHistory = (subreddit, hash = '#banned') => {
-  if (subreddit) {
-    window.location.href = `/v/${subreddit}/history/` + (hash ? hash : '')
-  }
 }
 
 export const serviceWorkerRegistration = async () => {

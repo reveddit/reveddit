@@ -1,0 +1,483 @@
+// The column every page stands in, its headline, and what it says while it
+// loads, when it can't, and when there is nothing to list
+
+// The extension looks for .main (its content-revddit.ts)
+main.main
+  padding: 20px 24px 60px
+  max-width: 1040px
+  margin: 0 auto
+
+// ---- headline: whose page, what was found, what can be done ----
+.headline
+  display: flex
+  align-items: flex-end
+  gap: 12px
+  flex-wrap: wrap
+  margin-bottom: 16px
+  > .say
+    min-width: 0
+  h1
+    font-size: 22px
+    line-height: 1.3
+    font-weight: 700
+    letter-spacing: -0.01em
+    overflow-wrap: anywhere
+  .whose
+    font-size: 14.5px
+    color: var(--text-secondary)
+    display: flex
+    flex-wrap: wrap
+    gap: 0 10px
+    margin-bottom: 2px
+    b
+      color: var(--text-primary)
+      font-weight: 600
+      overflow-wrap: anywhere
+  .found
+    display: flex
+    align-items: center
+    gap: 8px 13px
+    flex-wrap: wrap
+  > .side
+    margin-left: auto
+    display: flex
+    gap: 8px
+    align-items: center
+  .loading
+    display: inline-flex
+    align-items: center
+    gap: 12px
+    .spinner
+      width: 21px
+      height: 21px
+  // above a box that says why there is no list
+  &.only-name
+    margin-bottom: 8px
+
+// "Show all 24" with its check mark
+.check-button
+  gap: 8px
+  .box
+    width: 16px
+    height: 16px
+    .icon
+      width: 11px
+      height: 11px
+  &[aria-checked='true']
+    background: var(--accent-soft)
+    border-color: var(--accent-soft-border)
+    color: var(--link)
+
+// ---- one line under the filters ----
+.note-line
+  display: flex
+  align-items: flex-start
+  gap: 10px
+  font-size: 14px
+  color: var(--text-secondary)
+  margin-bottom: 14px
+  padding: 0 2px
+  > .icon
+    margin-top: 2px
+    color: var(--link)
+  &.harder
+    > .icon
+      color: var(--text-secondary)
+      width: 17px
+      margin: 2px -1px 0
+  & + .note-line
+    margin-top: -6px
+  // the button that looks for more of them, on a line of its own
+  .search
+    display: flex
+    flex-wrap: wrap
+    align-items: center
+    gap: 2px 12px
+    margin-top: 3px
+    &:first-child
+      margin-top: 0
+  .progress
+    display: inline-flex
+    align-items: center
+    gap: 8px
+
+// ---- can't load, or nothing to show ----
+.plain-message
+  max-width: 620px
+  font-size: 16px
+  line-height: 1.55
+  p
+    max-width: 62ch
+  p + p, p + .aside, .aside + p
+    margin-top: 12px
+  .aside
+    font-size: 14.5px
+    color: var(--text-secondary)
+    max-width: 62ch
+  .actions
+    display: flex
+    flex-wrap: wrap
+    gap: 10px
+    margin-top: 18px
+    .btn
+      min-height: 42px
+      padding: 0 18px
+      font-size: 15px
+    .lookup
+      flex: 1 1 300px
+      max-width: 380px
+      .btn
+        min-height: 38px
+        padding: 0 12px
+        font-size: 14px
+  ul
+    margin: 6px 0 0
+    padding-left: 20px
+    display: grid
+    gap: 4px
+  details
+    margin-top: 14px
+
+details.technical
+  summary
+    list-style: none
+    cursor: pointer
+    display: inline-flex
+    align-items: center
+    gap: 6px
+    min-height: 40px
+    font-size: 14px
+    font-weight: 600
+    color: var(--text-secondary)
+    &::-webkit-details-marker
+      display: none
+    &:hover
+      color: var(--text-primary)
+  p
+    font-size: 14px
+    color: var(--text-secondary)
+    overflow-wrap: anywhere
+  &[open] > summary > .icon
+    transform: rotate(180deg)
+
+.empty
+  border: 1px dashed var(--border-strong)
+  border-radius: 12px
+  padding: 30px 20px
+  text-align: center
+  color: var(--text-secondary)
+  b
+    display: block
+    color: var(--text-primary)
+    font-size: 16px
+    margin-bottom: 4px
+    overflow-wrap: anywhere
+  .btn
+    margin: 12px 4px 0
+
+// Loaded, but there is nothing to list: why, and what else can be done
+.empty-box
+  border: 1px solid var(--border)
+  border-radius: 12px
+  background: var(--bg-card)
+  padding: 34px 24px 32px
+  display: flex
+  flex-direction: column
+  align-items: center
+  text-align: center
+  > .icon
+    width: 40px
+    height: 40px
+    stroke-width: 1.6
+    color: var(--text-secondary)
+    margin-bottom: 12px
+  h1
+    font-size: 21px
+    font-weight: 700
+    letter-spacing: -0.01em
+    line-height: 1.3
+    margin-bottom: 8px
+    overflow-wrap: anywhere
+  p
+    max-width: 52ch
+    color: var(--text-secondary)
+    line-height: 1.55
+    text-wrap: balance
+    & + p
+      margin-top: 10px
+  .aside
+    font-size: 14px
+  .more
+    margin-top: 16px
+    font-size: 14px
+    a
+      color: var(--text-primary)
+      font-weight: 600
+      text-decoration: underline
+      text-underline-offset: 3px
+  // Reddit hides it from everyone but its owner
+  &.red
+    background: var(--removed-bg)
+    border-color: var(--removed-border)
+    > .icon, p
+      color: var(--on-removed)
+    p
+      max-width: 58ch
+  .still-works
+    margin-top: 18px
+    color: var(--text-primary)
+    font-weight: 600
+    & + p
+      margin-top: 4px
+  ul
+    list-style: none
+    margin: 6px 0 0
+    padding: 0
+    max-width: 52ch
+    color: var(--text-secondary)
+    display: grid
+    gap: 6px
+  .actions
+    display: flex
+    flex-wrap: wrap
+    justify-content: center
+    gap: 10px
+    margin-top: 18px
+    width: 100%
+    > .btn
+      min-height: 42px
+      padding: 0 18px
+      font-size: 15px
+    > :has(> .lookup)
+      flex: 1 1 300px
+      max-width: 380px
+      min-width: 0
+      text-align: left
+
+// The list that isn't there, fading out below the box
+.ghosts
+  margin-top: 12px
+  opacity: 0.5
+  mask-image: linear-gradient(#000, transparent)
+  .bones
+    background: transparent
+
+.end-line
+  text-align: center
+  color: var(--text-secondary)
+  font-size: 14px
+  padding: 12px 0
+  > p
+    max-width: 62ch
+    margin: 0 auto
+  .actions
+    display: flex
+    flex-wrap: wrap
+    justify-content: center
+    gap: 10px
+    margin-top: 10px
+  .busy
+    display: flex
+    align-items: center
+    justify-content: center
+    gap: 11px
+    font-size: 15px
+    padding: 2px 0
+
+// Grey bars where the items will be
+.bones
+  border: 1px solid var(--border)
+  border-radius: 12px
+  background: var(--bg-card)
+  padding: 16px
+  margin-bottom: 12px
+  display: grid
+  gap: 11px
+  i
+    display: block
+    height: 12px
+    border-radius: 6px
+    background: var(--bg-surface-hover)
+
+.not-yet
+  opacity: 0.45
+  pointer-events: none
+
+// On a phone the header has no word about the extension. It stands here
+.running-fold
+  text-align: center
+  margin-top: 14px
+  summary
+    list-style: none
+    cursor: pointer
+    display: inline-flex
+    align-items: center
+    gap: 6px
+    min-height: 44px
+    font-size: 14px
+    font-weight: 600
+    color: var(--text-secondary)
+    &::-webkit-details-marker
+      display: none
+    > .icon:first-child
+      color: var(--green-text)
+  &[open] > summary > .icon:last-child
+    transform: rotate(180deg)
+  .why-text
+    text-align: left
+    padding-top: 6px
+    max-width: 480px
+    margin: 0 auto
+
+// ---- folds, one below the other ----
+.folds
+  details
+    border-top: 1px solid var(--border)
+    &:last-child
+      border-bottom: 1px solid var(--border)
+    &[open] > summary > .icon
+      transform: rotate(180deg)
+  summary
+    list-style: none
+    cursor: pointer
+    display: flex
+    justify-content: space-between
+    align-items: center
+    gap: 12px
+    min-height: 46px
+    font-weight: 600
+    font-size: 14.5px
+    color: var(--text-secondary)
+    &::-webkit-details-marker
+      display: none
+    &:hover
+      color: var(--text-primary)
+  .inside
+    padding: 0 0 14px
+    color: var(--text-secondary)
+    line-height: 1.55
+    overflow-wrap: anywhere
+  .why-text
+    padding: 2px 0 16px
+    .ways
+      margin-left: 0
+
+// ---- from one page of a long list to the next ----
+.pages
+  display: flex
+  justify-content: center
+  align-items: center
+  gap: 12px
+  padding: 14px 0
+  color: var(--text-secondary)
+  font-size: 14px
+  .next .icon
+    transform: rotate(180deg)
+
+// ---- a page that needs the extension ----
+.needs-extension
+  max-width: 640px
+  margin: 34px auto 0
+  h1
+    font-size: 27px
+    font-weight: 700
+    letter-spacing: -0.015em
+    line-height: 1.2
+  .lead
+    font-size: 16.5px
+    line-height: 1.55
+    margin-top: 10px
+  .actions
+    display: flex
+    flex-wrap: wrap
+    gap: 10px 16px
+    align-items: center
+    margin: 20px 0 22px
+    color: var(--text-secondary)
+  .example
+    margin-top: 30px
+    > p
+      font-weight: 600
+      color: var(--text-secondary)
+      font-size: 14px
+      margin-bottom: 10px
+
+// ---- the end of a page ----
+.site-footer
+  border-top: 1px solid var(--border)
+  margin-top: 40px
+  padding-top: 18px
+  display: flex
+  gap: 6px 22px
+  justify-content: center
+  align-items: center
+  flex-wrap: wrap
+  font-size: 14px
+  a
+    color: var(--text-secondary)
+    display: inline-flex
+    align-items: center
+    justify-content: center
+    min-width: 24px
+    min-height: 32px
+
+@media (max-width: 700px)
+  main.main
+    padding: 14px 16px 90px
+    // A row of links is wider than the screen until those that don't fit are
+    // away (ItemLinks.tsx). A page that scrolls to its place in between would
+    // end up elsewhere.
+    overflow-x: clip
+  .headline
+    position: relative
+    gap: 0
+    margin-bottom: 12px
+    > .say
+      flex: 1 1 100%
+    h1
+      font-size: 20px
+    .whose
+      min-height: 22px
+    // "Copy link" stands at the end of this line
+    &:has(> .side) .whose
+      padding-right: 88px
+    .found
+      flex-wrap: nowrap
+      justify-content: space-between
+      .btn
+        flex: none
+        min-height: 40px
+    > .side
+      position: absolute
+      right: 0
+      top: -8px
+      .btn
+        padding: 0
+        min-height: 38px
+  .plain-message .actions .btn
+    min-height: 46px
+  .note-line .search
+    margin-top: 6px
+    gap: 4px 14px
+  .empty-box
+    padding: 28px 16px 26px
+    h1
+      font-size: 20px
+    .actions > .btn
+      min-height: 46px
+  .end-line .actions .btn, .pages .btn
+    min-height: 44px
+    padding: 0 16px
+  .needs-extension
+    margin-top: 22px
+    h1
+      font-size: 25px
+  .site-footer
+    gap: 4px 20px
+    a
+      min-width: 40px
+      min-height: 40px
+
+@media (max-width: 345px)
+  .headline .whose span
+    display: none

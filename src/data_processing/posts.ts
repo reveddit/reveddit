@@ -33,6 +33,7 @@ import {
   USER_REMOVED,
   AUTOMOD_LATENCY_THRESHOLD,
   USER_DELETED_BUT_FIRST_REMOVED_BY,
+  isRemovedByStaff,
 } from 'components/common/RemovedBy'
 import { combinedGetPostsBySubredditOrDomain } from 'data_processing/subreddit_posts'
 
@@ -116,7 +117,6 @@ export const combinePushshiftAndRedditPosts = async ({
   redditPosts.forEach(reddit_post => {
     const ps_post = pushshiftPosts_lookup[reddit_post.id]
     const post = combineRedditAndPushshiftPost(reddit_post, ps_post)
-    post.selftext = ''
     post.link_created_utc = post.created_utc
     post.link_score = post.score
     if (post.deleted || post.removed) {
@@ -193,7 +193,7 @@ export const combineRedditAndPushshiftPost = (post, ps_post) => {
       post.removedby = USER_REMOVED
     } else {
       post.removed = true
-      if (post.removed_by_category === 'anti_evil_ops') {
+      if (isRemovedByStaff(post)) {
         post.removedby_evil = ANTI_EVIL_REMOVED
       } else if (modlog_says_bot_removed) {
         post.removedby = AUTOMOD_REMOVED
@@ -502,6 +502,19 @@ const getPushshiftURLString = urls => {
     .join('|')
 }
 
+// Reddit refuses some of these, except to those who have an API key. The others
+// are enough for a list.
+const getAnswers = async (promises: Promise<Record<string, any>>[]) => {
+  const results = await Promise.allSettled(promises)
+  const answers = results.flatMap(result =>
+    result.status === 'fulfilled' ? [result.value] : []
+  )
+  if (promises.length && !answers.length) {
+    throw (results[0] as PromiseRejectedResult).reason
+  }
+  return answers
+}
+
 const searchRedditAndPushshiftPosts = (global, searchInput) => {
   const pushshift_promises = [],
     reddit_promises = []
@@ -512,19 +525,16 @@ const searchRedditAndPushshiftPosts = (global, searchInput) => {
     pushshift_urls,
     pushshift_selftext_urls,
   } = searchInput
-  const { before } = global.getState()
-  if (!before) {
-    if (reddit_info_urls.length) {
-      reddit_promises.push(getRedditPostsForURLs(reddit_info_urls))
-    }
-    if (reddit_search_selftext.length) {
-      reddit_promises.push(
-        queryRedditSearch({ selftexts: reddit_search_selftext })
-      )
-    }
-    if (reddit_search_url.length) {
-      reddit_promises.push(queryRedditSearch({ urls: reddit_search_url }))
-    }
+  if (reddit_info_urls.length) {
+    reddit_promises.push(getRedditPostsForURLs(reddit_info_urls))
+  }
+  if (reddit_search_selftext.length) {
+    reddit_promises.push(
+      queryRedditSearch({ selftexts: reddit_search_selftext })
+    )
+  }
+  if (reddit_search_url.length) {
+    reddit_promises.push(queryRedditSearch({ urls: reddit_search_url }))
   }
   if (pushshift_urls.length) {
     // DISABLE, api in 2022/12 does not support query by URL
@@ -538,11 +548,11 @@ const searchRedditAndPushshiftPosts = (global, searchInput) => {
       pushshiftQueryPosts(
         // DISABLE. api in 2022/12 query by selftext does not work as expected
         //{selftext: getPushshiftURLString(pushshift_selftext_urls), before})
-        { q: getPushshiftURLString(pushshift_selftext_urls), before }
+        { q: getPushshiftURLString(pushshift_selftext_urls) }
       ).catch(() => {}) // ignore intermittent ps errors
     )
   }
-  return Promise.all(reddit_promises)
+  return getAnswers(reddit_promises)
     .then(reddit_results => {
       const redditPosts = {}
       reddit_results.forEach(posts => {
@@ -557,7 +567,7 @@ const searchRedditAndPushshiftPosts = (global, searchInput) => {
       })
         .then(items => {
           items.sort(sortCreatedAsc)
-          global.setState({ items, itemsSortedByDate: items })
+          global.setState({ items })
           return Promise.all(pushshift_promises).then(pushshift_results => {
             if (pushshift_results.length === 1) {
               return pushshift_results[0]
@@ -576,6 +586,6 @@ const searchRedditAndPushshiftPosts = (global, searchInput) => {
     })
     .then(items => {
       items.sort(sortCreatedAsc)
-      return global.returnSuccess({ items, itemsSortedByDate: items })
+      return global.returnSuccess({ items })
     })
 }

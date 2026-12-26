@@ -1,236 +1,130 @@
-import React, { useState } from 'react'
-import { convertPathSub } from 'utils'
-import { QuarantinedLabel } from 'components/common/RemovedBy'
-import CommentBody from 'components/comment/CommentBody'
-import CommentHead from 'components/comment/CommentHead'
+import React from 'react'
+import { useLocation } from 'react-router-dom'
+import { stripRedditLikeDomain } from 'utils'
+import { hasClickedRemovedUserCommentContext, useGlobalStore } from 'state'
+import { old_reddit, www_reddit } from 'api/reddit'
+import { getMessageModsPath } from 'components/Misc'
+import { copyLink } from 'components/ui/Links'
+import CardHead from 'components/common/CardHead'
 import {
-  useGlobalStore,
-  hasClickedRemovedUserCommentContext,
-  urlParamKeys,
-} from 'state'
-import { AddUserParam } from 'data_processing/RestoreComment'
-import { MessageMods } from 'components/Misc'
-import { NewWindowLink } from 'components/ui/Links'
+  getCommentAddresses,
+  getDirectLink,
+  getPermalink,
+} from 'components/common/itemAddresses'
+import { ItemLink, ItemLinks } from 'components/common/ItemLinks'
+import CommentBody from './CommentBody'
 
-const Comment = props => {
-  const global = useGlobalStore()
-  const [displayBody, setDisplayBody] = useState(true)
-  const {
-    t,
-    sort,
-    userCommentsByPost,
-    after: after_gs,
-    before: before_gs,
-  } = global.state
-  const {
-    author,
-    name,
-    created_utc,
-    locked,
-    link_id,
-    permalink, //from reddit comment data
-    quarantine,
-    url,
-    num_comments, //from reddit post data
-    removed,
-    deleted,
-    is_op,
-    num_replies, //from reveddit post processing
-    rev_position, //from reveddit post processing
-    parent_context,
-    parent_removed_label,
-    post_removed_label,
-    link_permalink, //from reveddit post processing
-    kind,
-  } = props
-  let { prev, next } = props // from reveddit post processing
-  const classNames = ['comment', 'user']
-  let _submitter = ''
-  if (is_op) {
-    _submitter = ' submitter' + ' '
-  }
-  if (removed) {
-    classNames.push('removed')
-  } else if (deleted) {
-    classNames.push('deleted')
-  } else {
-    classNames.push('comment-even')
-  }
-  if (quarantine) {
-    classNames.push('quarantine')
-  }
-  if (locked) {
-    classNames.push('locked')
-  }
+// On the page of comments that are missing in their threads
+const getMissingCommentLinks = ({ parent_context, permalink }): ItemLink[] => [
+  {
+    text: 'See where it is missing',
+    href: parent_context + '?removedby=missing',
+  },
+  {
+    text: 'The same place on Reddit',
+    href: `${www_reddit}${parent_context}?limit=500`,
+    isElsewhere: true,
+  },
+  {
+    text: 'Open on Reddit',
+    href: www_reddit + permalink,
+    isElsewhere: true,
+  },
+]
 
-  let directlink = ''
-  let after_before = ''
-  let add_user = ''
-  if (!prev && after_gs) {
-    prev = after_gs
+const getLinks = (comment, state, pathname): ItemLink[] => {
+  const { num_comments, num_replies, removed } = comment
+  const permalink = getPermalink(comment)
+  if (comment.parent_context) {
+    return getMissingCommentLinks(comment)
   }
-  if (!next && before_gs) {
-    next = before_gs
-  }
-  if (prev) {
-    after_before = `after=${prev}&`
-  } else if (next) {
-    after_before = `before=${next}&`
-  }
-  // after_before only has a value for user pages
-  if (after_before) {
-    directlink =
-      '?' +
-      after_before +
-      `limit=1&sort=${sort}&show=${name}&removal_status=all`
-    add_user = getAddUserParamString({
-      rev_position,
-      author,
-      userCommentsByPost,
-      link_id,
-      kind,
-      sort,
-      t,
-      next,
-      prev,
+  const { context, thread, authorOnly } = getCommentAddresses(comment, state)
+  const directLink = getDirectLink(comment, state)
+  const links: ItemLink[] = []
+  if (context) {
+    links.push({
+      text: `See it in context${num_replies ? ` (${num_replies})` : ''}`,
+      href: context,
+      onClick:
+        removed && directLink ? hasClickedRemovedUserCommentContext : undefined,
     })
   }
-  const post_parent_removed = []
-  if (parent_removed_label) {
-    post_parent_removed.push('parent ' + parent_removed_label)
-  }
-  if (post_removed_label) {
-    post_parent_removed.push('link ' + post_removed_label)
-  }
-  let rev_link_permalink = '',
-    rev_link_permalink_with_add_user = ''
-  if (link_permalink) {
-    rev_link_permalink = convertPathSub(
-      link_permalink.replace(/^https:\/\/[^/]*/, '')
+  if (thread) {
+    links.push(
+      {
+        text: `Full thread${Number.isFinite(num_comments) ? ` (${num_comments})` : ''}`,
+        href: thread,
+      },
+      { text: "Only this author's comments", href: authorOnly }
     )
-    rev_link_permalink_with_add_user = rev_link_permalink + '?' + add_user
   }
-  const focusAuthorParam = urlParamKeys.categoryFilter_author + '=' + author
-  const contextParamStr = ['context=3', ...(add_user && [add_user])].join('&')
-  return (
-    <div
-      id={name}
-      className={classNames.join(' ')}
-      data-fullname={name}
-      data-created_utc={created_utc}
-    >
-      <CommentHead
-        displayBody={displayBody}
-        setDisplayBody={setDisplayBody}
-        url={url}
-        rev_link_permalink={rev_link_permalink}
-        post_parent_removed={post_parent_removed}
-        {...props}
-      />
-      <div
-        className="comment-body-and-links"
-        style={displayBody ? {} : { display: 'none' }}
-      >
-        <CommentBody {...props} />
-        <div className="comment-links">
-          {!deleted && (
-            <>
-              <QuarantinedLabel {...props} />
-              {parent_context ? (
-                <>
-                  <a href={parent_context + '?removedby=missing'}>
-                    reveddit-parent
-                  </a>
-                  <NewWindowLink
-                    reddit={parent_context + '?limit=500'}
-                    redesign={true}
-                  >
-                    reddit-parent
-                  </NewWindowLink>
-                  <NewWindowLink reddit={'/api/info?id=' + name}>
-                    reddit-permalink
-                  </NewWindowLink>
-                </>
-              ) : (
-                <a
-                  href={permalink + '?' + contextParamStr + '#' + name}
-                  onClick={
-                    removed && add_user
-                      ? hasClickedRemovedUserCommentContext
-                      : null
-                  }
-                >
-                  context{num_replies && `(${num_replies})`}
-                </a>
-              )}
-              {rev_link_permalink && (
-                <>
-                  <a href={rev_link_permalink_with_add_user}>
-                    full comments
-                    {'num_comments' in props && `(${num_comments})`}
-                  </a>
-                  <a
-                    href={
-                      rev_link_permalink_with_add_user + '&' + focusAuthorParam
-                    }
-                  >
-                    full comments(author)
-                  </a>
-                </>
-              )}
-              <NewWindowLink old={true} reddit={permalink + '?context=3'}>
-                reddit
-              </NewWindowLink>
-              {directlink && <a href={directlink}>directlink</a>}
-              {!parent_context && <MessageMods {...props} />}
-            </>
-          )}
-        </div>
-      </div>
-    </div>
-  )
+  if (permalink) {
+    links.push({
+      text: 'Open on Reddit',
+      href: `${old_reddit}${permalink}?context=3`,
+      isElsewhere: true,
+    })
+  }
+  if (directLink) {
+    links.push({
+      text: 'Copy direct link',
+      onClick: () =>
+        copyLink(
+          pathname + directLink,
+          removed
+            ? "Link copied. Others can't see it there, because it was removed."
+            : undefined
+        ),
+    })
+  }
+  links.push({
+    text: 'Message the mods',
+    href: www_reddit + getMessageModsPath({ ...comment, permalink }),
+    isElsewhere: true,
+  })
+  return links
 }
 
-export const getAddUserParamString = ({
-  rev_position,
-  author,
-  userCommentsByPost,
-  link_id,
-  kind,
-  sort,
-  t,
-  next,
-  prev,
-}) => {
-  const addUserParam = new AddUserParam()
-  const samePost_comments = userCommentsByPost[link_id] || []
-  const samePost_lastComment =
-    samePost_comments[samePost_comments.length - 1] || {}
-  const samePost_firstComment = samePost_comments[0] || {}
-  const addUser_afterBefore: Record<string, any> = {}
-  if (
-    samePost_lastComment.rev_position - rev_position < 100 &&
-    samePost_lastComment.next
-  ) {
-    addUser_afterBefore.before = samePost_lastComment.next
-  } else if (
-    rev_position - samePost_firstComment.rev_position < 100 &&
-    samePost_firstComment.prev
-  ) {
-    addUser_afterBefore.after = samePost_firstComment.prev
-  } else if (next) {
-    addUser_afterBefore.before = next
-  } else if (prev) {
-    addUser_afterBefore.after = prev
+// A comment in a list
+const Comment = comment => {
+  const { state } = useGlobalStore()
+  const { pathname } = useLocation()
+  const { name, url, link_title, deleted } = comment
+  const classes = ['card', 'comment']
+  for (const word of ['locked', 'stickied', 'removed', 'deleted']) {
+    if (comment[word]) {
+      classes.push(word)
+    }
   }
-  addUserParam.addItems({
-    author: author,
-    ...(kind && { kind }),
-    ...(sort && { sort }),
-    ...(t && { time: t }),
-    ...addUser_afterBefore,
-  })
-  return addUserParam.toString()
+  const { thread } = getCommentAddresses(comment, state)
+  return (
+    <article
+      id={name}
+      className={classes.join(' ')}
+      data-fullname={name}
+      data-created_utc={comment.created_utc}
+    >
+      <CardHead
+        item={comment}
+        title={link_title || 'See its thread'}
+        titleAddress={thread || (url && stripRedditLikeDomain(url))}
+        gone_above={{
+          parent: comment.parent_removed_label,
+          post: comment.post_removed_label,
+        }}
+      />
+      {/* The extension looks for these class names (its content-revddit.ts) */}
+      <div className="comment-body-and-links">
+        <CommentBody {...comment} noWords={<p>[removed]</p>} />
+        {!deleted && (
+          <ItemLinks
+            className="comment-links"
+            links={getLinks(comment, state, pathname)}
+          />
+        )}
+      </div>
+    </article>
+  )
 }
 
 export default Comment

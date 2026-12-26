@@ -10,9 +10,10 @@
     <meta name="author" content="Robert Hawkins" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta http-equiv="X-UA-Compatible" content="ie=edge" />
-    <link rel="icon" href="/images/favicon.v2.ico" sizes="48x48" />
-    <link rel="icon" href="/images/favicon.svg" type="image/svg+xml" sizes="any" />
-    <link rel="apple-touch-icon" href="/images/apple-touch-icon-180x180.v2.png" />
+    <!-- The extension's icon. Pictures are kept for a year, so a new one needs a new name -->
+    <link rel="icon" href="/images/favicon.v3.ico" sizes="16x16 32x32 48x48" />
+    <link rel="icon" href="/images/icon-192.v3.png" type="image/png" sizes="192x192" />
+    <link rel="apple-touch-icon" href="/images/apple-touch-icon-180x180.v3.png" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
@@ -20,21 +21,83 @@
       rel="stylesheet"
     />
     <script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit" async defer></script>
+    <!-- How a link to any page looks in a chat or a post -->
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Reveddit" />
+    <meta
+      property="og:title"
+      content="Reveddit: see what was removed from your Reddit history"
+    />
+    <meta
+      property="og:image"
+      content="https://www.reveddit.com/images/shared-link.png"
+    />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta
+      property="og:image:alt"
+      content="You see your comment as usual. Everyone else sees that a moderator removed it."
+    />
+    <meta name="twitter:card" content="summary_large_image" />
     <script>
-      // Initialize theme from localStorage before first paint to prevent flash
+      // The theme, before the first paint. src/hooks/useTheme.ts has the same
+      // rules.
       ;(function () {
         var theme = localStorage.getItem('reveddit-theme')
-        if (theme) document.documentElement.setAttribute('data-theme', theme)
+        if (
+          theme === 'device' &&
+          matchMedia('(prefers-color-scheme: light)').matches
+        ) {
+          theme = 'light'
+        }
+        document.documentElement.setAttribute(
+          'data-theme',
+          theme === 'light' ? 'light' : 'dark'
+        )
+      })()
+      // Says so when the page doesn't start. Once it has, #boot is gone.
+      ;(function () {
+        function sayProblem() {
+          var problem = document.getElementById('boot-problem')
+          if (problem) problem.hidden = false
+        }
+        // a slow phone needs a few seconds
+        setTimeout(sayProblem, 15000)
+        // the page's own script didn't arrive, or this browser can't run it
+        window.addEventListener(
+          'error',
+          function (e) {
+            var failed = e.target === window ? e.filename : e.target.src
+            if (String(failed).indexOf(location.origin + '/') === 0) {
+              sayProblem()
+            }
+          },
+          true
+        )
       })()
     </script>
+    <noscript>
+      <style>
+        #boot {
+          display: none;
+        }
+      </style>
+    </noscript>
   </head>
   <body>
-    <noscript> JavaScript must be enabled to run this app. </noscript>
-    <div id="javascript-root-error">
-      <p>
-        LOADING: An error occurred. Update your browser or try another one. If
-        it keeps happening, report it on
-        <a href="https://github.com/reveddit/reveddit/issues">GitHub</a>.
+    <noscript>
+      <p class="boot-text">
+        Reveddit needs JavaScript. Turn it on for this site, then reload the
+        page.
+      </p>
+    </noscript>
+    <!-- Until the page starts: src/index.tsx takes it away -->
+    <div id="boot" class="boot-text">
+      <p role="status">Loading</p>
+      <p id="boot-problem" role="status" hidden>
+        The page hasn't started. Reload it, update your browser or try another
+        one. If it keeps happening,
+        <a href="https://feedback.reveddit.com/report">report it</a>.
       </p>
     </div>
     <div id="app"></div>

@@ -8,6 +8,8 @@ import {
   COMMENTS,
   GILDED,
 } from 'api/reddit'
+import { endBridgePause } from 'api/reddit/bridge'
+import { getWhosePage } from 'api/reddit/ownPage'
 import { getMissingComments } from 'api/reveddit'
 import {
   getCommentsByID,
@@ -24,6 +26,7 @@ import {
   ANTI_EVIL_REMOVED,
   NO_LABEL,
   AUTOMOD_LATENCY_THRESHOLD,
+  isRemovedByStaff,
 } from 'components/common/RemovedBy'
 import {
   itemIsRemovedOrDeleted,
@@ -33,6 +36,7 @@ import {
   SimpleURLSearchParams,
 } from 'utils'
 import { setMissingCommentMeta } from 'data_processing/missing_comments'
+import { showOwnersView } from 'data_processing/ownersView'
 
 function _lookupAndSetRemovedBy(global) {
   const comment_ids = []
@@ -121,22 +125,14 @@ let missing_comments_promise = Promise.resolve(blankMissingComments)
 const acceptable_kinds = [OVERVIEW, COMMENTS, SUBMITTED, GILDED, '']
 const acceptable_sorts = ['new', 'top', 'controversial', 'hot']
 
-//isFirstTimeLoading is true on page load, false when: 'load all' or 'view more' is clicked
-//  scrolling to load more is handled by calling getItems directly, so isFirstTimeLoading
-//  becomes irrelevant and incorrect there
-export const getRevdditUserItems = async (
-  user,
-  kind,
-  global,
-  isFirstTimeLoading = true
-) => {
+const isKnownKind = kind => acceptable_kinds.includes(kind)
+
+export const getRevdditUserItems = async (user, kind, global) => {
   const gs = global.getState()
-  let { sort, before, after, t, limit, all } = gs
-  if (all) {
-    limit = 100
-  }
+  let { sort } = gs
+  const { before, after, t, limit, all } = gs
   const pathParts = window.location.pathname.split('/')
-  const badKind = !acceptable_kinds.includes(kind)
+  const badKind = !isKnownKind(kind)
   const badSort = !acceptable_sorts.includes(sort)
   const badPath = pathParts.length > 5
   if (badKind || badSort || badPath) {
@@ -149,6 +145,8 @@ export const getRevdditUserItems = async (
     if (badSort) {
       params.delete('sort')
       sort = 'new'
+      // for the pages after this one
+      global.setState({ sort })
     }
     if (path.slice(-1) !== '/') {
       path += '/'
@@ -169,48 +167,94 @@ export const getRevdditUserItems = async (
       )
     }
   })
-  if (isFirstTimeLoading) {
-    const moderated_promise = getModeratedSubreddits(user)
-    const about_promise = getUserAbout(user)
-    Promise.all([moderated_promise, about_promise])
-      .then(([moderated_subreddits, user_about]) =>
-        global.setState({ moderated_subreddits, user_about })
-      )
-      .catch(() => {})
+  getModeratedSubreddits(user)
+    .then(moderated_subreddits => global.setState({ moderated_subreddits }))
+    .catch(() => {})
+  // Asked at once, so that the list waits for the answer as little as possible
+  const whosePage_promise = getWhosePage(user)
+  const about_promise = getUserAbout(user)
+    .then(user_about => user_about && global.setState({ user_about }))
+    .catch(() => {})
+  await global.setState({ whosePage: await whosePage_promise })
+  await getItems(
+    user,
+    kind,
+    global,
+    sort,
+    before,
+    after,
+    t,
+    all ? 100 : limit,
+    all,
+    about_promise
+  )
+  if (!global.getState().items.length) {
+    // An account with karma and no items most likely hides them, so an empty
+    // page waits for the answer that says how much karma it has
+    await about_promise
   }
-  const params_pre_after = [user, kind, global, sort, before] as const
-  const params_post_after = [t, limit, all] as const
-  return getItems(
-    ...params_pre_after,
-    after || gs.userNext,
-    ...params_post_after
-  ).then(async _pageLoad_or_loadAll_or_viewMore_userPageNext => {
-    window.onscroll = _ev => {
-      const { loading, userNext, show, error } = global.getState()
-      if (
-        userNext &&
-        !loading &&
-        !error &&
-        !show &&
-        window.innerHeight + window.pageYOffset >=
-          document.body.offsetHeight - 2
-      ) {
-        global.setLoading('').then(() => {
-          getItems(...params_pre_after, userNext, ...params_post_after).then(
-            () => {
-              return global.setSuccess()
-            }
-          )
-        })
-      }
-    }
-    const returnFunc = isFirstTimeLoading
-      ? global.returnSuccess
-      : global.setSuccess
-    const { items, error } = global.getState()
-    // With no items the page says "Error loading data.", so no green thumb
-    return returnFunc(items.length || error ? {} : { statusImage: undefined })
+  return global.returnSuccess()
+}
+
+// The next page of the list, or all that is left of it
+export const loadMoreUserItems = async (user, kind, global, all = false) => {
+  const { sort, t, limit, userNext, error } = global.getState()
+  if (error) {
+    // only a click asks for more after a failure
+    endBridgePause()
+  }
+  await global.setLoading({
+    error: false,
+    userIssueDescription: '',
+    ...(all && { all }),
   })
+  await getItems(
+    user,
+    isKnownKind(kind) ? kind : '',
+    global,
+    sort,
+    '',
+    userNext,
+    t,
+    all ? 100 : limit,
+    all
+  )
+  // a failure has left its reason in the state by now
+  return global.setSuccess()
+}
+
+// What each of getItems's problems means for the page
+const getLoadProblem = (userIssueDescription = '') => {
+  const reasons = {
+    'does not exist': 'nobody',
+    deleted_shadowbanned: 'gone',
+    suspended: 'suspended',
+  }
+  const reason = reasons[userIssueDescription]
+  return {
+    isConnection: !reason,
+    ...(reason && { reason }),
+    message: userIssueDescription
+      .replace(/^ERROR: /, '')
+      .replace('transport_failed', ''),
+  }
+}
+
+// How to read the next page of the list. One's own is read as its owner sees
+// it, or as others do if the extension refuses the first page. The other pages
+// come the way the first one did, so that all of it says the same about what
+// was removed. Others get nothing of an account that only its owner can see.
+const getAsOwner = ({ whosePage, readAsOwner, num_pages }) => {
+  if (whosePage.own !== 'yes') {
+    return ''
+  }
+  if (whosePage.hiddenSince) {
+    return 'only'
+  }
+  if (num_pages === 0) {
+    return 'first'
+  }
+  return readAsOwner ? 'only' : ''
 }
 
 const getItems = async (
@@ -222,12 +266,13 @@ const getItems = async (
   after = '',
   time,
   limit,
-  all = false
+  all = false,
+  about_promise = Promise.resolve()
 ) => {
   const gs = global.getState()
   const { userCommentsByPost } = gs
   let { oldestTimestamp, newestTimestamp } = gs
-  const data = await queryUserPage({
+  const data: any = await queryUserPage({
     user,
     kind,
     sort,
@@ -235,6 +280,7 @@ const getItems = async (
     after,
     t: time,
     limit,
+    asOwner: getAsOwner(gs),
   })
   if ('error' in data) {
     let user_issue_description
@@ -248,17 +294,29 @@ const getItems = async (
         // api.reveddit.com can no longer fetch (reddit blocks its IP)
         user_issue_description = 'deleted_shadowbanned'
       }
-    } else if (data?.message.toLowerCase() == 'forbidden') {
+    } else if (data.message?.toLowerCase() == 'forbidden') {
       user_issue_description = 'suspended'
-    } else if (data?.message) {
+    } else if (data.message) {
       user_issue_description = 'ERROR: ' + data.message
     }
-    return global.setError({ userIssueDescription: user_issue_description })
+    return global.setError({
+      userIssueDescription: user_issue_description,
+      loadProblem: getLoadProblem(user_issue_description),
+    })
   }
   if (!Array.isArray(data?.items)) {
     // no data and no HTTP error to report: every reddit transport failed.
     // (A real 429 arrives as data.message above, via the API-key path.)
-    return global.setError({ userIssueDescription: 'transport_failed' })
+    // Or the account is suspended: Reddit refuses its list the way it refuses
+    // a blocked visitor, and only the account's own page says which it is.
+    await about_promise
+    const problem = global.getState().user_about?.is_suspended
+      ? 'suspended'
+      : 'transport_failed'
+    return global.setError({
+      userIssueDescription: problem,
+      loadProblem: getLoadProblem(problem),
+    })
   }
   const { comments: missingComments } = await missing_comments_promise
   const num_pages = gs.num_pages + 1
@@ -272,11 +330,7 @@ const getItems = async (
   data.items.forEach((item, i) => {
     item.rev_position = items.length + i
     if (item.removal_reason) {
-      // Below ensures that posts removed only by admins do not receive a red background
-      // Comments are marked in red so that the thread view and user profile view are consistent.
-      if (isComment(item)) {
-        item.removed = true
-      }
+      item.removed = true
       item.removedby_evil = ANTI_EVIL_REMOVED
     }
     if (!oldestTimestamp) {
@@ -291,9 +345,11 @@ const getItems = async (
       oldestTimestamp = item.created_utc
     }
     if (isPost(item)) {
-      item.selftext = ''
       if (itemIsRemovedOrDeleted(item, false)) {
         item.removed = true
+        if (isRemovedByStaff(item)) {
+          item.removedby_evil = ANTI_EVIL_REMOVED
+        }
       }
     } else {
       // Reddit's own listing never reads [removed] by [deleted]: it leaves a
@@ -317,6 +373,10 @@ const getItems = async (
       }
       userCommentsByPost[item.link_id].push(item)
     }
+    // After the above, which goes by what others see
+    if (data.asOwner) {
+      showOwnersView(item)
+    }
     if (items.length > 0) {
       const prevItem = items[items.length - 1]
       if (!prevItem.stickied) {
@@ -337,12 +397,14 @@ const getItems = async (
   await global.setState({
     items,
     num_pages,
+    readAsOwner: Boolean(data.asOwner),
     userNext: data.after,
     oldestTimestamp,
     newestTimestamp,
   })
-  if (data.after && all) {
-    return getItems(user, kind, global, sort, '', data.after, time, limit, all)
+  // "Load all" can be pressed while a page is on its way
+  if (data.after && (all || global.getState().all)) {
+    return getItems(user, kind, global, sort, '', data.after, time, 100, true)
   }
   return data.after
 }

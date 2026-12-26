@@ -1,7 +1,6 @@
 import React, { useEffect } from 'react'
 import Bowser from 'bowser'
 import { ext_urls } from 'utils'
-import { meta } from 'pages/about/AddOns'
 import { NewWindowLink, LinkWithCloseModal } from 'components/ui/Links'
 
 const chromelike = ['chrome', 'chromium', 'opera', 'edge', 'vivaldi']
@@ -32,91 +31,85 @@ export const isMobileDevice = ['mobile', 'tablet'].includes(
   bp.getPlatformType()
 )
 
-export const is_iOS =
-  [
-    'iPad Simulator',
-    'iPhone Simulator',
-    'iPod Simulator',
-    'iPad',
-    'iPhone',
-    'iPod',
-  ].includes(navigator.platform) ||
-  (navigator.userAgent.includes('Mac') && 'ontouchend' in document)
-
 export const iOS_shortcut_link = (
   <a href="https://www.icloud.com/shortcuts/d18cb266c9b6494faf8aef38ab60c607">
     iOS shortcut
   </a>
 )
 
-let browserExtensionImage = ''
-if (isChrome) {
-  browserExtensionImage = <img alt="Add to Chrome" src={meta.chrome.img} />
-} else if (isFirefox) {
-  browserExtensionImage = <img alt="Add to Firefox" src={meta.firefox.img} />
+// Where this browser gets an add-on. Edge has a store of its own, and gets from
+// Chrome's what isn't in it.
+const getStoreAddress = (extensionID): string | undefined => {
+  const addresses = ext_urls[extensionID]
+  return addresses?.[browserStore] || (isEdge ? addresses?.c : undefined)
 }
 
-export const ExtensionLink = ({ image = false, extensionID = 'rt' }) => {
-  const extensionMeta = ext_urls[extensionID]
-  let content = extensionMeta.n
-  if (image) {
-    content = browserExtensionImage
-  }
-  if (isChrome) {
-    return <NewWindowLink href={extensionMeta.c}>{content}</NewWindowLink>
-  } else if (isFirefox) {
-    return <NewWindowLink href={extensionMeta.f}>{content}</NewWindowLink>
-  }
-  return <LinkWithCloseModal to="/add-ons/">{content}</LinkWithCloseModal>
-}
-
-export const ExtensionLinks = ({
-  containerStyle = {},
-  linkStyle = {},
-  imgStyle = {},
-}) => {
-  const extensionLink = browser => {
-    const href = ext_urls.rt[meta[browser].att]
-    if (href) {
-      return (
-        <a
-          target="_blank"
-          rel="noopener"
-          href={href}
-          style={{ marginRight: '10px', ...linkStyle }}
-        >
-          <img
-            alt={`Add to ${browser}`}
-            src={meta[browser].img}
-            style={{ height: '24px', verticalAlign: 'middle', ...imgStyle }}
-          />
-        </a>
-      )
-    }
-    return null
-  }
-  return (
-    <span style={containerStyle}>
-      {extensionLink('chrome')}
-      {extensionLink('firefox')}
-    </span>
+export const ExtensionLink = ({ extensionID = 'rt' }) => {
+  const address = getStoreAddress(extensionID)
+  const { n: name } = ext_urls[extensionID]
+  return address ? (
+    <NewWindowLink href={address}>{name}</NewWindowLink>
+  ) : (
+    <LinkWithCloseModal to="/add-ons/">{name}</LinkWithCloseModal>
   )
 }
 
-const getExtensionURL = (extCode = 'rt') => {
-  if (extCode in ext_urls) {
-    if (isChrome) {
-      return ext_urls[extCode].c
-    } else if (isFirefox) {
-      return ext_urls[extCode].f
-    }
+const STORE_NAMES = { c: 'Chrome', f: 'Firefox', e: 'Edge' }
+const STORES = Object.keys(STORE_NAMES)
+
+// "Chrome, Firefox and Edge", each leading to its store
+export const StoreLinks = ({ stores = STORES, joiner = 'and' }) => (
+  <>
+    {stores.map((store, i) => (
+      <React.Fragment key={store}>
+        {i === 0 ? '' : i === stores.length - 1 ? ` ${joiner} ` : ', '}
+        <NewWindowLink href={ext_urls.rt[store]}>
+          {STORE_NAMES[store]}
+        </NewWindowLink>
+      </React.Fragment>
+    ))}
+  </>
+)
+
+// Whether this is a browser the extension can be added to right here
+export const canInstallHere = Boolean(browserStore) && !isMobileDevice
+
+export const InstallButton = ({ className = '', after = '' }) => (
+  <a
+    className={`btn main ${className}`}
+    href={ext_urls.rt[browserStore]}
+    target="_blank"
+    rel="noopener"
+  >
+    Add to {STORE_NAMES[browserStore]}
+    {after}
+  </a>
+)
+
+// The button for this browser, and the other stores beside it
+export const InstallLinks = () => {
+  if (!canInstallHere) {
+    return (
+      <span>
+        {isMobileDevice ? 'Install it on your computer: ' : 'It runs in '}
+        <StoreLinks joiner={isMobileDevice ? 'or' : 'and'} />
+      </span>
+    )
   }
-  return '/add-ons/'
+  return (
+    <>
+      <InstallButton className="large" after=", it's free" />
+      <span>
+        Also for{' '}
+        <StoreLinks stores={STORES.filter(store => store !== browserStore)} />
+      </span>
+    </>
+  )
 }
 
 export const ExtensionRedirect = ({ extCode = 'rt' }) => {
   useEffect(() => {
-    window.location.replace(getExtensionURL(extCode))
+    window.location.replace(getStoreAddress(extCode) || '/add-ons/')
   }, [])
   return null
 }

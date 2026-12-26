@@ -228,6 +228,11 @@ const jsonpResponse = (data: any) => ({
 const BRIDGE_ONLY_PATHS =
   /\/(api\/(user_data_by_account_ids|username_available|morechildren)|user\/[^/]+\/moderated_subreddits|about\/(log|spam))\/?\.json$/
 
+// JSONP doesn't say what Reddit answered. The bridge's refusal does, so that
+// goes along with the error the caller gets.
+const withAnswer = (error: any, { status, data }: any) =>
+  Promise.reject(Object.assign(error, { status, data }))
+
 // JSONP, with the extension bridge (bridge.ts) for what JSONP cannot serve
 // and as fallback
 const publicFetch = (url: string): Promise<any> => {
@@ -239,13 +244,15 @@ const publicFetch = (url: string): Promise<any> => {
     return bridgeFetch(wwwUrl)
   }
   if (jsonpRecentlyBlocked() && extensionSupportsBridge()) {
-    return bridgeFetch(wwwUrl).catch(() =>
-      jsonpFetch(wwwUrl).then(jsonpResponse)
+    return bridgeFetch(wwwUrl).catch(refusal =>
+      jsonpFetch(wwwUrl)
+        .then(jsonpResponse)
+        .catch(e => withAnswer(e, refusal))
     )
   }
   return jsonpFetch(wwwUrl)
     .then(jsonpResponse)
-    .catch(e => bridgeFetch(wwwUrl).catch(() => Promise.reject(e)))
+    .catch(e => bridgeFetch(wwwUrl).catch(refusal => withAnswer(e, refusal)))
 }
 
 // A 403 can be the read's own answer (a suspended account's listing, a

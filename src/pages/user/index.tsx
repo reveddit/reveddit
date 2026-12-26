@@ -1,267 +1,276 @@
-import React from 'react'
-import { Link } from 'react-router-dom'
-import Post from 'components/common/Post'
-import Comment from 'components/comment/Comment'
-import LoadLink from './LoadLink'
-import { Notice, TipWithBackground } from 'components/common/Notice'
-import { withFetch } from 'components/RevdditFetcher'
-import { SimpleURLSearchParams, get, put, PATH_STR_SUB } from 'utils'
-import Highlight from 'components/common/Highlight'
-import ModalContext from 'contexts/modal'
-import { Spin } from 'components/Misc'
+import React, { useEffect, useRef } from 'react'
 import {
-  RedditOrLocalLink,
-  NewWindowLink,
-  CopyButton,
-} from 'components/ui/Links'
-import { pinPostLink } from 'pages/about/faq'
-import { ConnectErrorContent } from 'components/ConnectError'
-import { RemovedCommentsNote } from './RemovedCommentsNote'
-import { OVERVIEW, COMMENTS } from 'api/reddit'
+  SimpleURLSearchParams,
+  getCustomClientID,
+  getTimeSpan,
+  isComment,
+  now,
+} from 'utils'
+import { removedFilter_types } from 'state'
+import { Listing } from 'data_processing/listing'
+import { loadMoreUserItems } from 'data_processing/user'
+import { useExtensionStatus } from 'api/reddit/extensionStatus'
+import { useSettings } from 'hooks/useSettings'
+import {
+  HarderLine,
+  ItemList,
+  ListHeadline,
+  SavedFiltersLine,
+} from 'components/ItemList'
+import { Loading } from 'components/LoadState'
+import { count, getFound } from 'components/found'
+import { Problem } from 'components/Problem'
+import { withFetch } from 'components/RevdditFetcher'
+import { Icon } from 'components/ui/Icon'
+import { CopyButton } from 'components/ui/Links'
+import { EmptyUser, getAccountFacts } from './EmptyUser'
+import { EndOfList } from './EndOfList'
+import { HiddenAccount, getFoundHidden } from './HiddenAccount'
+import { useSearchUnderRemoved } from './SearchUnderRemoved'
 
-const hidePinPostNotice_var = 'hidePinPostNotice'
+const POSTS = { one: 'post', many: 'posts' }
 
-const dismiss = () => {
-  put(hidePinPostNotice_var, true)
-  return true
+const toDay = (seconds: number) =>
+  new Date(seconds * 1000).toLocaleDateString('en-US', {
+    year: 'numeric',
+    month: 'short',
+    day: 'numeric',
+  })
+
+// The time the list covers. Only a list by date has one.
+const getTimeCovered = ({
+  sort,
+  after,
+  before,
+  show,
+  oldestTimestamp,
+  newestTimestamp,
+}) => {
+  if (sort !== 'new' || show || !oldestTimestamp) {
+    return ''
+  }
+  if (!after && !before) {
+    return `The last ${getTimeSpan(now - oldestTimestamp)}`
+  }
+  const days = [toDay(oldestTimestamp), toDay(newestTimestamp)]
+  return [...new Set(days)].join(' to ')
 }
+
+// Only the extension can tell which comments were removed, and only on the
+// visitor's own page. Since 0.0.6.6 it says whether this is that page, and the
+// list is then read through it. Before, or while it doesn't know, its marks on
+// the items tell: it notes which of the visitor's own comments it hasn't
+// confirmed lately, and marks the ones it knows were removed. What Reddit's
+// staff removed says so on every page.
+// (A moderator gets marks on someone else's page too, for what was removed in
+// their own subreddits, so without the extension's word that page looks like
+// their own.)
+const showsRemovedComments = ({ items, whosePage, readAsOwner }) =>
+  whosePage.own !== 'no' &&
+  (readAsOwner ||
+    items.some(
+      item =>
+        item.reveddit_unverified ||
+        (isComment(item) && item.removed && !item.removedby_evil)
+    ))
+
+// The visitor's own account, which nobody else can see, until its owner asks
+// for the list
+const isBehindBox = ({ whosePage, showsHiddenAccount }) =>
+  whosePage.hiddenSince !== undefined && !showsHiddenAccount
+
+// On another page, the headline is about the posts
+const getFoundWithoutComments = (listing: Listing, numItems: number) => {
+  const { numMatching, numMatchingPosts, numRemovedPosts } = listing
+  if (numMatchingPosts) {
+    return getFound(
+      { numMatching: numMatchingPosts, numRemoved: numRemovedPosts },
+      0,
+      POSTS
+    )
+  }
+  return numMatching
+    ? `${count(numMatching)} ${numMatching === 1 ? 'comment' : 'comments'}`
+    : getFound(listing, numItems)
+}
+
+const getAddressWithout = (param: string) =>
+  window.location.pathname +
+  new SimpleURLSearchParams(window.location.search).delete(param)
+
+// Scrolling loads more only at the very end, as it always has. Every page of a
+// list is a request to Reddit.
+const AT_THE_END = 2
+
+const useLoadingAtTheEnd = ({ user, kind, global }) => {
+  useEffect(() => {
+    const loadMoreAtTheEnd = () => {
+      const state = global.getState()
+      const { items, userNext, loading, error, show } = state
+      const left =
+        document.body.offsetHeight - window.innerHeight - window.scrollY
+      if (
+        items.length &&
+        userNext &&
+        !loading &&
+        !error &&
+        !show &&
+        !isBehindBox(state) &&
+        left < AT_THE_END
+      ) {
+        loadMoreUserItems(user, kind, global)
+      }
+    }
+    window.addEventListener('scroll', loadMoreAtTheEnd, { passive: true })
+    return () => window.removeEventListener('scroll', loadMoreAtTheEnd)
+  }, [])
+}
+
+const Line = ({ icon = 'info' as const, children }) => (
+  <div className="note-line">
+    <Icon name={icon} small />
+    <span>{children}</span>
+  </div>
+)
 
 const User = ({
   match,
   global,
-  page_type: _page_type,
-  viewableItems,
-  selections,
-  summary,
-  notShownMsg,
+  listing,
+  filters,
+  showsAllHarder,
+  setShowsAllHarder,
 }) => {
   const { user, kind = '' } = match.params
-  const modal = React.useContext(ModalContext)
-  const queryParams = new SimpleURLSearchParams(window.location.search)
-  const {
-    userNext,
-    num_pages,
-    loading,
-    userIssueDescription,
-    items,
-    show: _show,
-    after,
-    hasVisitedUserPage_sortTop,
-    hasVisitedSubredditPage,
-    error,
-  } = global.state
-  let loadAllLink = '',
-    nextLink = '',
-    pagesLoaded = ''
-  let errorMessage = '',
-    status = '',
-    instructionalNotice = ''
-  let totalPages = 10
-  let selectedItems = null
-  if (!userNext) {
-    totalPages = num_pages
-  }
-
-  let linkToRestOfComments = ''
-  if (
-    !queryParams.get('after') &&
-    !queryParams.get('limit') &&
-    queryParams.get('show')
-  ) {
-    linkToRestOfComments =
-      window.location.pathname +
-      new SimpleURLSearchParams(window.location.search).delete('show')
-    selectedItems = queryParams.get('show').split(',')
-  }
-  if (!loading) {
-    if (!after && userNext && !error) {
-      loadAllLink = <LoadLink user={user} kind={kind} loadAll={true} />
-    }
-  }
-  if (loading) {
-    nextLink = <Spin />
-  } else {
-    if (userNext) {
-      nextLink = (
-        <div className="non-item">
-          <LoadLink user={user} kind={kind} loadAll={false} />
-        </div>
-      )
-    }
-    if (userIssueDescription) {
-      let message
-      if (userIssueDescription === 'transport_failed') {
-        message = <ConnectErrorContent />
-      } else if (userIssueDescription.toLowerCase().startsWith('error')) {
-        message = userIssueDescription
-      } else if (userIssueDescription.includes('shadowbanned')) {
-        const deleted_txt = userIssueDescription.includes('deleted')
-          ? ' deleted or '
-          : ''
-        message = (
-          <>
-            <p>{`${user} may be ${deleted_txt}shadowbanned. `}</p>
-            <p>
-              Verify the URL, or check account status at{' '}
-              <RedditOrLocalLink reddit={`/user/${user}`} rel="noopener">
-                /u/{user}
-              </RedditOrLocalLink>{' '}
-              or{' '}
-              <RedditOrLocalLink reddit="/r/ShadowBan" rel="noopener">
-                /r/ShadowBan
-              </RedditOrLocalLink>
-              .
-            </p>
-          </>
-        )
-      } else {
-        message = `${user} ${userIssueDescription}`
-      }
-      let suffix = <></>
-      if (userIssueDescription.toLowerCase().includes('too many requests')) {
-        // no "setup an API key" CTA here: reddit stopped issuing keys, so
-        // that only helps people who already have one (settings still accepts
-        // it; the transport_failed branch above mentions it)
-        suffix = <>. Try again in 5 minutes.</>
-      }
-      errorMessage = (
-        <div className="centered-note non-item text">
-          <span>
-            {message}
-            {suffix}
-          </span>
-        </div>
-      )
-    }
-  }
-  if (items.length) {
-    pagesLoaded = (
-      <React.Fragment>
-        <div
-          id="pagesloaded"
-          className="non-item text"
-          data-pagesloaded={num_pages}
-        >
-          loaded pages {`${num_pages}/${totalPages}`}
-        </div>
-      </React.Fragment>
-    )
-  } else if (!loading && !error) {
-    status = <p>Error loading data.</p>
-  }
-
-  const shownItems = []
-  const constantProps = { kind }
-  viewableItems.forEach(item => {
-    if (
-      !selectedItems ||
-      (selectedItems && selectedItems.includes(item.name))
-    ) {
-      if (item.name.slice(0, 2) === 't3') {
-        shownItems.push(<Post key={item.name} {...constantProps} {...item} />)
-      } else {
-        shownItems.push(
-          <Comment key={item.name} {...constantProps} {...item} />
-        )
-      }
-    }
-  })
-  const shareLink =
-    window.location.origin +
-    window.location.pathname.replace(/^\/user/, '/y') +
-    window.location.search +
-    window.location.hash
-
-  if (!hasVisitedUserPage_sortTop) {
-    instructionalNotice = (
-      <TipWithBackground
-        message="Sorting by top may show more results."
-        htmlLink={<a href={'?sort=top&all=true'}>sort by top</a>}
-      />
-    )
-  } else if (!get(hidePinPostNotice_var, false)) {
-    instructionalNotice = (
-      <Notice
-        title="share reveddit"
-        htmlLink={
-          <div>
-            <NewWindowLink
-              old={true}
-              reddit={pinPostLink}
-              onClick={() => dismiss()}
-            >
-              create a post
-            </NewWindowLink>
-            , then select{' '}
-            <a
-              className="pointer"
-              onClick={() =>
-                modal.openModal({
-                  content: (
-                    <img
-                      style={{ marginTop: '20px' }}
-                      src="/images/pin-profile.png"
-                    />
-                  ),
-                })
-              }
-            >
-              pin to profile
-            </a>
-          </div>
-        }
-      />
-    )
-  } else if (!hasVisitedSubredditPage) {
-    instructionalNotice = (
-      <TipWithBackground
-        message="Subreddit pages may summarize removal history prior to 2021/06."
-        htmlLink={<Link to={PATH_STR_SUB + '/'}>view a subreddit</Link>}
-      />
-    )
-  }
-  // A page that can't connect shows only that error. The Overview and
-  // Comments tabs say why removed comments aren't marked, in place of the
-  // extension's pitch; the Posts tab still marks removed posts.
-  const cantConnect = userIssueDescription === 'transport_failed'
-  const showsComments = [OVERVIEW, COMMENTS, ''].includes(kind)
-  const tips = !cantConnect && (
-    <>
-      {showsComments ? <RemovedCommentsNote user={user} /> : <Highlight />}
-      {instructionalNotice}
-    </>
+  const { state } = global
+  const { items, loading, loadProblem, user_about, show, after, before } = state
+  const isRunning = useExtensionStatus() === 'running'
+  const { showAccountInfo } = useSettings()
+  const { search, staysInView } = useSearchUnderRemoved(
+    global,
+    isRunning || Boolean(getCustomClientID()),
+    () => setShowsAllHarder(true)
   )
+  useLoadingAtTheEnd({ user, kind, global })
+
+  // Its box goes with the click on "Show my items", and whoever goes from one
+  // thing to the next with the keyboard goes on at the headline
+  const hasBox = isBehindBox(state)
+  const hadBox = useRef(false)
+  useEffect(() => {
+    const headline = document.querySelector<HTMLElement>('.headline h1')
+    if (hadBox.current && state.showsHiddenAccount && headline) {
+      headline.tabIndex = -1
+      headline.focus({ preventScroll: true })
+    }
+    hadBox.current = hasBox
+  }, [hasBox, state.showsHiddenAccount])
+
+  const who = `u/${user_about?.name || user}`
+  if (loading && !items.length) {
+    return <Loading who={who} filters={filters} />
+  }
+  if (hasBox) {
+    return <HiddenAccount who={who} since={state.whosePage.hiddenSince} />
+  }
+  if (loadProblem?.isConnection && !items.length) {
+    return <Problem who={who} />
+  }
+  const shownNames = show ? show.split(',') : []
+  const isMissing = show && !items.some(({ name }) => shownNames.includes(name))
+  if (isMissing && loading) {
+    return (
+      <Loading
+        who={who}
+        words={`Looking for it, ${count(items.length)} so far`}
+      />
+    )
+  }
+  if (!items.length || isMissing) {
+    return <EmptyUser user={user} kind={kind} global={global} />
+  }
+
+  const comments = items.filter(isComment)
+  const marksComments = showsRemovedComments(state)
+  const isOwn = marksComments || state.whosePage.own === 'yes'
+  const isHidden = state.whosePage.hiddenSince !== undefined
+  const showsAll = state.removedFilter === removedFilter_types.all
+  const isOneItem = show && (after || before)
   return (
     <>
-      <div className="userpage">
-        <div className="top">
-          <div className="top-selections">
-            <div id="buttons-right">
-              <div>
-                <CopyButton url={shareLink}>copy sharelink</CopyButton>
-              </div>
-              <div>{loadAllLink}</div>
-            </div>
-            {selections}
-            {summary}
-          </div>
-          {tips}
-          {notShownMsg}
-          {selectedItems && (
-            <Notice
-              message="showing selected items."
-              htmlLink={<Link to={linkToRestOfComments}>view all items</Link>}
-            />
-          )}
-          {shownItems}
-          {errorMessage}
-          {status}
-        </div>
-        <div className="footer">
-          {pagesLoaded}
-          {nextLink}
-        </div>
-      </div>
+      <ListHeadline
+        who={who}
+        facts={[
+          getTimeCovered(state),
+          ...(showAccountInfo ? getAccountFacts(user_about || {}) : []),
+        ]}
+        listing={listing}
+        found={
+          isHidden && listing.numMatching && showsAll
+            ? getFoundHidden(listing.numMatching)
+            : marksComments
+              ? ''
+              : getFoundWithoutComments(listing, items.length)
+        }
+        visible={
+          // Reddit's staff and a moderator's own removals show on comments too
+          marksComments || listing.shownItems.some(isComment)
+            ? undefined
+            : { total: listing.numMatchingPosts, nouns: POSTS }
+        }
+        canShowAll={!show}
+        copy={
+          <CopyButton
+            className="btn small text"
+            path={
+              window.location.pathname.replace(/^\/user/, '/y') +
+              window.location.search
+            }
+            said={
+              isHidden
+                ? "Link copied. Others can't see this account."
+                : isOwn
+                  ? "Link copied. Others won't see which comments were removed."
+                  : undefined
+            }
+          >
+            <Icon name="link" small />
+            Copy link
+          </CopyButton>
+        }
+      />
+      {filters}
+      <SavedFiltersLine />
+      {show && (
+        <Line>
+          {isOneItem
+            ? 'This link shows one item. '
+            : 'Showing only the items this link was made for. '}
+          <a
+            href={
+              isOneItem ? window.location.pathname : getAddressWithout('show')
+            }
+          >
+            Open the whole page
+          </a>
+        </Line>
+      )}
+      {!isOwn && comments.length > 0 && !show && (
+        <Line>
+          Reddit no longer shows which of someone else's comments were removed.
+        </Line>
+      )}
+      {!show && (
+        <HarderLine
+          listing={listing}
+          showsAllHarder={showsAllHarder}
+          setShowsAllHarder={setShowsAllHarder}
+          search={search}
+          staysInView={staysInView}
+        />
+      )}
+      <ItemList listing={listing} itemProps={{ kind }} />
+      <EndOfList {...{ user, kind, global, listing }} />
     </>
   )
 }

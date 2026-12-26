@@ -1,15 +1,9 @@
 import { create } from 'zustand'
-import {
-  SimpleURLSearchParams,
-  get,
-  put,
-  ifNumParseInt,
-  swapKeysAndValues,
-} from 'utils'
-import { limitCommentDepth_global } from 'components/modals/Settings'
+import { SimpleURLSearchParams, get, put, ifNumParseInt } from 'utils'
+import { getSettings } from 'hooks/useSettings'
 import { agg_defaults_for_page } from 'api/reveddit'
 import { pageTypes } from 'components/layout/DefaultLayout'
-import { UNKNOWN_REMOVED, USER_REMOVED } from 'components/common/RemovedBy'
+import type { WhosePage } from 'api/reddit/ownPage'
 
 // ---------------------------------------------------------------------------
 // Type definitions for the global Zustand store
@@ -44,6 +38,14 @@ export interface RedditItem {
   [key: string]: any
 }
 
+/** What kept a page from loading. */
+export interface LoadProblem {
+  // Reddit couldn't be reached. Otherwise it answered with a no, for reason
+  isConnection: boolean
+  reason?: string
+  message?: string
+}
+
 /** Shape of the store's nested `state` object. */
 export interface GlobalState {
   n: number
@@ -63,6 +65,8 @@ export interface GlobalState {
   exclude_action: boolean
   exclude_tag: boolean
   tagsFilter: Record<string, boolean>
+  // so that a field with something in it that never counted is emptied too
+  numTimesCleared: number
   categoryFilter_subreddit: string
   categoryFilter_domain: string
   categoryFilter_link_title: string
@@ -72,8 +76,8 @@ export interface GlobalState {
   sort: string
   sort_type: string
   showContext: boolean
-  statusText: string
-  statusImage: string | undefined
+  // why the page has nothing to show, for components/LoadState.tsx
+  loadProblem: LoadProblem | null
   loading: boolean
   error: boolean
   /** The page whose data this is. undefined: no page's yet, '': the home page's too */
@@ -98,7 +102,6 @@ export interface GlobalState {
   selfposts: boolean
   itemsLookup: Record<string, RedditItem>
   commentTree: any[]
-  itemsSortedByDate: RedditItem[]
   initialFocusCommentID: string
   commentParentsAndPosts: Record<string, any>
   userCommentsByPost: Record<string, any[]>
@@ -106,11 +109,16 @@ export interface GlobalState {
   moderators: Record<string, any>
   moderated_subreddits: Record<string, any>
   user_about: Record<string, any>
+  // whether a user page is the visitor's own, as the extension says
+  whosePage: WhosePage
+  // the list was read as its owner sees it, so it shows what was removed
+  readAsOwner: boolean
+  // others can't see the account, and its owner asked for the list
+  showsHiddenAccount: boolean
   authors: Record<string, any>
   author_fullnames: Record<string, any>
   archiveTimes: any
   add_user: string
-  alreadySearchedAuthors: Record<string, boolean>
   all: boolean
   oldestTimestamp: number | undefined
   newestTimestamp: number | undefined
@@ -189,6 +197,9 @@ export interface GlobalActions {
   tagsFilterIsUnset: () => boolean
   saveDefaults: (page_type: string) => void
   resetDefaults: (page_type: string) => void
+  savedFiltersAreOn: (page_type: string) => boolean
+  stopUsingSavedFilters: (page_type: string) => void
+  clearFilters: (page_type: string) => void
   setQueryParamsFromSavedDefaults: (page_type: string) => void
   resetFilters: (
     page_type: string,
@@ -205,8 +216,7 @@ export interface GlobalActions {
   ) => Promise<[true, Record<string, any>]>
   setSuccess: (other?: Partial<GlobalState>) => Promise<void>
   setError: (other?: Partial<GlobalState>) => Promise<void>
-  setLoading: (text?: string, other?: Partial<GlobalState>) => Promise<void>
-  clearStatus: () => Promise<void>
+  setLoading: (other?: Partial<GlobalState>) => Promise<void>
 }
 
 /** Combined store type. */
@@ -218,11 +228,7 @@ export const hasClickedRemovedUserCommentContext = () => {
   put('hasClickedRemovedUserCommentContext', true)
 }
 
-const loadingVars = {
-  statusText: '',
-  statusImage: '/images/loading.gif',
-  loading: true,
-}
+const loadingVars = { loading: true, loadProblem: null }
 
 export const getExtraGlobalStateVars = (page_type, sort) => {
   //when condition is true, set the var to true, otherwise keep the locally stored var value
@@ -311,8 +317,6 @@ const excludeMaps = {
   exclude_tag: 'tagsFilter',
 }
 
-const excludeMapsReversed = swapKeysAndValues(excludeMaps)
-
 export const urlParamKeys = {
   removedFilter: 'removal_status', // removedFilter should appear above removedByFilter
   localSort: 'localSort',
@@ -362,11 +366,6 @@ export const removedFilter_types = {
   all: 'all' as const,
   removed: 'removed' as const,
   not_removed: 'not_removed' as const,
-}
-export const removedFilter_text = {
-  all: 'all',
-  removed: 'actioned',
-  not_removed: 'not actioned',
 }
 export const localSort_types = {
   score: 'score',
@@ -447,7 +446,9 @@ export const filter_pageType_defaults = {
   ps_after: '',
   url: '',
   selfposts: true,
-  limitCommentDepth: limitCommentDepth_global,
+  get limitCommentDepth() {
+    return getSettings().limitCommentDepth
+  },
   add_user: '',
   add_user_on_page_load: undefined,
   limit: 100,
@@ -465,15 +466,6 @@ const getMultiFilterSettings = stringValue => {
     }
   })
   return settings
-}
-
-const siteDefaultsThatAddParamsToURL = {
-  subreddit_comments: {
-    removedByFilter: getMultiFilterSettings(
-      [UNKNOWN_REMOVED, USER_REMOVED].join(',')
-    ),
-    exclude_action: true,
-  },
 }
 
 const initialState: GlobalState = {
@@ -494,6 +486,7 @@ const initialState: GlobalState = {
   exclude_action: false,
   exclude_tag: false,
   tagsFilter: {},
+  numTimesCleared: 0,
   categoryFilter_subreddit: 'all',
   categoryFilter_domain: 'all',
   categoryFilter_link_title: 'all',
@@ -503,10 +496,9 @@ const initialState: GlobalState = {
   sort: 'new',
   sort_type: '',
   showContext: true,
-  statusText: '',
-  statusImage: undefined,
   loading: false,
   error: false,
+  loadProblem: null,
   storedPage: undefined,
   userIssueDescription: '',
   id: '',
@@ -528,7 +520,6 @@ const initialState: GlobalState = {
   selfposts: true,
   itemsLookup: {},
   commentTree: [],
-  itemsSortedByDate: [],
   initialFocusCommentID: '',
   commentParentsAndPosts: {},
   userCommentsByPost: {},
@@ -536,11 +527,13 @@ const initialState: GlobalState = {
   moderators: {},
   moderated_subreddits: {},
   user_about: {},
+  whosePage: { own: 'unknown' },
+  readAsOwner: false,
+  showsHiddenAccount: false,
   authors: {},
   author_fullnames: {},
   archiveTimes: null,
   add_user: '',
-  alreadySearchedAuthors: {},
   all: false,
   oldestTimestamp: undefined,
   newestTimestamp: undefined,
@@ -557,6 +550,34 @@ const initialState: GlobalState = {
 
 // pushshift max per call is now 100 (previously was 1000)
 const maxN = 2000
+
+const filterNames = Object.keys(
+  urlParamKeys_filters_for_reset_to_show_all_items
+)
+
+// "Clear all" takes these back. Whether the page shows the removed ones or all
+// of them stays as it is.
+const clearedNames = [...filterNames, 'localSort', 'localSortReverse']
+export const clearFilterParams = (page_type, queryParams) =>
+  unset(page_type, queryParams, clearedNames)
+
+// "Use as my default" keeps these
+const savedNames = [
+  'localSort',
+  'localSortReverse',
+  'removedFilter',
+  'showContext',
+  'limitCommentDepth',
+  'n',
+  'sort',
+  't',
+  ...filterNames.filter(name => name !== 'thread_before'),
+]
+
+// Reddit is asked again when one of these changes
+const namesThatLoad = ['n', 'sort', 't']
+
+const isSameValue = (a, b) => JSON.stringify(a) === JSON.stringify(b)
 
 export const create_qparams = (path_and_search?: string) =>
   new SimpleURLSearchParams(
@@ -584,6 +605,23 @@ const parseType = value => {
   return value
 }
 
+// What a page has on its own, with nothing chosen
+const getPageDefault = (page_type, selection) => {
+  const value = filter_pageType_defaults[selection]
+  if (typeof value !== 'object') {
+    return value
+  }
+  return page_type in value ? value[page_type] : initialState[selection]
+}
+
+// A page opens with what was saved for it, except where its address says
+// otherwise. So the address has to name a choice that undoes a saved one, even
+// where it is what the page has on its own.
+const isSavedOtherwise = (page_type, selection, value) => {
+  const saved = get(defaultFilters_str, {})[page_type] || {}
+  return selection in saved && !isSameValue(parseType(saved[selection]), value)
+}
+
 export const adjust_qparams_for_selection = (
   page_type,
   queryParams,
@@ -592,12 +630,8 @@ export const adjust_qparams_for_selection = (
 ) => {
   value = parseType(value)
   if (
-    value === filter_pageType_defaults[selection] ||
-    (typeof filter_pageType_defaults[selection] === 'object' &&
-      (value === filter_pageType_defaults[selection][page_type] ||
-        //don't set url parameter when the value is equal to the initial state
-        (!(page_type in filter_pageType_defaults[selection]) &&
-          value === initialState[selection])))
+    value === getPageDefault(page_type, selection) &&
+    !isSavedOtherwise(page_type, selection, value)
   ) {
     queryParams.delete(urlParamKeys[selection])
   } else {
@@ -606,9 +640,35 @@ export const adjust_qparams_for_selection = (
   return queryParams
 }
 
+// Takes choices back
+export const unset = (page_type, queryParams, selections: string[]) =>
+  selections.forEach(selection =>
+    adjust_qparams_for_selection(
+      page_type,
+      queryParams,
+      selection,
+      getPageDefault(page_type, selection)
+    )
+  )
+
+// What the address last got from the filters, and for which page
+let written = { pathname: '', search: '' }
+
 export const updateURL = queryParams => {
-  const to = `${window.location.pathname}${queryParams.toString()}${window.location.hash}`
-  window.history.replaceState(null, null, to)
+  const { pathname, hash } = window.location
+  const search = queryParams.toString()
+  window.history.replaceState(null, null, pathname + search + hash)
+  written = { pathname, search }
+}
+
+// Back and forward can lead to an entry of this same page from before that,
+// while the page still shows what was chosen last
+export const keepWrittenAddress = () => {
+  const { pathname, search, hash } = window.location
+  if (pathname === written.pathname && search !== written.search) {
+    const address = pathname + written.search + hash
+    window.history.replaceState(window.history.state, '', address)
+  }
 }
 
 const queryParamsOnPageLoad = create_qparams()
@@ -629,7 +689,9 @@ export const useGlobalStore = create<GlobalStore>()((set, getStore) => {
 
   const setValuesForParam = (param, value, stateVar, page_type) => {
     if (value === null) {
-      if (param in filter_pageType_defaults) {
+      if (param === 'removedByFilter' || param === 'tagsFilter') {
+        stateVar[param] = {}
+      } else if (param in filter_pageType_defaults) {
         if (typeof filter_pageType_defaults[param] !== 'object') {
           stateVar[param] = filter_pageType_defaults[param]
         } else if (page_type in filter_pageType_defaults[param]) {
@@ -686,10 +748,12 @@ export const useGlobalStore = create<GlobalStore>()((set, getStore) => {
     page_type = getPageType(page_type)
     const stateVar = extraGlobalStateVars
     for (const [param, urlParamKey] of Object.entries(urlParamKeys)) {
-      const paramValue = queryParams.get(urlParamKey)
-      const paramValue_decoded =
-        paramValue === null ? paramValue : decodeURIComponent(paramValue)
-      setValuesForParam(param, paramValue_decoded, stateVar, page_type)
+      setValuesForParam(
+        param,
+        queryParams.get(urlParamKey),
+        stateVar,
+        page_type
+      )
     }
     return stateVar
   }
@@ -702,6 +766,9 @@ export const useGlobalStore = create<GlobalStore>()((set, getStore) => {
     mergeState(
       getStateFromQueryParams(page_type, queryParams, extraGlobalStateVars)
     )
+
+  const getPageDefaults = page_type =>
+    getStateFromQueryParams(page_type, new SimpleURLSearchParams(''), {})
 
   const updateURLandState = (queryParams, page_type, other = {}) => {
     updateURL(queryParams)
@@ -768,11 +835,15 @@ export const useGlobalStore = create<GlobalStore>()((set, getStore) => {
     categoryFilter_update: (type, value, page_type) =>
       selection_update('categoryFilter_' + type, value, page_type),
 
+    // To show all is also to show them whatever happened to them. Reasons to
+    // hide stay hidden.
     removedFilter_update: (value, page_type) => {
       const queryParams = create_qparams()
-      if (value !== removedFilter_types.removed) {
-        queryParams.delete(urlParamKeys.removedByFilter)
-        queryParams.delete(urlParamKeys.exclude_action)
+      if (
+        value !== removedFilter_types.removed &&
+        !getStore().state.exclude_action
+      ) {
+        unset(page_type, queryParams, ['removedByFilter'])
       }
       adjust_qparams_for_selection(
         page_type,
@@ -788,12 +859,17 @@ export const useGlobalStore = create<GlobalStore>()((set, getStore) => {
       const removedby_settings = getMultiFilterSettings(
         queryParams.get(urlParamKeys.removedByFilter) || ''
       )
-      if (target.checked) {
-        removedby_settings[target.value] = true
-      } else {
-        delete removedby_settings[target.value]
+      for (const action of target.value.split(',')) {
+        if (target.checked) {
+          removedby_settings[action] = true
+        } else {
+          delete removedby_settings[action]
+        }
       }
       const value = Object.keys(removedby_settings).join()
+      if (!value) {
+        unset(page_type, queryParams, ['exclude_action'])
+      }
       adjust_qparams_for_selection(
         page_type,
         queryParams,
@@ -815,6 +891,9 @@ export const useGlobalStore = create<GlobalStore>()((set, getStore) => {
       }
       const value = Object.keys(settings).join()
       adjust_qparams_for_selection(page_type, queryParams, 'tagsFilter', value)
+      if (!value) {
+        unset(page_type, queryParams, ['exclude_tag'])
+      }
       return updateURLandState(queryParams, page_type)
     },
 
@@ -839,37 +918,10 @@ export const useGlobalStore = create<GlobalStore>()((set, getStore) => {
 
     saveDefaults: page_type => {
       const filters = get(defaultFilters_str, {})
-      filters[page_type] = [
-        'localSort',
-        'localSortReverse',
-        'removedFilter',
-        'removedByFilter',
-        'exclude_action',
-        'tagsFilter',
-        'exclude_tag',
-        'showContext',
-        'limitCommentDepth',
-        'n',
-        'sort',
-        't',
-        'categoryFilter_subreddit',
-        'categoryFilter_domain',
-        'categoryFilter_link_title',
-        'categoryFilter_author',
-        'num_subscribers_min',
-        'score_min',
-        'num_comments_min',
-        'num_subscribers_max',
-        'score_max',
-        'num_comments_max',
-        'keywords',
-        'post_flair',
-        'user_flair',
-        'filter_url',
-      ].reduce(
-        (map, varname) => ((map[varname] = getStore().state[varname]), map),
-        {}
-      )
+      filters[page_type] = {}
+      for (const name of savedNames) {
+        filters[page_type][name] = getStore().state[name]
+      }
       put(defaultFilters_str, filters)
     },
 
@@ -879,56 +931,68 @@ export const useGlobalStore = create<GlobalStore>()((set, getStore) => {
       put(defaultFilters_str, filters)
     },
 
-    setQueryParamsFromSavedDefaults: page_type => {
-      const userFilters = get(defaultFilters_str, {})
-      let filters_pageType,
-        defaultsAreFromSite = false
-      if (userFilters[page_type]) {
-        filters_pageType = userFilters[page_type]
+    savedFiltersAreOn: page_type => {
+      const saved = get(defaultFilters_str, {})[page_type] || {}
+      const defaults = getPageDefaults(page_type)
+      const { state } = getStore()
+      return Object.entries(saved).some(
+        ([name, value]) =>
+          !isSameValue(value, defaults[name]) && isSameValue(value, state[name])
+      )
+    },
+
+    stopUsingSavedFilters: page_type => {
+      const { state, resetDefaults } = getStore()
+      const defaults = getPageDefaults(page_type)
+      const queryParams = create_qparams()
+      for (const name of savedNames) {
+        queryParams.delete(urlParamKeys[name])
+      }
+      resetDefaults(page_type)
+      if (namesThatLoad.some(name => state[name] !== defaults[name])) {
+        window.location.href = window.location.pathname + queryParams.toString()
       } else {
-        filters_pageType = siteDefaultsThatAddParamsToURL[page_type]
-        defaultsAreFromSite = true
+        updateURLandState(queryParams, page_type)
       }
-      if (filters_pageType) {
-        const origQueryParams = create_qparams()
-        const queryParams = create_qparams()
-        for (let [selection, value] of Object.entries(filters_pageType)) {
-          if (typeof value === 'object') {
-            value = Object.keys(value).join()
-          }
-          // don't set site defaults for Action when user has applied a status that is not 'removed'
-          if (
-            ['removedByFilter', excludeMapsReversed.removedByFilter].includes(
-              selection
-            ) &&
-            defaultsAreFromSite &&
-            origQueryParams.get(urlParamKeys.removedFilter) &&
-            filter_pageType_defaults.removedFilter[page_type] ===
-              removedFilter_types.removed
-          ) {
-            continue
-          }
-          // set the query param to the user's saved default if it is not already set
-          if (!queryParams.has(urlParamKeys[selection])) {
-            // if exclude_[tag,action] is set to true by default,
-            // and there is a value in the corresponding filter, don't set the exclude_ filter
-            if (
-              value &&
-              selection.match(/^exclude_/) &&
-              origQueryParams.get(urlParamKeys[excludeMaps[selection]])
-            ) {
-              continue
-            }
-            adjust_qparams_for_selection(
-              page_type,
-              queryParams,
-              selection,
-              value
-            )
-          }
+    },
+
+    setQueryParamsFromSavedDefaults: page_type => {
+      const saved = get(defaultFilters_str, {})[page_type]
+      if (!saved) {
+        return
+      }
+      const origQueryParams = create_qparams()
+      const queryParams = create_qparams()
+      for (let [selection, value] of Object.entries(saved)) {
+        // what the address says comes first
+        if (
+          !urlParamKeys[selection] ||
+          queryParams.has(urlParamKeys[selection])
+        ) {
+          continue
         }
-        updateURL(queryParams)
+        // whether to hide what is chosen goes with what was chosen then
+        if (
+          value &&
+          excludeMaps[selection] &&
+          origQueryParams.get(urlParamKeys[excludeMaps[selection]])
+        ) {
+          continue
+        }
+        if (value !== null && typeof value === 'object') {
+          value = Object.keys(value).join()
+        }
+        adjust_qparams_for_selection(page_type, queryParams, selection, value)
       }
+      updateURL(queryParams)
+    },
+
+    clearFilters: page_type => {
+      const queryParams = create_qparams()
+      clearFilterParams(page_type, queryParams)
+      updateURLandState(queryParams, page_type, {
+        numTimesCleared: getStore().state.numTimesCleared + 1,
+      })
     },
 
     resetFilters: (page_type, setObj = {}) => {
@@ -939,16 +1003,7 @@ export const useGlobalStore = create<GlobalStore>()((set, getStore) => {
         'removedFilter',
         removedFilter_types.all
       )
-      for (const globalVarName of Object.keys(
-        urlParamKeys_filters_for_reset_to_show_all_items
-      )) {
-        adjust_qparams_for_selection(
-          page_type,
-          queryParams,
-          globalVarName,
-          filter_pageType_defaults[globalVarName]
-        )
-      }
+      unset(page_type, queryParams, filterNames)
       for (const [globalVarName, value] of Object.entries(setObj)) {
         adjust_qparams_for_selection(
           page_type,
@@ -982,36 +1037,11 @@ export const useGlobalStore = create<GlobalStore>()((set, getStore) => {
     returnError: async (stateObj = {}) => [false, stateObj],
     returnSuccess: async (stateObj = {}) => [true, stateObj],
 
-    setSuccess: (other = {}) => {
-      if (!getStore().state.error) {
-        return mergeState({
-          statusText: '',
-          statusImage: '/images/success.png',
-          loading: false,
-          ...other,
-        })
-      } else {
-        return mergeState({
-          statusImage: '/images/error.png',
-          loading: false,
-          ...other,
-        })
-      }
-    },
+    setSuccess: (other = {}) => mergeState({ loading: false, ...other }),
 
     setError: (other = {}) =>
-      mergeState({
-        statusText: '',
-        statusImage: '/images/error.png',
-        loading: false,
-        error: true,
-        ...other,
-      }),
+      mergeState({ loading: false, error: true, ...other }),
 
-    setLoading: (text = '', other = {}) =>
-      mergeState({ ...loadingVars, statusText: text, ...other }),
-
-    clearStatus: () =>
-      mergeState({ statusText: '', statusImage: undefined, loading: false }),
+    setLoading: (other = {}) => mergeState({ ...loadingVars, ...other }),
   }
 })

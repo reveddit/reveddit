@@ -1,16 +1,5 @@
-import { useState, useEffect } from 'react'
+import useMediaQuery from 'hooks/useMediaQuery'
 
-const r = 'resize'
-export const useIsMobile = (): boolean => {
-  const [width, setWidth] = useState<number>(window.innerWidth)
-  const handleWindowSizeChange = () => {
-    setWidth(window.innerWidth)
-  }
-  useEffect(() => {
-    window.addEventListener(r, handleWindowSizeChange)
-    return () => {
-      window.removeEventListener(r, handleWindowSizeChange)
-    }
-  }, [])
-  return width <= 768
-}
+// Decides between the phone's page and the laptop's. The styles use the same
+// width (max-width: 700px)
+export const useIsMobile = (): boolean => useMediaQuery('(max-width: 700px)')

@@ -1,16 +1,29 @@
 import React from 'react'
-import BlankUser from 'components/BlankUser'
-import { ExtensionLink } from 'components/ui/Extensions'
-import Highlight from 'components/common/Highlight'
+import { useExtensionStatus } from 'api/reddit/extensionStatus'
+import { InstallLinks } from 'components/ui/Extensions'
+import { LinkWithCloseModal } from 'components/ui/Links'
+import { FULL_STORY_PATH, WHY_TITLE } from 'components/WhyExtension'
 
-export default () => {
+const Welcome = () => {
+  const isRunning = useExtensionStatus() === 'running'
   return (
     <>
-      <BlankUser message="Did you know Reddit shows users their removed comments as if they are not removed? Check your username's content:" />
-      <div className="space-around desktop-only" style={{ paddingTop: '10px' }}>
-        <ExtensionLink image={true} />
-      </div>
-      <Highlight showMobile={true} />
+      <p>
+        Did you know Reddit shows people their own removed comments as if they
+        were not removed? Reveddit Real-Time tells you when it happens to yours.
+      </p>
+      {!isRunning && (
+        <div className="actions">
+          <InstallLinks />
+        </div>
+      )}
+      <p>
+        <LinkWithCloseModal to={FULL_STORY_PATH}>
+          {WHY_TITLE}
+        </LinkWithCloseModal>
+      </p>
     </>
   )
 }
+
+export default Welcome

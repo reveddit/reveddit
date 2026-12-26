@@ -1,0 +1,150 @@
+// Settings, and what a label means
+
+.dialog
+  position: absolute
+  left: 50%
+  top: 50%
+  transform: translate(-50%, -50%)
+  width: min(480px, calc(100% - 28px))
+  max-height: calc(100% - 28px)
+  display: flex
+  flex-direction: column
+  background: var(--bg-card)
+  color: var(--text-primary)
+  border: 1px solid var(--border-strong)
+  border-radius: 16px
+  box-shadow: var(--shadow)
+  outline: 0
+  > .head
+    display: flex
+    align-items: center
+    justify-content: space-between
+    gap: 10px
+    padding: 8px 6px 4px 18px
+    h2
+      font-weight: 700
+      font-size: 18px
+      line-height: 1.35
+      overflow-wrap: anywhere
+  > .body
+    padding: 4px 18px 18px
+    overflow: auto
+    overscroll-behavior: contain
+    outline: 0
+    line-height: 1.55
+    overflow-wrap: anywhere
+    h3
+      font-size: 16px
+      font-weight: 700
+      margin: 18px 0 4px
+      &:first-child
+        margin-top: 0
+    h4
+      font-size: 15px
+      font-weight: 700
+      margin: 16px 0 4px
+    p + p, p + ul, ul + p, div + p
+      margin-top: 10px
+    ul
+      margin: 6px 0 0
+      padding-left: 20px
+    ol
+      margin: 6px 0 0
+      padding-left: 22px
+    li + li
+      margin-top: 6px
+    img
+      border-radius: 8px
+    .aside
+      font-size: 14px
+      color: var(--text-secondary)
+    .actions
+      display: flex
+      flex-wrap: wrap
+      gap: 10px
+      margin-top: 14px
+  > .foot
+    border-top: 1px solid var(--border)
+    padding: 12px 18px
+  // pictures that need their room
+  &.wide
+    width: min(720px, calc(100% - 28px))
+
+// The page stays put below a dialog. Its scroll bar goes away for that, and
+// the room for it stays (base.sass), so nothing moves.
+.ReactModal__Body--open
+  overflow: hidden
+  min-height: 100vh
+
+// ... and is as dark as the page beside it
+html:has(> .ReactModal__Body--open)
+  background: color-mix(in srgb, var(--bg-primary) 45%, black)
+
+// ---- settings ----
+.settings
+  .segments
+    margin-bottom: 4px
+  .group-title
+    margin-top: 14px
+    &:first-child
+      margin-top: 0
+  .setting
+    display: flex
+    align-items: center
+    gap: 14px
+    width: 100%
+    text-align: left
+    min-height: 56px
+    padding: 8px 0
+    .words
+      flex: 1
+      min-width: 0
+    b
+      display: block
+      font-weight: 600
+      font-size: 15px
+      line-height: 1.35
+    .words span
+      color: var(--text-secondary)
+      font-size: 13.5px
+  .saved
+    display: flex
+    gap: 8px
+    align-items: center
+    color: var(--green-text)
+    font-size: 14px
+    font-weight: 600
+    min-height: 40px
+  .api-key
+    border-top: 1px solid var(--border)
+    margin-top: 8px
+    summary
+      list-style: none
+      cursor: pointer
+      display: flex
+      justify-content: space-between
+      align-items: center
+      min-height: 48px
+      font-weight: 600
+      font-size: 14.5px
+      color: var(--text-secondary)
+      &::-webkit-details-marker
+        display: none
+      &:hover
+        color: var(--text-primary)
+    &[open] > summary > .icon
+      transform: rotate(180deg)
+    p
+      font-size: 14px
+      color: var(--text-secondary)
+    form
+      display: flex
+      gap: 8px
+      margin: 10px 0 6px
+      .field
+        flex: 1
+
+@media (max-width: 700px)
+  .settings .api-key form
+    .field, .btn
+      height: 44px

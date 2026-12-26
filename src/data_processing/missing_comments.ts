@@ -18,10 +18,7 @@ export const getRevdditMissingComments = async (subreddit, global) => {
   } else {
     await setSubredditMeta(subreddit, global)
   }
-  let limit = n
-  if (n && n > maxN) {
-    limit = maxN
-  }
+  const limit = Math.min(n || maxN, maxN)
   return getMissingComments({ subreddit, limit, page }).then(
     ({ comments: missingComments, meta: missingCommentsMeta }) => {
       const postDataPromise = getPostDataForComments({
@@ -46,7 +43,6 @@ export const getRevdditMissingComments = async (subreddit, global) => {
           combinedComments_array.sort(sortCreatedAsc)
           return global.returnSuccess({
             items: combinedComments_array,
-            itemsSortedByDate: combinedComments_array,
             paginationMeta: missingCommentsMeta,
           })
         }

@@ -1,21 +1,16 @@
 import { createContext, useContext } from 'react'
+import { ThreadView } from 'data_processing/threadView'
 
-interface ThreadContextValue {
-  focusCommentID: string
-  contextAncestors: Record<string, boolean>
-  setShowSingleRoot: (value: boolean) => void
-  visibleComments: Record<string, any[]>
-}
+const ThreadContext = createContext<ThreadView | null>(null)
 
-const ThreadContext = createContext<ThreadContextValue | null>(null)
-
-export const useThreadContext = () => {
-  const ctx = useContext(ThreadContext)
-  if (!ctx) {
-    throw new Error('useThreadContext must be used within a ThreadProvider')
+// Which comments the page shows, and how
+export const useThreadView = () => {
+  const view = useContext(ThreadContext)
+  if (!view) {
+    throw new Error('useThreadView must be used within a ThreadViewProvider')
   }
-  return ctx
+  return view
 }
 
-export const ThreadProvider = ThreadContext.Provider
+export const ThreadViewProvider = ThreadContext.Provider
 export default ThreadContext

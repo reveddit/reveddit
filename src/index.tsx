@@ -1,5 +1,6 @@
 import './sass/index.sass'
-document.getElementById('javascript-root-error').style.display = 'none'
+// what index.html shows until here
+document.getElementById('boot').remove()
 import React, { Suspense, lazy } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
@@ -22,41 +23,6 @@ import { urlParamKeys_textFilters } from 'state'
 import { ExtensionRedirect } from 'components/ui/Extensions'
 import { old_reddit } from 'api/reddit'
 import { startExtensionCheck } from 'api/reddit/extensionStatus'
-
-// Skeleton placeholder shown while lazy route chunks load.
-// Uses the .skeleton shimmer CSS already defined in common.sass.
-const PageSkeleton = () => (
-  <div style={{ padding: '20px 24px' }}>
-    <div
-      className="skeleton"
-      style={{ width: '40%', height: 18, marginBottom: 16 }}
-    />
-    <div
-      className="skeleton"
-      style={{ width: '100%', height: 14, marginBottom: 10 }}
-    />
-    <div
-      className="skeleton"
-      style={{ width: '90%', height: 14, marginBottom: 10 }}
-    />
-    <div
-      className="skeleton"
-      style={{ width: '95%', height: 14, marginBottom: 10 }}
-    />
-    <div
-      className="skeleton"
-      style={{ width: '60%', height: 14, marginBottom: 24 }}
-    />
-    <div
-      className="skeleton"
-      style={{ width: '70%', height: 14, marginBottom: 10 }}
-    />
-    <div
-      className="skeleton"
-      style={{ width: '85%', height: 14, marginBottom: 10 }}
-    />
-  </div>
-)
 
 const PARAMKEYS_DONT_REMOVE_BACKSLASH = new Set(
   Object.values(urlParamKeys_textFilters)
@@ -88,8 +54,10 @@ if ('serviceWorker' in navigator && import.meta.env.PROD) {
 }
 
 const User = lazy(() => import('pages/user'))
-const BlankUser = lazy(() => import('components/BlankUser'))
-const BlankSubreddit = lazy(() => import('components/BlankSubreddit'))
+const LookUpUser = lazy(() => import('pages/look-up'))
+const LookUpSubreddit = lazy(() =>
+  import('pages/look-up').then(pages => ({ default: pages.LookUpSubreddit }))
+)
 const About = lazy(() => import('pages/about'))
 const About_faq = lazy(() => import('pages/about/faq'))
 const About_contact = lazy(() => import('pages/about/contact'))
@@ -125,7 +93,6 @@ const RouteRedirectWithParams = ({ search, replace }) => {
 const getAltRoutes = (alt_paths, replace_path) => {
   return alt_paths.map(altPath => (
     <Route
-      // @ts-expect-error key is valid on all JSX elements
       key={altPath}
       path={`${altPath}/*`}
       element={
@@ -198,15 +165,21 @@ const URLNormalizer = ({ children }) => {
 const profile_search = new RegExp('^' + PATH_STR_USER + '/')
 const profile_replace = PATH_STR_SUB + '/u_'
 
+// Old links to a part of the home page, such as /about/#say
+const ToHome = () => {
+  const { search, hash } = useLocation()
+  return <Navigate replace to={{ pathname: '/', search, hash }} />
+}
+
 const App = () => (
   <BrowserRouter
     future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
   >
     <URLNormalizer>
       <ErrorBoundary>
-        <Suspense fallback={<PageSkeleton />}>
+        <Suspense fallback={null}>
           <Routes>
-            <Route path="/about" element={<Navigate replace to="/" />} />
+            <Route path="/about" element={<ToHome />} />
             <Route
               path={PATH_STR_USER + '/:user/posts/*'}
               element={
@@ -249,6 +222,10 @@ const App = () => (
               }
             />
             <Route
+              path="/faq"
+              element={<Navigate replace to="/about/faq/" />}
+            />
+            <Route
               path="/about/f.a.q."
               element={
                 <RouteRedirectWithParams search="/f.a.q." replace="/faq" />
@@ -263,7 +240,11 @@ const App = () => (
             <Route
               path="/"
               element={
-                <DefaultLayout component={About} title="About reveddit" />
+                <DefaultLayout
+                  component={About}
+                  title="Reveddit"
+                  hasOwnFooter
+                />
               }
             />
             <Route
@@ -271,7 +252,8 @@ const App = () => (
               element={
                 <DefaultLayout
                   component={About_faq}
-                  title="Frequently Asked Questions"
+                  title="Frequently asked questions"
+                  hasOwnFooter
                 />
               }
             />
@@ -292,7 +274,7 @@ const App = () => (
               element={
                 <DefaultLayout
                   component={About_redditChange}
-                  title="A recent Reddit update breaks Reveddit"
+                  title="Why Reveddit is an extension now"
                 />
               }
             />
@@ -341,7 +323,7 @@ const App = () => (
             />
             <Route
               path="/add-ons/*"
-              element={<DefaultLayout component={AddOns} />}
+              element={<DefaultLayout component={AddOns} title="Add-ons" />}
             />
             <Route
               path="/info/*"
@@ -353,15 +335,11 @@ const App = () => (
             />
             <Route
               path="/random"
-              element={
-                <DefaultLayout component={Random} title="Find Random User" />
-              }
+              element={<DefaultLayout component={Random} title="Random user" />}
             />
             <Route
               path={PATH_STR_SUB + '/:subreddit/x'}
-              element={
-                <DefaultLayout component={Random} title="Find Random User" />
-              }
+              element={<DefaultLayout component={Random} title="Random user" />}
             />
             <Route
               path={PATH_STR_SUB + '/:subreddit/history/*'}
@@ -431,8 +409,15 @@ const App = () => (
               element={
                 <DefaultLayout
                   page_type="blank_subreddit"
-                  component={BlankSubreddit}
+                  component={LookUpSubreddit}
+                  title="Look up a subreddit"
                 />
+              }
+            />
+            <Route
+              path="/comments/:threadID/:title?/:commentID?"
+              element={
+                <DefaultLayout page_type="thread" component={ThreadRedirect} />
               }
             />
             <Route
@@ -440,14 +425,17 @@ const App = () => (
               element={
                 <DefaultLayout
                   page_type="blank_subreddit_comments"
-                  component={BlankSubreddit}
+                  component={LookUpSubreddit}
+                  title="Look up a subreddit"
                   is_comments_page={true}
                 />
               }
             />
             <Route
               path="/domain/all"
-              element={<DefaultLayout component={NotFound} />}
+              element={
+                <DefaultLayout component={NotFound} title="Page not found" />
+              }
             />
             <Route
               path="/domain/:domain/*"
@@ -459,7 +447,7 @@ const App = () => (
               }
             />
             <Route
-              path={PATH_STR_USER + '/:user/comments/:threadID'}
+              path={PATH_STR_USER + '/:user/comments/:threadID/*'}
               element={
                 <RouteRedirectWithParams
                   search={profile_search}
@@ -468,7 +456,7 @@ const App = () => (
               }
             />
             <Route
-              path={PATH_STR_USER + '/:user/duplicates/:threadID'}
+              path={PATH_STR_USER + '/:user/duplicates/:threadID/*'}
               element={
                 <RouteRedirectWithParams
                   search={profile_search}
@@ -487,7 +475,11 @@ const App = () => (
             <Route
               path={PATH_STR_USER + '/'}
               element={
-                <DefaultLayout page_type="blank_user" component={BlankUser} />
+                <DefaultLayout
+                  page_type="blank_user"
+                  component={LookUpUser}
+                  title="Look up a user"
+                />
               }
             />
             <Route
@@ -496,7 +488,12 @@ const App = () => (
                 <DefaultLayout page_type="thread" component={ThreadRedirect} />
               }
             />
-            <Route path="*" element={<DefaultLayout component={NotFound} />} />
+            <Route
+              path="*"
+              element={
+                <DefaultLayout component={NotFound} title="Page not found" />
+              }
+            />
           </Routes>
         </Suspense>
       </ErrorBoundary>

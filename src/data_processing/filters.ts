@@ -9,14 +9,50 @@ import {
   UNKNOWN_REMOVED,
   ANTI_EVIL_REMOVED,
   AUTOMOD_REMOVED_MOD_APPROVED,
+  STILL_UP,
+  isRemovedAsSpam,
 } from 'components/common/RemovedBy'
-import { TAG_META, MOD, ADMIN } from 'components/filters/TagsFilter'
 import {
+  itemIsActioned,
   itemIsCollapsed,
   commentIsOrphaned,
   commentIsMissingInThread,
   postRemovedUnknownWithin,
 } from 'utils'
+
+export const IS_OP = 'is_op'
+export const MOD = 'mod'
+export const QUARANTINE = 'quarantine'
+export const ADMIN = 'admin'
+export const STICKIED = 'stickied'
+
+export const TAG_META = {
+  [IS_OP]: {
+    field: 'is_op',
+    values: [true],
+    text: "By the post's author",
+  },
+  [MOD]: {
+    field: 'distinguished',
+    values: ['moderator'],
+    text: 'By a moderator',
+  },
+  [ADMIN]: {
+    field: 'distinguished',
+    values: ['admin', 'special'],
+    text: 'By Reddit staff',
+  },
+  [QUARANTINE]: {
+    field: 'quarantine',
+    values: [true],
+    text: 'In a quarantined subreddit',
+  },
+  [STICKIED]: {
+    field: 'stickied',
+    values: [true],
+    text: 'Pinned',
+  },
+}
 
 const otherActions = {
   [USER_REMOVED]: 1,
@@ -25,6 +61,7 @@ const otherActions = {
   [MISSING_IN_THREAD]: 1,
   [ORPHANED]: 1,
   [ANTI_EVIL_REMOVED]: 1,
+  [STILL_UP]: 1,
 }
 
 const actions_that_are_other_and_removedBy = { [AUTOMOD_REMOVED]: 1 }
@@ -73,17 +110,27 @@ export const itemIsOneOfSelectedActions = (
         if (commentIsOrphaned(item) && not_exclude_or_not_removed) return true
         break
       case AUTOMOD_REMOVED:
-        if (postRemovedUnknownWithin(item)) return true
+        if (postRemovedUnknownWithin(item) || isRemovedAsSpam(item)) return true
         break
       case ANTI_EVIL_REMOVED:
-        if (item.removedby_evil) return true
+        if (item.removedby_evil || isRemovedAsSpam(item)) return true
+        break
+      case STILL_UP:
+        if (!itemIsActioned(item)) return true
         break
     }
   }
+  // its label names Reddit
+  const isByReddit =
+    isRemovedAsSpam(item) || (item.removedby_evil && !item.rev_mod_removed)
   for (const type of selectedRemovedByActions) {
+    if (isByReddit && type === UNKNOWN_REMOVED) {
+      continue
+    }
     if (
       (!item.removedby &&
         item.removed &&
+        !isByReddit &&
         type in actions_that_are_unknown_without_archive_data) ||
       item.removedby === type
     ) {
@@ -95,9 +142,11 @@ export const itemIsOneOfSelectedActions = (
 
 export const itemIsOneOfSelectedTags = (item, gs) => {
   const { moderators, moderated_subreddits, authors } = gs
-  const subreddit_lc = item.subreddit.toLowerCase()
+  const subreddit_lc = (item.subreddit || '').toLowerCase()
   for (const type of Object.keys(gs.tagsFilter)) {
-    if (TAG_META[type].values.includes(item[TAG_META[type].field])) {
+    if (!TAG_META[type]) {
+      continue
+    } else if (TAG_META[type].values.includes(item[TAG_META[type].field])) {
       return true
     } else if (
       type === MOD &&

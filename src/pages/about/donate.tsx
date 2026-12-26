@@ -1,30 +1,24 @@
 import React from 'react'
-import { InternalPage } from 'components/Misc'
-import { ContentWithHeader } from 'pages/about'
-import { Row } from 'pages/about'
+import { Article } from 'pages/about/parts'
 
 const bch = 'qqfpw6cxep2tp53wcqws38j828mjlyw045rcrllckq'
 const eth = '0x22437792F98DFEecd0C59cBcAE042109c88309aC'
 const btc = '16GYNx9koeynunSjvNsVwch6wBs9bbnQGw'
 
-const About_donate = props => {
-  document.title = 'Donate to reveddit'
-
-  return (
-    <InternalPage props={props}>
-      <Row>
-        <ContentWithHeader header="Donate" half={true}>
-          <div className="donate-form-container">
-            <div className="more-ways">
-              <a href={`bitcoin:${btc}`}>BTC</a>
-              <a href={`bitcoincash:${bch}`}>BCH</a>
-              <a href={`ethereum:pay-${eth}`}>ETH</a>
-            </div>
-          </div>
-        </ContentWithHeader>
-      </Row>
-    </InternalPage>
-  )
-}
+const About_donate = () => (
+  <Article title="Donate">
+    <p className="row">
+      <a className="btn" href={`bitcoin:${btc}`}>
+        BTC
+      </a>
+      <a className="btn" href={`bitcoincash:${bch}`}>
+        BCH
+      </a>
+      <a className="btn" href={`ethereum:pay-${eth}`}>
+        ETH
+      </a>
+    </p>
+  </Article>
+)
 
 export default About_donate

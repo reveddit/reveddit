@@ -1,37 +1,57 @@
-import { useState, useEffect, useCallback } from 'react'
+import { useSyncExternalStore } from 'react'
 
-type Theme = 'dark' | 'light'
+export type Theme = 'dark' | 'light' | 'device'
+export type ShownTheme = Exclude<Theme, 'device'>
+
+// Also read by the script in index.html, which sets the theme before the first
+// paint
 const STORAGE_KEY = 'reveddit-theme'
 
-const getTheme = (): Theme =>
-  (localStorage.getItem(STORAGE_KEY) as Theme) || 'dark'
+const deviceIsLight = window.matchMedia('(prefers-color-scheme: light)')
+const listeners = new Set<() => void>()
 
-/**
- * Hook for reading / toggling the site's dark / light theme.
- *
- * Keeps `document.documentElement[data-theme]` and `localStorage`
- * in sync with the returned value.
- */
-const useTheme = (): { theme: Theme; toggleTheme: () => void } => {
-  const [theme, setTheme] = useState<Theme>(getTheme)
-
-  const toggleTheme = useCallback(() => {
-    setTheme((prev: Theme) => {
-      const next: Theme = prev === 'light' ? 'dark' : 'light'
-      document.documentElement.setAttribute('data-theme', next)
-      localStorage.setItem(STORAGE_KEY, next)
-      return next
-    })
-  }, [])
-
-  // Sync on mount in case another tab changed the value.
-  useEffect(() => {
-    const current = getTheme()
-    document.documentElement.setAttribute('data-theme', current)
-    setTheme(current)
-  }, [])
-
-  return { theme, toggleTheme }
+const getTheme = (): Theme => {
+  const theme = localStorage.getItem(STORAGE_KEY)
+  return theme === 'light' || theme === 'device' ? theme : 'dark'
 }
+
+const getShownTheme = (): ShownTheme => {
+  const theme = getTheme()
+  if (theme === 'device') {
+    return deviceIsLight.matches ? 'light' : 'dark'
+  }
+  return theme
+}
+
+const show = () => {
+  document.documentElement.setAttribute('data-theme', getShownTheme())
+  listeners.forEach(listener => listener())
+}
+
+deviceIsLight.addEventListener('change', show)
+// another tab changed it
+window.addEventListener('storage', e => {
+  if (e.key === STORAGE_KEY) {
+    show()
+  }
+})
+
+const setTheme = (theme: Theme) => {
+  localStorage.setItem(STORAGE_KEY, theme)
+  show()
+}
+
+const subscribe = (listener: () => void) => {
+  listeners.add(listener)
+  return () => {
+    listeners.delete(listener)
+  }
+}
+
+const useTheme = () => ({
+  theme: useSyncExternalStore(subscribe, getTheme),
+  shownTheme: useSyncExternalStore(subscribe, getShownTheme),
+  setTheme,
+})
 
 export default useTheme

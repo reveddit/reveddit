@@ -35,17 +35,29 @@ const bridge = vi.hoisted(() => ({
   // whether the extension is there
   supported: true,
   answer: (_url: string): any => undefined,
+  // the status Reddit refuses a read with, which the extension passes on
+  refusal: (_url: string): number => 403,
   urls: [] as string[],
+  // what it says of whose user page this is (ownPage.ts)
+  whose: null as any,
+  // the reads that ask for the visitor's own list
+  asOwner: [] as string[],
 }))
 vi.mock('./bridge', () => ({
-  bridgeFetch: async (url: string) => {
+  askExtension: async () => (bridge.supported ? bridge.whose : null),
+  endBridgePause: () => {},
+  bridgeFetch: async (url: string, { asOwner = false } = {}) => {
     bridge.urls.push(url)
+    if (asOwner) {
+      bridge.asOwner.push(url)
+    }
     if (!bridge.supported) {
       throw new Error('bridge unavailable')
     }
     const data = bridge.answer(url)
     if (data === undefined) {
-      throw new Error('bridge refused: 403')
+      const status = bridge.refusal(url)
+      throw Object.assign(new Error(`bridge refused: ${status}`), { status })
     }
     return {
       ok: true,
@@ -282,6 +294,9 @@ const load = async ({
   bridge.urls = []
   bridge.supported = extension
   bridge.answer = url => content(url)
+  bridge.refusal = () => 403
+  bridge.whose = null
+  bridge.asOwner = []
   // which oauth.reddit.com requests fail as network errors: offline, or an
   // answer without CORS headers
   const net = { fails: (_url: string) => false }
@@ -847,8 +862,9 @@ const openUserPage = async (user = 'someone') => {
     setLoading: update,
   }
   return {
-    done: getRevdditUserItems(user, 'comments', global, true),
+    done: getRevdditUserItems(user, 'comments', global),
     state: () => state,
+    global,
   }
 }
 
@@ -872,6 +888,116 @@ describe("what a key holder's user page says", () => {
   it('still says a suspended account is suspended while Reddit accepts the key', async () => {
     const { state } = await userPage({}, 'suspended')
     expect(state.userIssueDescription).toBe('suspended')
+  })
+})
+
+// Since 0.0.6.6 the extension says whether a user page is the visitor's own
+// (ownPage.ts). A key reads that list as others get it, so only the extension
+// shows what was removed from it.
+describe('one’s own user page, with a key and the extension', () => {
+  const OWN = WWW + 'user/me/comments.json?sort=new&limit=100'
+  const keyReads = page =>
+    page.sent.oauth.filter(url => url.includes('/user/me/comments'))
+  // a list of two pages, the first of them seen by its owner
+  const twoPages = (url: string) =>
+    url.includes('/user/me/comments')
+      ? url.includes('after=')
+        ? listing([thing('t1_c2', { author: 'me' })])
+        : {
+            kind: 'Listing',
+            data: {
+              after: 't1_c1',
+              children: [
+                thing('t1_c1', { author: '[deleted]', body: '[removed]' }),
+              ],
+            },
+          }
+      : content(url)
+  const open = async (whose: any, answer = twoPages) => {
+    const page = await load()
+    bridge.whose = whose
+    bridge.answer = answer
+    const opened = await openUserPage('me')
+    await run(opened.done)
+    const more = async () => {
+      const { loadMoreUserItems } = await import('data_processing/user')
+      await run(loadMoreUserItems('me', 'comments', opened.global))
+    }
+    return { ...opened, page, more }
+  }
+
+  it('is read through the extension, page after page, and never with the key', async () => {
+    const { page, state, more } = await open({ ok: true, own: 'yes' })
+    expect(bridge.asOwner).toEqual([OWN])
+    expect(state()).toMatchObject({
+      whosePage: { own: 'yes' },
+      readAsOwner: true,
+    })
+    expect(state().items[0]).toMatchObject({ removed: true, author: 'me' })
+    await more()
+    expect(bridge.asOwner).toEqual([OWN, OWN + '&after=t1_c1'])
+    expect(state().items.map(item => item.name)).toEqual(['t1_c1', 't1_c2'])
+    expect(state().readAsOwner).toBe(true)
+    expect(keyReads(page)).toEqual([])
+    expect(page.sent.jsonp.filter(url => url.includes('/comments'))).toEqual([])
+  })
+
+  it('is read with the key when the extension refuses, and so are its next pages', async () => {
+    const opened = await open({ ok: true, own: 'yes' }, url =>
+      url.includes('/user/me/comments') ? undefined : content(url)
+    )
+    const { page, state, more, global } = opened
+    expect(bridge.asOwner).toEqual([OWN])
+    expect(keyReads(page)).toHaveLength(1)
+    expect(state().readAsOwner).toBe(false)
+    expect(state().items).toHaveLength(1)
+    // the extension answers again by now, which would mix the two
+    bridge.answer = twoPages
+    await global.setState({ userNext: 't1_c1' })
+    await more()
+    expect(bridge.asOwner).toEqual([OWN])
+    expect(keyReads(page)).toHaveLength(2)
+  })
+
+  it('says its next page didn’t load rather than go on with the key', async () => {
+    const { page, state, more } = await open({ ok: true, own: 'yes' })
+    bridge.answer = () => undefined
+    await more()
+    expect(keyReads(page)).toEqual([])
+    expect(state()).toMatchObject({
+      error: true,
+      loadProblem: { isConnection: true },
+    })
+    expect(state().items).toHaveLength(1)
+    // and goes on where it was once the extension answers
+    bridge.answer = twoPages
+    await more()
+    expect(state().items.map(item => item.name)).toEqual(['t1_c1', 't1_c2'])
+  })
+
+  it('that others can’t see comes from the extension or not at all', async () => {
+    const whose = { ok: true, own: 'yes', hiddenSince: 1766480400000 }
+    const shown = await open(whose)
+    expect(shown.state().whosePage.hiddenSince).toBe(1766480400000)
+    expect(shown.state().items).toHaveLength(1)
+    const { page, state } = await open(whose, () => undefined)
+    expect(keyReads(page)).toEqual([])
+    expect(state().loadProblem).toMatchObject({ isConnection: true })
+    // no check whether the account is gone: that it is hidden is known
+    expect(bridge.urls.filter(url => url.includes('api/info'))).toEqual([])
+  })
+
+  it.each([
+    ['someone else’s', { ok: true, own: 'no' }, 'no'],
+    ['nobody known', { ok: true, own: 'unknown' }, 'unknown'],
+    ['no answer', null, 'unknown'],
+    ['a refusal', { ok: false, error: 'forbidden' }, 'unknown'],
+    ['an answer of another kind', { ok: true, own: true }, 'unknown'],
+  ])('with %s, the key reads the page as before', async (_, whose, own) => {
+    const { page, state } = await open(whose)
+    expect(bridge.asOwner).toEqual([])
+    expect(keyReads(page)).toHaveLength(1)
+    expect(state()).toMatchObject({ whosePage: { own }, readAsOwner: false })
   })
 })
 
@@ -1143,6 +1269,42 @@ describe('the check whether an account is gone', () => {
       CONTROL,
     ])
     expect(page.sent.oauth).toEqual([])
+  })
+
+  // Reddit has refused the control read since October 24, 2026
+  it("takes Reddit's 404, which the extension passes on, without the control read", async () => {
+    const page = await load({ key: null, jsonp: false })
+    bridge.answer = url => (url === CONTROL ? undefined : content(url))
+    bridge.refusal = url => (url.includes('/user/gone/') ? 404 : 403)
+    GONE.add('gone')
+    expect(
+      await run(page.reddit.queryUserPage({ user: 'gone', kind: 'comments' }))
+    ).toEqual({ items: [], after: null, error: 404, message: 'Not Found' })
+    expect(page.sent.jsonp).not.toContain(CONTROL)
+    expect(bridge.urls).not.toContain(CONTROL)
+    // a 403 is also what a blocked visitor gets
+    bridge.refusal = () => 403
+    GONE.add('other')
+    expect(
+      await run(page.reddit.queryUserPage({ user: 'other', kind: 'comments' }))
+    ).toBeInstanceOf(Error)
+  })
+
+  it('calls an account suspended when its own page says so and its list is refused', async () => {
+    const page = await load({ key: null, jsonp: false })
+    bridge.answer = url => {
+      if (!url.includes('/user/halted/')) return content(url)
+      return url.includes('/about/')
+        ? { kind: 't2', data: { name: 'halted', is_suspended: true } }
+        : undefined
+    }
+    const opened = await openUserPage('halted')
+    await run(opened.done)
+    expect(opened.state().loadProblem).toMatchObject({
+      isConnection: false,
+      reason: 'suspended',
+    })
+    expect(page.sent.jsonp).not.toContain(CONTROL)
   })
 
   it('leaves a visitor without a key the error when the control read fails too', async () => {

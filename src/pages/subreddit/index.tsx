@@ -1,64 +1,70 @@
 import React from 'react'
-import Post from 'components/common/Post'
+import { CopyLink } from 'components/CopyLink'
+import { ItemList, ListHeadline, SavedFiltersLine } from 'components/ItemList'
+import { Loading } from 'components/LoadState'
+import { FROM_PUSHSHIFT, NoLongerAvailable } from 'components/NoLongerAvailable'
 import { withFetch } from 'components/RevdditFetcher'
-import { getUrlWithTimestamp, PATH_STR_SUB } from 'utils'
-import Highlight from 'components/common/Highlight'
-import Pagination from 'components/Pagination'
-import { TipWithBackground, UserPageTip } from 'components/common/Notice'
-import { ShareLink } from 'components/ui/Links'
+import { NewWindowLink } from 'components/ui/Links'
+import { SubredditList } from './SubredditList'
+
+// Two lists of removed posts whose sources are gone, for everyone. An old link
+// can still lead to them.
+
+const PostsFromAll = ({ who, subreddit }) => (
+  <NoLongerAvailable who={who}>
+    <p>
+      It listed posts that had made it to r/all before they were removed. The
+      site they came from no longer answers.
+    </p>
+    {subreddit !== 'all' && (
+      <p>
+        <a href={`/v/${subreddit}/`}>What else r/{subreddit} removed</a>
+      </p>
+    )}
+  </NoLongerAvailable>
+)
+
+const PostsOfDomain = ({ domain }) => (
+  <NoLongerAvailable who={domain}>
+    <p>
+      It listed removed posts that link to {domain}. {FROM_PUSHSHIFT}
+    </p>
+    <p>
+      Reddit has its own list, of{' '}
+      <NewWindowLink reddit={`/domain/${domain}/`}>
+        those that are still up
+      </NewWindowLink>
+      .
+    </p>
+  </NoLongerAvailable>
+)
 
 const SubredditPosts = props => {
-  const { subreddit } = props.match.params
-  const {
-    page_type: _page_type,
-    viewableItems,
-    selections,
-    summary,
-    topNotice,
-    global,
-  } = props
-  const {
-    items,
-    loading,
-    localSort: _localSort,
-    hasVisitedUserPage,
-    hasVisitedTopRemovedPage,
-  } = global.state
-  const noItemsFound = items.length === 0 && !loading
-  const pagination = <Pagination bottom={true} subreddit={subreddit} />
-  let instructionalNotice = ''
-  if (!hasVisitedUserPage) {
-    instructionalNotice = <UserPageTip />
-  } else if (!hasVisitedTopRemovedPage) {
-    instructionalNotice = (
-      <TipWithBackground
-        className="top-removed-note"
-        message={<>Check the archive for top removed content.</>}
-        htmlLink={
-          <a href={PATH_STR_SUB + `/${subreddit}/history/`}>
-            show top removed content
-          </a>
-        }
-      />
+  const { match, page_type, global, listing, filters } = props
+  const { subreddit, domain } = match.params
+  const { items, loading, frontPage } = global.state
+  const isDomain = page_type === 'domain_posts'
+  if (!isDomain && subreddit.toLowerCase() !== 'all' && !frontPage) {
+    return <SubredditList {...props} kind="posts" />
+  }
+  const who = isDomain ? domain : `r/${subreddit}`
+  if (items.length) {
+    return (
+      <>
+        <ListHeadline who={who} listing={listing} copy={<CopyLink />} />
+        {filters}
+        <SavedFiltersLine />
+        <ItemList listing={listing} />
+      </>
     )
   }
-  return (
-    <React.Fragment>
-      <ShareLink href={getUrlWithTimestamp()} useHref={false} />
-      {selections}
-      {summary}
-      {instructionalNotice}
-      <Highlight />
-      {topNotice}
-      {noItemsFound ? (
-        <p>No posts found</p>
-      ) : (
-        viewableItems.map(item => {
-          return <Post key={item.id} {...item} />
-        })
-      )}
-      {pagination}
-    </React.Fragment>
+  if (loading) {
+    return <Loading who={who} filters={filters} />
+  }
+  return isDomain ? (
+    <PostsOfDomain domain={domain} />
+  ) : (
+    <PostsFromAll who={who} subreddit={subreddit} />
   )
 }
 

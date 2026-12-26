@@ -1,80 +1,55 @@
 import React from 'react'
 
-class ErrorBoundary extends React.Component<
-  { children?: React.ReactNode },
-  { hasError: boolean; error: Error | null }
-> {
-  state = { hasError: false, error: null as Error | null }
+interface Props {
+  children?: React.ReactNode
+  // another page gets another try
+  resetKey?: string
+}
+
+class ErrorBoundary extends React.Component<Props, { error: Error | null }> {
+  declare props: Props
+  declare setState: (state: { error: Error | null }) => void
+
+  state = { error: null as Error | null }
 
   static getDerivedStateFromError(error: Error) {
-    return { hasError: true, error }
+    return { error }
   }
 
   componentDidCatch(error: Error, errorInfo: React.ErrorInfo) {
     console.error(error, errorInfo)
   }
 
+  componentDidUpdate(prevProps: Props) {
+    if (this.state.error && prevProps.resetKey !== this.props.resetKey) {
+      this.setState({ error: null })
+    }
+  }
+
   render() {
-    if (this.state.hasError) {
-      return (
-        <div
-          style={{
-            padding: '1.5rem',
-            margin: '1rem 0',
-            border: '1px solid var(--color-border, #ccc)',
-            borderRadius: '6px',
-            backgroundColor: 'var(--color-bg-secondary, #f9f9f9)',
-            color: 'var(--color-text, #333)',
-          }}
-        >
-          <h3
-            style={{ margin: '0 0 0.5rem', color: 'var(--color-error, #c00)' }}
-          >
-            Something went wrong
-          </h3>
-          <p style={{ margin: '0 0 0.75rem' }}>
-            An error occurred while rendering this section. You can try
-            reloading the page.
-          </p>
-          {this.state.error && (
-            <details style={{ fontSize: '0.85em', opacity: 0.8 }}>
-              <summary style={{ cursor: 'pointer' }}>Error details</summary>
-              <pre
-                style={{
-                  marginTop: '0.5rem',
-                  padding: '0.5rem',
-                  overflow: 'auto',
-                  backgroundColor: 'var(--color-bg-tertiary, #eee)',
-                  borderRadius: '4px',
-                  fontSize: '0.85em',
-                  whiteSpace: 'pre-wrap',
-                  wordBreak: 'break-word',
-                }}
-              >
-                {this.state.error.message}
-              </pre>
-            </details>
-          )}
+    const { error } = this.state
+    if (!error) {
+      return this.props.children
+    }
+    return (
+      <div className="plain-message">
+        <h1>This part of the page stopped working</h1>
+        <p>Reloading often helps.</p>
+        <div className="actions">
           <button
+            type="button"
+            className="btn main"
             onClick={() => window.location.reload()}
-            style={{
-              marginTop: '0.75rem',
-              padding: '0.4rem 1rem',
-              cursor: 'pointer',
-              border: '1px solid var(--color-border, #ccc)',
-              borderRadius: '4px',
-              backgroundColor: 'var(--color-bg, #fff)',
-              color: 'var(--color-text, #333)',
-            }}
           >
-            Reload page
+            Reload this page
           </button>
         </div>
-      )
-    }
-
-    // @ts-expect-error React 19 types removed this.props from class components
-    return this.props.children
+        <details className="technical">
+          <summary>Technical details</summary>
+          <p>{error.message}</p>
+        </details>
+      </div>
+    )
   }
 }
 

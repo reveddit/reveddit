@@ -7,7 +7,11 @@ import { localCopyWords } from 'components/comment/localCopyHTML'
 // The words are drawn through the allowlist, never set as HTML
 const KeptWords = ({ html }: { html: string }) => {
   const words = useMemo(() => localCopyWords(html), [html])
-  return <div className="local-copy-words">{words}</div>
+  return (
+    <div className="local-copy-words" dir="auto">
+      {words}
+    </div>
+  )
 }
 
 const toSeconds = (ms: number) => Math.floor(ms / 1000)
@@ -72,7 +76,12 @@ const LocalCopy = ({ id }: { id: string }) => {
   return (
     <div className="local-copy-ask">
       {!final && (
-        <button type="button" onClick={show} disabled={asking}>
+        <button
+          type="button"
+          className="btn small"
+          onClick={show}
+          disabled={asking}
+        >
           Show your extension's local copy
         </button>
       )}

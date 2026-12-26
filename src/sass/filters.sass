@@ -1,0 +1,447 @@
+// Menus that drop from a button, the options inside them, and the filters:
+// one row of menus on a laptop, one button and a sheet on a phone
+
+// ---- a button with a box below it ----
+.menu
+  position: relative
+
+.popover
+  position: absolute
+  top: calc(100% + 6px)
+  left: 0
+  min-width: 292px
+  max-width: calc(100vw - 24px)
+  background: var(--bg-card)
+  color: var(--text-primary)
+  border: 1px solid var(--border-strong)
+  border-radius: 12px
+  box-shadow: var(--shadow)
+  padding: 8px
+  // above the phone's Filters button
+  z-index: 35
+  text-align: left
+  // set by Menu.tsx when there is no room on the usual side
+  &.to-left
+    left: auto
+    right: 0
+  &.upward
+    top: auto
+    bottom: calc(100% + 6px)
+  .field
+    margin: 2px 2px 8px
+  .rule
+    height: 1px
+    background: var(--border)
+    margin: 8px 0
+  .scroll
+    max-height: min(330px, 50vh)
+    overflow-y: auto
+
+// a sentence among the options
+.popover, .sheet
+  .about, .nothing
+    font-size: 13.5px
+    line-height: 1.45
+    color: var(--text-secondary)
+    padding: 4px 10px 6px
+    a
+      font-weight: 600
+
+// ---- options ----
+.option
+  display: flex
+  align-items: center
+  gap: 10px
+  width: 100%
+  min-height: 34px
+  padding: 0 10px
+  border-radius: 7px
+  text-align: left
+  font-size: 14.5px
+  font-weight: 400
+  color: var(--text-primary)
+  position: relative
+  &:hover, &[href]:hover
+    background: var(--bg-surface-hover)
+    text-decoration: none
+  .words
+    min-width: 0
+    overflow-wrap: anywhere
+  .count
+    margin-left: auto
+    padding-left: 10px
+    color: var(--text-muted)
+    font-size: 13px
+    font-variant-numeric: tabular-nums
+  &.none
+    color: var(--text-muted)
+  // one choice closes the menu: a check mark stands before it
+  .tick
+    color: var(--link)
+    width: 16px
+    visibility: hidden
+  &[aria-checked='true'] .tick
+    visibility: visible
+  &[aria-checked='true']:has(.tick)
+    font-weight: 600
+  &:disabled
+    opacity: 0.5
+  .box, .count, .tick
+    flex: none
+
+.box
+  width: 18px
+  height: 18px
+  border-radius: 5px
+  border: 1.5px solid var(--border-strong)
+  flex: none
+  display: grid
+  place-items: center
+  color: #fff
+  > .icon
+    visibility: hidden
+  &.round
+    border-radius: 99px
+  .icon
+    width: 13px
+    height: 13px
+    stroke-width: 3
+
+[aria-checked='true'] > .box
+  background: var(--accent)
+  border-color: var(--accent)
+  > .icon
+    visibility: visible
+  &.round
+    background: transparent
+    border-color: var(--link)
+    border-width: 5.5px
+
+.switch
+  display: flex
+  align-items: center
+  gap: 9px
+  font-size: 14px
+  color: var(--text-secondary)
+  min-height: 34px
+  padding: 0 10px
+  width: 100%
+  text-align: left
+  .knob
+    width: 32px
+    height: 19px
+    border-radius: 99px
+    background: var(--border-strong)
+    position: relative
+    flex: none
+    transition: background-color 0.15s
+    &::after
+      content: ''
+      position: absolute
+      width: 15px
+      height: 15px
+      left: 2px
+      top: 2px
+      border-radius: 99px
+      background: #fff
+      transition: transform 0.15s
+  &[aria-checked='true'] .knob
+    background: var(--accent)
+    &::after
+      transform: translateX(13px)
+
+.segments
+  display: inline-flex
+  background: var(--bg-surface)
+  border: 1px solid var(--border)
+  border-radius: 9px
+  padding: 3px
+  gap: 2px
+  button, a
+    min-height: 30px
+    padding: 0 13px
+    border-radius: 6px
+    font-weight: 600
+    font-size: 14px
+    color: var(--text-secondary)
+    display: inline-flex
+    gap: 7px
+    align-items: center
+    justify-content: center
+    white-space: nowrap
+    &:hover
+      color: var(--text-primary)
+      text-decoration: none
+    &[aria-pressed='true'], &[aria-current='page']
+      background: var(--bg-primary)
+      color: var(--text-primary)
+      box-shadow: 0 0 0 1px var(--border-strong)
+  &.wide
+    display: flex
+    button, a
+      flex: 1
+
+// ---- the row of menus ----
+.tools
+  display: flex
+  flex-wrap: wrap
+  gap: 7px
+  align-items: center
+  margin-bottom: 14px
+  position: relative
+  z-index: 4
+
+.menu-button
+  display: inline-flex
+  align-items: center
+  gap: 6px
+  min-height: 38px
+  max-width: 260px
+  padding: 0 8px 0 9px
+  border-radius: 9px
+  border: 1px solid var(--border)
+  background: var(--bg-surface)
+  font-weight: 500
+  font-size: 14px
+  color: var(--text-primary)
+  white-space: nowrap
+  > .words
+    overflow: hidden
+    text-overflow: ellipsis
+  .icon
+    color: var(--text-muted)
+  .sign
+    width: 17px
+    height: 17px
+    color: var(--text-secondary)
+  &:hover
+    border-color: var(--border-strong)
+  &[aria-expanded='true']
+    border-color: var(--link)
+  // something is chosen in it
+  &.set
+    background: var(--accent-soft)
+    border-color: var(--accent-soft-border)
+    color: var(--link)
+    font-weight: 600
+    .icon
+      color: var(--link)
+
+.find-words
+  width: 220px
+  border-radius: 9px
+
+.group-title
+  font-size: 13px
+  font-weight: 600
+  color: var(--text-secondary)
+  margin: 0 0 5px
+  * + &
+    margin-top: 14px
+
+.pair
+  display: flex
+  gap: 8px
+  > *
+    flex: 1
+    margin: 0 !important
+
+// "More": two columns, with what can be done at its foot
+.popover.more
+  width: 560px
+  padding: 16px
+  .columns
+    display: grid
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr)
+    gap: 18px 26px
+  .field
+    margin: 0
+  .option
+    margin: 0 -10px
+    width: calc(100% + 20px)
+  .about
+    padding: 6px 0 0
+  .foot
+    display: flex
+    flex-wrap: wrap
+    gap: 8px
+    align-items: center
+    justify-content: space-between
+    margin: 16px -16px -16px
+    padding: 12px 16px
+    border-top: 1px solid var(--border)
+    // a list made of the moderators' log has nothing else in here
+    &:first-child
+      margin-top: -16px
+      border-top: 0
+
+// ---- the phone's button and its sheet ----
+.filter-fab
+  position: fixed
+  bottom: calc(18px + env(safe-area-inset-bottom))
+  left: 50%
+  transform: translateX(-50%)
+  z-index: 30
+  min-height: 46px
+  padding: 0 20px
+  border-radius: 99px
+  background: var(--accent)
+  color: #fff
+  font-weight: 600
+  font-size: 15px
+  display: inline-flex
+  align-items: center
+  gap: 9px
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45)
+  .count
+    background: #fff
+    color: var(--accent)
+    border-radius: 99px
+    min-width: 20px
+    height: 20px
+    font-size: 12.5px
+    display: grid
+    place-items: center
+    padding: 0 5px
+
+// What just happened is said above the button, and above the one at the foot
+// of the sheet
+body:has(.filter-fab) .toast
+  bottom: calc(80px + env(safe-area-inset-bottom))
+
+@keyframes sheet-in
+  from
+    transform: translateY(40px)
+    opacity: 0
+
+.sheet
+  position: fixed
+  left: 0
+  right: 0
+  bottom: 0
+  max-width: 560px
+  margin: 0 auto
+  max-height: 86%
+  display: flex
+  flex-direction: column
+  background: var(--bg-card)
+  color: var(--text-primary)
+  border-radius: 18px 18px 0 0
+  border-top: 1px solid var(--border-strong)
+  box-shadow: var(--shadow)
+  outline: 0
+  animation: sheet-in 0.18s ease-out
+  > .head
+    display: flex
+    align-items: center
+    padding: 10px 8px 6px 18px
+    h2
+      font-weight: 700
+      font-size: 17px
+    .right
+      margin-left: auto
+      display: flex
+      align-items: center
+  > .body
+    overflow: auto
+    overscroll-behavior: contain
+    outline: 0
+    padding: 0 18px 14px
+    flex: 1
+  > .foot
+    padding: 12px 18px calc(16px + env(safe-area-inset-bottom))
+    border-top: 1px solid var(--border)
+    .btn
+      width: 100%
+      min-height: 46px
+      font-size: 15.5px
+      border-radius: 10px
+  .option
+    min-height: 44px
+    font-size: 15.5px
+    padding: 0 4px
+  .switch
+    min-height: 44px
+    font-size: 15px
+    padding: 0 4px
+  .about, .nothing
+    font-size: 14px
+    padding: 4px
+  .field
+    height: 44px
+    margin-bottom: 12px
+    font-size: 16px
+    input, select
+      height: 40px
+
+.accordion
+  > button
+    display: flex
+    align-items: center
+    gap: 10px
+    width: 100%
+    min-height: 50px
+    font-size: 15.5px
+    font-weight: 600
+    text-align: left
+    border-top: 1px solid var(--border)
+    .sign
+      width: 21px
+      height: 21px
+      color: var(--text-secondary)
+      margin-right: 2px
+    .value
+      margin-left: auto
+      color: var(--text-secondary)
+      font-weight: 500
+      font-size: 14.5px
+      text-align: right
+      min-width: 0
+      overflow: hidden
+      text-overflow: ellipsis
+      white-space: nowrap
+      &.set
+        color: var(--link)
+        font-weight: 600
+    > .icon:last-child
+      color: var(--text-muted)
+      transition: transform 0.15s
+    &[aria-expanded='true'] > .icon:last-child
+      transform: rotate(180deg)
+  > .inside
+    padding: 0 0 12px
+  &.plain > button
+    color: var(--link)
+
+.scrim
+  position: fixed
+  inset: 0
+  background: rgba(0, 0, 0, 0.55)
+  z-index: 40
+
+@media (prefers-reduced-motion: reduce)
+  .sheet
+    animation: none
+
+// High contrast on Windows takes the background colors away, which is all that
+// a switch and the pressed one of several buttons have
+@media (forced-colors: active)
+  .knob
+    forced-color-adjust: none
+    background: ButtonFace !important
+    outline: 1px solid ButtonText
+    &::after
+      background: ButtonText !important
+  [aria-checked='true'] .knob
+    background: Highlight !important
+    &::after
+      background: HighlightText !important
+  .filter-fab
+    border: 1px solid ButtonText
+  // a link in all but name, close to what is around it
+  .btn.text
+    border: 0
+  .segments
+    button, a
+      &[aria-pressed='true'], &[aria-current='page']
+        outline: 2px solid Highlight

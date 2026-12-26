@@ -1,22 +1,65 @@
-blockquote
-  border-left: 2px solid var(--border-light)
-  color: var(--text-secondary)
-  padding-left: 8px
-  margin-inline-start: unset
-  margin-inline-end: unset
-  margin-block-start: .5em
-  margin-block-end: .5em
+// What people wrote: Reddit's markdown as HTML
+
+.words-of-item, .local-copy-words
+  p, ul, ol, blockquote, pre, table, h1, h2, h3, h4, h5, h6, hr
+    margin: 0 0 9px
+    &:last-child
+      margin-bottom: 0
+  h1, h2, h3, h4, h5, h6
+    font-size: 1.06em
+    line-height: 1.4
+    font-weight: 700
+  ul, ol
+    padding-inline-start: 24px
+  li + li
+    margin-top: 3px
+  li > p
+    margin-bottom: 4px
+  blockquote
+    border-inline-start: 3px solid var(--border-strong)
+    padding-inline-start: 12px
+    color: var(--text-secondary)
+  hr
+    border: 0
+    border-top: 1px solid var(--border-strong)
+  table
+    display: block
+    max-width: 100%
+    overflow-x: auto
+    border-collapse: collapse
+    font-size: 14px
+    // it scrolls, so no word has to break
+    &, code
+      overflow-wrap: normal
+  th, td
+    border: 1px solid var(--border-strong)
+    padding: 4px 10px
+    text-align: start
+  a
+    font-weight: 500
+  .removed > &, .removed > .comment-body-and-links > &, .removed .comment-body > &
+    a
+      text-decoration: underline
+      text-underline-offset: 3px
+    blockquote
+      color: var(--on-removed)
+      border-color: var(--removed-border)
+
+code
+  font: 500 0.9em / 1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace
+  background: var(--bg-surface-hover)
+  border-radius: 5px
+  padding: 1px 5px
+  overflow-wrap: anywhere
 
 pre
-  margin-top: 0.35714285714285715em
-  margin-bottom: 0.35714285714285715em
-  padding: 4px 9px
-  overflow: auto
-  border: 1px solid var(--code-border)
-  background-color: var(--code-bg)
-  border-radius: 6px
+  overflow-x: auto
+  background: var(--bg-surface)
+  border: 1px solid var(--border)
+  border-radius: 8px
+  padding: 9px 12px
   code
+    background: none
+    padding: 0
     white-space: pre
-    border: 0
-    display: block
-    padding: 0!important
+    overflow-wrap: normal

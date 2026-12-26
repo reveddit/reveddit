@@ -1,117 +1,122 @@
-// Design tokens as CSS custom properties for light/dark theming
-// Sass variables below are kept ONLY for use in Sass functions (lighten/darken)
-// — all color references in other files should use var(--name)
-
-$red-raw: #e03e3e
-$red-dim-raw: #c13030
+// The colors of both themes, dark first.
+//
+// Blue is the site's own color: buttons, links, whatever is switched on. Red
+// belongs to removals alone, so nothing else uses the removed- colors, except
+// the name of Reddit's staff, which is red on Reddit too.
 
 :root
-  // Backgrounds
+  color-scheme: dark
+
+  // Backgrounds, from the page up
   --bg-primary: #1a1b1e
   --bg-secondary: #111214
-  --bg-surface: #25262b
-  --bg-surface-hover: #2c2d33
+  --bg-card: #202226
+  --bg-surface: #25272c
+  --bg-surface-hover: #2e3137
+  --border: #34373d
+  --border-strong: #4a4e56
+  --shadow: 0 12px 32px rgba(0, 0, 0, 0.5), 0 2px 8px rgba(0, 0, 0, 0.35)
 
-  // Text
-  --text-primary: #e0e0e0
-  --text-secondary: #909296
-  --text-muted: #606368
-  --text-on-accent: #ffffff
+  --text-primary: #e6e7e9
+  --text-secondary: #a9acb2
+  --text-muted: #8a8e95
 
-  // Accent / brand
-  --accent: #{$red-raw}
-  --accent-dim: #{$red-dim-raw}
-  --accent-hover: #e85555
+  // The site's own color
+  --accent: #1c75c4
+  --accent-hover: #1766ad
+  --link: #6db7f0
+  --accent-soft: rgba(90, 174, 238, 0.13)
+  --accent-soft-border: rgba(90, 174, 238, 0.42)
+  --info-bg: #14273a
+  --info-border: #234a6d
+  --name-top: #eceef0
+  --name-wet: #5aaeee
 
-  // Links
-  --link: #74b3e0
-  --link-hover: #9ac8eb
+  // Removed
+  --removed-bg: rgb(99, 54, 54)
+  --removed-border: #e03e3e
+  --removed-label: #c92f2f
+  --on-removed: #d9c1c1
 
-  // Semantic colors
-  --author: #6a98af
-  --submitter: #2b7de9
-  --moderator: #2ea043
-  --admin: #{$red-raw}
-  --quarantined: #ffd635
-  --pinned: #009985
+  // Deleted by its author
+  --deleted-bg: #2a2c31
+  --deleted-border: #6b7079
+  --deleted-label: #6b7079
 
-  // Removed / deleted indicators
-  --removed-bg: rgba(99, 54, 54, 1)
-  --removed-border: #{$red-raw}
-  --deleted-bg: rgba(33, 77, 149, 1)
-  --deleted-border: #4c6ef5
-  --deleted-lighter: #5c7cfa
-  --unknown-bg: #ffd7ad
+  // Works, approved
+  --green: #2ea043
+  --green-text: #63c878
+  --green-soft: rgba(46, 160, 67, 0.14)
 
-  // Borders & surfaces
-  --border: #373a40
-  --border-light: #4a4e54
-  --note-bg: #264d73
-  --code-bg: rgba(42, 51, 64, 1)
-  --code-border: rgba(88, 105, 123, 1)
+  // Needs attention
+  --warn-bg: #2c2516
+  --warn-border: #5c4a1c
+  --warn-text: #f0bd4f
 
-  // UI elements
-  --button-bg: #373a40
-  --button-text: #e0e0e0
-  --input-bg: #25262b
-  --input-border: #373a40
-  --input-focus: #74b3e0
+  // Names: filled speaks as a moderator or as staff, an outline is only
+  // commenting, blue wrote the post
+  --submitter: #1c75c4
+  --moderator: #238636
+  --moderator-line: #3fae52
+  --admin: #c92f2f
+  --admin-line: #e8615a
+  --admin-text: #ff9d94
+  --pinned: #1cb8a3
 
-  // Scores & meta
-  --score: #b4b4b4
-  --meta: #909296
-  --meta-dark: #606368
+  --mark: #ffe08a
+  --mark-on: #ff9f2e
 
-  // Comment alternation
-  --comment-odd: #16171a
-  --comment-even: #1a1b1e
+:root[data-theme='light']
+  color-scheme: light
 
-// Light theme overrides
-:root[data-theme="light"]
   --bg-primary: #ffffff
-  --bg-secondary: #f8f9fa
-  --bg-surface: #f1f3f5
-  --bg-surface-hover: #e9ecef
+  --bg-secondary: #f6f8fa
+  --bg-card: #ffffff
+  --bg-surface: #f1f4f7
+  --bg-surface-hover: #e6eaef
+  --border: #dbe0e6
+  --border-strong: #bcc4cd
+  --shadow: 0 12px 32px rgba(20, 30, 45, 0.18), 0 2px 8px rgba(20, 30, 45, 0.1)
 
   --text-primary: #1a1b1e
-  --text-secondary: #495057
-  --text-muted: #868e96
-  --text-on-accent: #ffffff
+  --text-secondary: #4b525b
+  --text-muted: #5f676f
 
-  --accent: #c92a2a
-  --accent-dim: #a82828
-  --accent-hover: #e03131
+  --link: #1766ad
+  --accent-soft: rgba(28, 117, 196, 0.09)
+  --accent-soft-border: rgba(28, 117, 196, 0.45)
+  --info-bg: #eaf4fd
+  --info-border: #b8d8f3
+  --name-top: #14181d
+  --name-wet: #1c75c4
 
-  --link: #1971c2
-  --link-hover: #1c7ed6
-
-  --author: #3a6f8a
-  --submitter: #1864ab
-  --moderator: #2b8a3e
-  --admin: #c92a2a
-
-  --removed-bg: rgba(255, 230, 230, 1)
+  --removed-bg: rgb(255, 230, 230)
   --removed-border: #c92a2a
-  --deleted-bg: rgba(219, 234, 254, 1)
-  --deleted-border: #1971c2
-  --deleted-lighter: #4263eb
-  --unknown-bg: #fff3e0
+  --removed-label: #c92a2a
+  --on-removed: #6b4040
 
-  --border: #dee2e6
-  --border-light: #ced4da
-  --note-bg: #e7f5ff
-  --code-bg: #f1f3f5
-  --code-border: #dee2e6
+  --deleted-bg: #f0f2f5
+  --deleted-border: #98a1ab
+  --deleted-label: #626a75
 
-  --button-bg: #e9ecef
-  --button-text: #1a1b1e
-  --input-bg: #ffffff
-  --input-border: #ced4da
-  --input-focus: #1971c2
+  --green: #2b8a3e
+  --green-text: #237032
 
-  --score: #495057
-  --meta: #868e96
-  --meta-dark: #adb5bd
+  --warn-bg: #fff7e3
+  --warn-border: #efd692
+  --warn-text: #8a5a00
 
-  --comment-odd: #f8f9fa
-  --comment-even: #ffffff
+  --submitter: #1864ab
+  --moderator: #237a36
+  --moderator-line: #2b8a3e
+  --admin: #c92a2a
+  --admin-line: #c92a2a
+  --admin-text: #a61e1e
+  --pinned: #00756a
+
+// High contrast on Windows brings a page color of its own, which can be the
+// other theme's, and leaves pictures alone
+@media (forced-colors: active)
+  :root, :root[data-theme]
+    --name-top: CanvasText
+    --name-wet: LinkText
