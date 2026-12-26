@@ -57,6 +57,29 @@ In a thread, one's own removed comments and post show their words too, which the
 - Only what the extension's checks found removed, and only in the thread at the page's address. Private windows get none.
 - On the site the words stay in the page's state (`src/hooks/ownWords.ts`), not in the store that requests are made from. `own-thread.mjs` checks that nothing sends them.
 
+## After the max review (December 26)
+
+Changed from what the steps above say:
+
+- Only a profile that is a 404 to others counts as hidden: the firm words in the popup, the notification, `hiddenSince` and so the site's red box. A profile that loads but lists nothing gets 0.0.6.5's careful sentence, because moderators may have removed all that was on it.
+- With nobody signed in to Reddit, `own-page` answers `unknown` and `own-words` gives nothing.
+- The notification's click opens the account it was about.
+
+Found by the review and left for 0.0.6.7:
+
+- "View on reveddit" in History (`history-rows.tsx`) leads to `/info?id=`, which no longer shows anything without an API key. The thread's address would work.
+- One's own page at `/y/<name>` doesn't clear the icon's count: `content.ts` knows only `/user/<name>`.
+- Followed items' links lead to the same `/info` page.
+- An outage that comes back can leave the wrong advice in the popup (`recordCheckOutcome` in `lookup-status.ts`).
+- "Noticed on" shows the day of the update to people whose account was hidden before it.
+- Two hidden accounts in one browser overwrite each other's record.
+- One's own words in a thread lose two-space line breaks and indented code, and a post is cut at 10,000 characters (`reformatRedditText`).
+- A problem report's copy of the log stays in storage until the next report.
+- An old pinned post makes an old removal by Reddit sound like news (`rememberOwnList`).
+- The hidden-account notification isn't in History's notification log.
+- On the site, no release needed: "Collapsed for others" stays after a comment has opened up again. "Found collapsed for others" would be true.
+- Whether removals should be told while a profile is empty. Today they wait until something of the person's shows again, as before 0.0.6.6.
+
 ## Later
 
 - **Suspended accounts.** From outside they look like shadowbanned ones, and the extension can't tell them apart yet. Until then a suspended person gets the shadowban box, which says "most likely". The login check's answer should say `is_suspended`: confirm that with a real answer first. Then no box, popup text or notification for them.
