@@ -119,7 +119,7 @@ const AddOns = () => (
     >
       One click switches between a page on Reddit and the same page on Reveddit.
     </AddOn>
-    <AddOn icon="rager.png" name={ext_urls.rager.n} get={<Stores id="rager" />}>
+    <AddOn icon="rager.svg" name={ext_urls.rager.n} get={<Stores id="rager" />}>
       Shows how old each account is and how much karma it has, right next to its
       name.
     </AddOn>
