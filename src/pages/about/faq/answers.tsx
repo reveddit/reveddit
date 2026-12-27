@@ -7,7 +7,6 @@ import { TwitterLink } from 'components/common/svg'
 import { ExtensionLink } from 'components/ui/Extensions'
 import { NewWindowLink } from 'components/ui/Links'
 import { HelpButton } from 'components/ui/Modals'
-import { RESTORED_META } from 'components/common/RemovedBy'
 import { LOOK_FOR_COPY } from 'data_processing/RestoreComment'
 import { bookmarklet } from 'pages/about/AddOns'
 import { shuffle } from 'utils'
@@ -628,11 +627,7 @@ export const ANSWERS: Record<string, Answer> = {
         <p>
           The button used to be called "Restore" and also looked on the pages of
           people who wrote nearby. Reddit no longer lists removed comments
-          there. Links that were saved with such a comment still work, and mark
-          it "{RESTORED_META.label}".{' '}
-          <NewWindowLink reddit="/ih86wk" short>
-            More about those
-          </NewWindowLink>
+          there.
         </p>
       </>
     ),
