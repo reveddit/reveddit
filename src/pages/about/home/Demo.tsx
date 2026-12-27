@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { Icon } from 'components/ui/Icon'
-import Water from './Water'
+import TwoViews from './TwoViews'
 
 // The explainer's source (HTML animation + render scripts) lives outside this
 // repo; these are its web encode (~11 MB) and poster frame.
@@ -140,14 +140,14 @@ export const Demo = () => {
         <>
           {/* for the mouse and for touch, the button is there for everyone */}
           <div className="picture" onClick={play}>
-            <Water>
+            <TwoViews>
               {/* a player that waits, so that it doesn't look like a mere picture */}
               <div className="bar">
                 <Icon name="play" />
                 <i />
                 1:20
               </div>
-            </Water>
+            </TwoViews>
           </div>
           <button
             ref={button}

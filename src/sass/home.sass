@@ -52,78 +52,133 @@
       color: var(--text-secondary)
       font-size: 14.5px
 
-// ---- one comment, above and under water ----
-// Its colors are Reddit's and the water's, not this site's
-.water
-  border-radius: 18px
-  border: 1px solid var(--border)
-  overflow: hidden
-  // the sea gets deeper when the picture grows
+// ---- one comment twice: for whoever wrote it, and for everyone else ----
+// Its colors are the video's and Reddit's, the same in both themes
+.two-views
+  position: relative
   display: flex
   flex-direction: column
   height: 100%
-  > *
-    flex: none
-  .sky
-    padding: 24px 28px 46px
-    background: linear-gradient(#17191d, #1d2126)
-    :root[data-theme='light'] &
-      background: linear-gradient(#f7fafc, #eaf2f9)
-  .sea
-    flex: 1 0 auto
-    position: relative
-    padding: 20px 28px 14px
-    background: linear-gradient(#0f5aa9, #0a3768 55%, #082a50)
-  .wave
+  border: 1px solid var(--border)
+  border-radius: 14px
+  overflow: hidden
+  background: linear-gradient(#010a16, #00050a)
+  color: #dbe6ef
+  .dots
     position: absolute
-    left: 0
-    top: -27px
+    inset: 0
     width: 100%
-    height: 28px
-    fill: #0f5aa9
+    height: 100%
+    fill: #fff
+  .sides
+    position: relative
+    z-index: 0
+    flex: 1 0 auto
+    display: grid
+    grid-template-columns: 1fr 1fr
+    align-content: center
+    gap: 28px
+    padding: 66px 44px 58px
   .caption
-    font-size: 15px
+    font-size: 17px
     font-weight: 600
     text-align: center
-    margin-bottom: 8px
-  .sea .caption
-    color: #cfe6fa
+    margin-bottom: 12px
   .example
-    max-width: 520px
-    margin: 0 auto
-    padding: 14px 16px
+    padding: 14px 16px 13px
+    border: 2px solid transparent
     border-radius: 12px
     background: #fff
-    color: #1a1b1e
-    font-size: 15px
-    box-shadow: 0 8px 26px rgba(0, 0, 0, 0.3)
-    &.gone
-      background: #ffe6e6
-      border: 2px solid #e03e3e
-      strong
-        color: #8c2626
-        font-weight: 600
-      .face
-        background: #cfd6dd
-  .head, .foot
+    color: #5c6c74
+    font-size: 13.5px
+    box-shadow: 0 8px 18px rgba(0, 0, 0, 0.45)
+  .head, .foot, .foot span
     display: flex
     align-items: center
-    font-size: 13px
-    color: #5c6670
   .head
-    gap: 7px
-    margin-bottom: 4px
+    gap: 6px
     b
-      color: #1a1b1e
-  .foot
-    gap: 16px
-    margin-top: 7px
+      color: #0f1a1c
   .face
-    width: 22px
-    height: 22px
+    position: relative
+    margin-right: 1px
+    width: 26px
+    height: 26px
     border-radius: 99px
+    overflow: hidden
     background: #ff7a45
-    flex: none
+    // a head and its shoulders
+    &::before, &::after
+      content: ''
+      position: absolute
+      left: 50%
+      top: 5px
+      width: 13px
+      height: 13px
+      border-radius: 99px
+      background: rgba(255, 255, 255, 0.88)
+      transform: translateX(-50%)
+    &::after
+      top: 18px
+      width: 21px
+      height: 15px
+  .said, .foot
+    margin-left: 33px
+  .said
+    position: relative
+    margin-top: 3px
+    margin-bottom: 7px
+    color: #0f1a1c
+    font-size: 17px
+    &::before
+      content: attr(data-place)
+      visibility: hidden
+    span
+      position: absolute
+      inset: 0
+      overflow: hidden
+      overflow-wrap: anywhere
+  .foot
+    gap: 15px
+    font-weight: 600
+    span
+      gap: 5px
+    .icon
+      width: 16px
+      height: 16px
+  // the video's red light, where it was removed
+  .others
+    position: relative
+    &::before
+      content: ''
+      position: absolute
+      z-index: -1
+      left: 50%
+      top: 62%
+      width: 165%
+      aspect-ratio: 1
+      transform: translate(-50%, -50%)
+      background: radial-gradient(closest-side, rgba(224, 62, 62, 0.4), rgba(224, 62, 62, 0.2) 30%, rgba(224, 62, 62, 0.05) 62%, transparent)
+      opacity: 0
+      transition: opacity 0.7s
+  .changing, .gone
+    &::before
+      opacity: 1
+  .changing .said span
+    text-shadow: 2px 0 rgba(255, 40, 90, 0.6), -2px 0 rgba(0, 200, 255, 0.6)
+  .gone
+    .example
+      background: #ffe6e6
+      border-color: #e03e3e
+    .face
+      background: #c3ccd2
+    b
+      color: inherit
+    .said span
+      color: #8c2626
+      font-weight: 600
+    .foot
+      color: #c9a3a3
 
 // ---- the demo: the picture, and the video in its place ----
 .home-page .demo
@@ -138,7 +193,7 @@
     align-items: center
     gap: 8px
     padding: 9px 18px 11px 11px
-    background: linear-gradient(#082a50, #051a34)
+    position: relative
     color: #e3f0fb
     font-size: 13px
     font-weight: 600
@@ -185,7 +240,8 @@
     aspect-ratio: 16 / 9
     border-radius: 14px
     border: 1px solid var(--border)
-    background: #0f1013
+    // as dark as the picture it takes the place of
+    background: #01060f
   .note
     margin: 10px 0 12px
     font-size: 14px
@@ -304,6 +360,22 @@
     font-size: 14px
     color: var(--text-secondary)
 
+@media (max-width: 960px)
+  .two-views
+    .sides
+      gap: 20px
+      padding: 44px 24px 36px
+    .caption
+      font-size: 15px
+      margin-bottom: 8px
+    .example
+      padding: 12px 14px
+      font-size: 13px
+    .said
+      font-size: 15px
+    .said, .foot
+      margin-left: 0
+
 @media (max-width: 700px)
   .home-page
     .hero
@@ -324,11 +396,14 @@
       padding: 9px 0
     .act a:not(.btn), figcaption a
       padding: 8px 0
-  .water
-    .sky
-      padding: 20px 14px 46px
-    .sea
-      padding: 20px 14px 14px
+  // one above the other
+  .two-views
+    .sides
+      grid-template-columns: 1fr
+      gap: 20px
+      padding: 20px 11px 12px
+    .others::before
+      width: 125%
   .quotes
     grid-template-columns: 1fr
 
