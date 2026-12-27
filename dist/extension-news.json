@@ -23,7 +23,7 @@
   "latest_version_published_utc": 1798368434005,
   "store_versions": {
     "chrome": "0.0.6.6",
-    "edge": "0.0.6.6",
+    "edge": "0.0.6.7",
     "firefox": "0.0.6.7"
   },
   "options": {
