@@ -13,6 +13,8 @@ export type WhosePage = {
   own: 'yes' | 'no' | 'unknown'
   // when the extension noticed that only its owner can see the account (ms)
   hiddenSince?: number
+  // and that it's because Reddit suspended it (from 0.0.6.8)
+  suspended?: true
 }
 
 export const NOT_KNOWN: WhosePage = { own: 'unknown' }
@@ -49,6 +51,7 @@ export const getWhosePage = async (user: string): Promise<WhosePage> => {
     own: 'yes',
     ...(Number.isFinite(reply.hiddenSince) && {
       hiddenSince: reply.hiddenSince,
+      ...(reply.suspended === true && { suspended: true }),
     }),
   }
 }

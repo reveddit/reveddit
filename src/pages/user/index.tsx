@@ -171,7 +171,10 @@ const User = ({
     return <Loading who={who} filters={filters} />
   }
   if (hasBox) {
-    return <HiddenAccount who={who} since={state.whosePage.hiddenSince} />
+    const { hiddenSince, suspended } = state.whosePage
+    return (
+      <HiddenAccount who={who} since={hiddenSince} isSuspended={!!suspended} />
+    )
   }
   if (loadProblem?.isConnection && !items.length) {
     return <Problem who={who} />
@@ -207,7 +210,7 @@ const User = ({
         listing={listing}
         found={
           isHidden && listing.numMatching && showsAll
-            ? getFoundHidden(listing.numMatching)
+            ? getFoundHidden(listing.numMatching, state.whosePage.suspended)
             : marksComments
               ? ''
               : getFoundWithoutComments(listing, items.length)

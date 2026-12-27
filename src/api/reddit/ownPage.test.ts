@@ -146,6 +146,15 @@ describe('whose page it is', () => {
   it.each([
     [{ ok: true, own: 'no', hiddenSince: SINCE }, { own: 'no' }],
     [{ ok: true, own: 'yes', hiddenSince: 'today' }, { own: 'yes' }],
+    [
+      { ok: true, own: 'yes', hiddenSince: SINCE, suspended: true },
+      { own: 'yes', hiddenSince: SINCE, suspended: true },
+    ],
+    [
+      { ok: true, own: 'yes', hiddenSince: SINCE, suspended: 'yes' },
+      { own: 'yes', hiddenSince: SINCE },
+    ],
+    [{ ok: true, own: 'yes', suspended: true }, { own: 'yes' }],
     [{ ok: true, own: 'unknown' }, { own: 'unknown' }],
     [{ ok: false, error: 'bad_request' }, { own: 'unknown' }],
   ])('reads %j as %j', async (reply, said) => {

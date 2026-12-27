@@ -218,7 +218,7 @@ export const initScript = ({ v, EXT_ID }) => {
   }
   // since 0.0.6.6, whose page it is; an older one gives no answer at all
   const knowsWhose = version.split('.').map(n => n.padStart(3, '0')).join('') >= '000000006006'
-  const whose = user => v.own === 'unknown' ? { ok: true, own: 'unknown' } : user.toLowerCase() !== v.me ? { ok: true, own: 'no' } : { ok: true, own: 'yes', ...(v.hidden && { hiddenSince: v.hidden }) }
+  const whose = user => v.own === 'unknown' ? { ok: true, own: 'unknown' } : user.toLowerCase() !== v.me ? { ok: true, own: 'no' } : { ok: true, own: 'yes', ...(v.hidden && { hiddenSince: v.hidden, ...(v.suspended && { suspended: true }) }) }
   // and what the visitor's own removed comments in a thread said
   const ownWords = ids => {
     (window.__askedWords ||= []).push(...ids)
@@ -303,7 +303,7 @@ export const getBrowser = (engine = 'chromium') => {
 export const closeAll = async () => { for (const b of Object.values(browsers)) await (await b).close(); browsers = {} }
 
 // v: {browser, ext, jsonp, bridge, apikey, theme, size, scheme, turnstile, api, storage, extVersion,
-// own: 'unknown', hidden: since when (ms) others can't see sample_reader, moderator: marks on others' pages, older: days everything on a user page is older,
+// own: 'unknown', hidden: since when (ms) others can't see sample_reader, suspended: because Reddit suspended it, moderator: marks on others' pages, older: days everything on a user page is older,
 // ownWords: {t1_…: {body}, t3_…: {title, selftext}}, what the extension has of the visitor's own removed ones}
 // a new window's first request has no frame yet
 const frameOf = req => { try { return req.frame() } catch { return null } }

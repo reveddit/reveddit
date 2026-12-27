@@ -67,8 +67,9 @@ const About_extensionPrivacy = () => (
         own. On your own, it gets the words of your removed posts and comments,
         which of your comments others see collapsed (from 0.0.6.7, also when
         that was checked), and since when others can't see your account, if they
-        can't. A thread there gets the words of your own removed comments in it,
-        and of your post, with your user name. All of it stays in your browser.
+        can't (from 0.0.6.8, also whether that's because Reddit suspended it). A
+        thread there gets the words of your own removed comments in it, and of
+        your post, with your user name. All of it stays in your browser.
       </li>
       <li>
         The extension downloads a small settings file from reveddit.com. Besides

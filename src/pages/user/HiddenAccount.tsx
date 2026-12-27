@@ -18,8 +18,10 @@ const toDay = (ms: number) => {
   })
 }
 
-// What the headline says over all of them, removed one by one or not
-export const getFoundHidden = (total: number) => {
+// What the headline says over all of them, removed one by one or not. Of a
+// suspended account only the profile is known to be gone.
+export const getFoundHidden = (total: number, isSuspended = false) => {
+  if (isSuspended) return "Others can't see this list"
   if (total < 3) {
     return total === 1
       ? "Others don't see this"
@@ -28,7 +30,7 @@ export const getFoundHidden = (total: number) => {
   return `Others see none of these ${count(total)}`
 }
 
-export const HiddenAccount = ({ who, since }) => {
+export const HiddenAccount = ({ who, since, isSuspended = false }) => {
   const { state, setState, removedFilter_update } = useGlobalStore()
   const page_type = usePageType()
   const { items, userNext, show, loadProblem } = state
@@ -42,9 +44,13 @@ export const HiddenAccount = ({ who, since }) => {
     <EmptyBox
       who={who}
       facts={['Your account']}
-      icon="hidden"
+      icon={isSuspended ? 'shield' : 'hidden'}
       isRed
-      title="Only you can see this account"
+      title={
+        isSuspended
+          ? 'Reddit suspended your account'
+          : 'Only you can see this account'
+      }
       actions={
         <>
           <NewWindowLink reddit="/appeals" className="btn main">
@@ -61,12 +67,25 @@ export const HiddenAccount = ({ who, since }) => {
           )}
         </>
       }
-      more={<a href="/about/faq/#shadowban">What is a shadowban?</a>}
+      more={
+        isSuspended ? undefined : (
+          <a href="/about/faq/#shadowban">What is a shadowban?</a>
+        )
+      }
     >
-      <p>
-        Reddit hides your profile, posts and comments from everyone else. That
-        is most likely a shadowban, and Reddit doesn't tell people about those.
-      </p>
+      {/* the same words as the extension's popup (popup-notices.tsx) */}
+      {isSuspended ? (
+        <p>
+          Others can't see your profile while it's suspended, and your posts and
+          comments may be hidden too. Reddit sends a message that says why.
+        </p>
+      ) : (
+        <p>
+          Reddit hides your profile, posts and comments from everyone else. That
+          is most likely a shadowban, and Reddit doesn't tell people about
+          those.
+        </p>
+      )}
       <p className="aside">
         Noticed on {toDay(since)}. Removal alerts are paused until it ends.
       </p>

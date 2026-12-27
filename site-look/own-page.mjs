@@ -95,6 +95,16 @@ for (const [name, v] of [['hidden, extension alone', {}], ['hidden, key too', { 
       say(name + ', keyboard goes on at the headline', focus.startsWith('H1'), focus)
       if (out) await x.page.screenshot({ path: `${out}/${name.replace(/\W+/g, '-')}-items.png` })
     })
+// Reddit suspended it (0.0.6.8): the popup's words, and nothing of a shadowban
+for (const [name, v] of [['suspended', {}], ['suspended, light', { theme: 'light' }], ['suspended, phone', { browser: 'androidfx', size: { width: 390, height: 844 }, scale: 2 }], ['suspended, narrow', { size: { width: 320, height: 700 } }]])
+  check(name, { hidden, suspended: true, extVersion: '0.0.6.8', ...v }, ME, { h1: /^Reddit suspended your account$/, own: 1, key: 0, someone: false }, async x => {
+      const t = await x.page.evaluate(() => document.querySelector('.empty-box').innerText.replace(/\s+/g, ' ').trim())
+      say(name + ', its words', t === "Reddit suspended your account Others can't see your profile while it's suspended, and your posts and comments may be hidden too. Reddit sends a message that says why. Noticed on December 23. Removal alerts are paused until it ends. Appeal to Reddit Show my 24 items", t)
+      const links = await x.page.$$eval('.empty-box a', all => all.map(a => a.getAttribute('href')))
+      say(name + ', its links', links.join() === 'https://www.reddit.com/appeals', links.join())
+      await x.page.getByRole('button', { name: 'Show my 24 items' }).click(); await x.page.waitForTimeout(400)
+      say(name + ', its items', (await look(x)).h1 === "Others can't see this list", (await look(x)).h1)
+    })
 check('hidden, extension refuses', { hidden, bridge: 'rate_limited' }, ME, { h1: /^Only you can see this account$/ }, async x => {
     await x.page.getByRole('button', { name: 'Show my items' }).click(); await x.page.waitForTimeout(400)
     say('hidden, refused, after the click', !/deleted|Only you/.test((await look(x)).h1), (await look(x)).h1)
