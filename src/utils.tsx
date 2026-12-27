@@ -27,11 +27,6 @@ export const ext_urls = {
     c: chrome_base + 'revddit-linker/jgnigeenijnjlahckhfomimnjadmkmah',
     f: ff_base + 'reveddit-linker/',
   },
-  q: {
-    n: 'Reveddit Quarantined',
-    c: chrome_base + 'revddit-quarantined/cmfgeilnphkjendelakiniceinhjonfh',
-    f: ff_base + 'reveddit-quarantined/',
-  },
   rager: {
     n: 'rAger',
     c: chrome_base + 'rager/fohlpjahcdbkpcckapphhpahbiajccmj',

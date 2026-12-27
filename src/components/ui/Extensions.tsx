@@ -39,7 +39,7 @@ export const iOS_shortcut_link = (
 
 // Where this browser gets an add-on. Edge has a store of its own, and gets from
 // Chrome's what isn't in it.
-const getStoreAddress = (extensionID): string | undefined => {
+export const getStoreAddress = (extensionID): string | undefined => {
   const addresses = ext_urls[extensionID]
   return addresses?.[browserStore] || (isEdge ? addresses?.c : undefined)
 }
@@ -54,16 +54,20 @@ export const ExtensionLink = ({ extensionID = 'rt' }) => {
   )
 }
 
-const STORE_NAMES = { c: 'Chrome', f: 'Firefox', e: 'Edge' }
+export const STORE_NAMES = { c: 'Chrome', f: 'Firefox', e: 'Edge' }
 const STORES = Object.keys(STORE_NAMES)
 
 // "Chrome, Firefox and Edge", each leading to its store
-export const StoreLinks = ({ stores = STORES, joiner = 'and' }) => (
+export const StoreLinks = ({
+  extensionID = 'rt',
+  stores = STORES,
+  joiner = 'and',
+}) => (
   <>
     {stores.map((store, i) => (
       <React.Fragment key={store}>
         {i === 0 ? '' : i === stores.length - 1 ? ` ${joiner} ` : ', '}
-        <NewWindowLink href={ext_urls.rt[store]}>
+        <NewWindowLink href={ext_urls[extensionID][store]}>
           {STORE_NAMES[store]}
         </NewWindowLink>
       </React.Fragment>
