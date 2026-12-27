@@ -7,7 +7,7 @@ import { Article } from 'pages/about/parts'
 const About_extensionPrivacy = () => (
   <Article
     title="Reveddit Real-Time extension privacy"
-    date="Last updated December 25, 2026"
+    date="Last updated December 27, 2026"
   >
     <p>
       This covers the <Link to="/add-ons/direct">Reveddit Real-Time</Link>{' '}
@@ -65,10 +65,10 @@ const About_extensionPrivacy = () => (
       <li>
         From version 0.0.6.6, a user page there can also ask whether it is your
         own. On your own, it gets the words of your removed posts and comments,
-        which of your comments others see collapsed, and since when others can't
-        see your account, if they can't. A thread there gets the words of your
-        own removed comments in it, and of your post, with your user name. All
-        of it stays in your browser.
+        which of your comments others see collapsed (from 0.0.6.7, also when
+        that was checked), and since when others can't see your account, if they
+        can't. A thread there gets the words of your own removed comments in it,
+        and of your post, with your user name. All of it stays in your browser.
       </li>
       <li>
         The extension downloads a small settings file from reveddit.com. Besides

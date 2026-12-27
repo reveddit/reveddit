@@ -44,6 +44,30 @@ check('own, extension alone', {}, ME, { h1: COUNTS, someone: false, own: 1, plai
     say('own, its words can be searched', (await shows(x)).words === 1, found.h1)
     say('own, no server is sent them', !sent.some(r => !r.includes('/y/sample_reader/?keywords=') && decodeURIComponent(r.replace(/%(?![0-9a-f]{2})/gi, '%25')).includes(MINE)), sent.length + ' requests')
   })
+// The clock beside "Collapsed for others", and what a click on the label says
+const clocks = x => x.page.$$eval('.card > .top', all => all.filter(t => /Collapsed for others/.test(t.textContent)).map(t => t.querySelector('.checked')?.textContent || 'no clock').join(', '))
+const behind = async x => {
+  await x.page.locator('.card > .top', { hasText: 'Collapsed for others' }).last().getByRole('button', { name: 'Collapsed for others' }).click()
+  await x.page.waitForTimeout(300)
+  return (await x.page.locator('[role=dialog], dialog[open]').last().innerText()).replace(/\s+/g, ' ')
+}
+const SHOWED = 'Its score is positive, and still its thread showed it collapsed. More info', SINCE = "Once the extension finds a comment collapsed, it doesn't check it again, so this may have changed."
+for (const [name, v, want, help] of [
+  ['says when (0.0.6.7)', { extVersion: '0.0.6.7' }, 'no clock, checked 2 days, 22 hours ago', 'Checked 2 days, 22 hours ago, 1 minute after you posted it.'],
+  ['says when, two months on', { extVersion: '0.0.6.7', older: 56 }, 'checked 1 month, 4 weeks ago, checked 1 month, 4 weeks ago', 'Checked 1 month, 4 weeks ago, 1 minute after you posted it.'],
+  ['says when, phone', { extVersion: '0.0.6.7', browser: 'androidfx', size: { width: 390, height: 844 }, older: 4 }, 'checked 4 days, 1 hour ago, checked 6 days, 22 hours ago', 'Checked 6 days, 22 hours ago, 1 minute after you posted it.'],
+  ['doesn’t say when (0.0.6.6)', { extVersion: '0.0.6.6' }, 'no clock, no clock', 'Checked in its first two days.'],
+  ['doesn’t say when, older', { extVersion: '0.0.6.6', older: 4 }, 'checked in its first two days, checked in its first two days', 'Checked in its first two days.'],
+])
+  check('collapsed, extension ' + name, v, ME, {}, async x => {
+    await x.page.getByText('Show the other 1').click({ timeout: 3000 })
+    await x.page.waitForTimeout(300)
+    const got = await clocks(x)
+    say('collapsed, ' + name + ', the clock', got === want, got)
+    const said = await behind(x)
+    say('collapsed, ' + name + ', behind the label', said.includes(`${SHOWED} ${help} ${SINCE}`), said)
+    if (out) await x.page.screenshot({ path: `${out}/collapsed-${name.replace(/\W+/g, '-')}-help.png` })
+  })
 check('own, words stay out with an older extension', { extVersion: '0.0.6.5' }, ME, { h1: COUNTS }, async x => { const s = await shows(x); say('older extension, [removed]', s.words === 0 && s.blank === 2, JSON.stringify(s)) })
 check('own, key and extension, Firefox’s way', { apikey: true, browser: 'edge' }, ME, { h1: COUNTS, someone: false, own: 1, key: 0 })
 check('own, typed in capitals', { apikey: true }, '/y/Sample_Reader/', { someone: false, own: 1, key: 0 })
@@ -59,7 +83,7 @@ check('someone else while one’s own is hidden', { hidden }, OTHER, { h1: POSTS
 check('hidden, too old', { hidden, extVersion: '0.0.6.5' }, ME, { h1: /deleted or shadowbanned/ })
 for (const [name, v] of [['hidden, extension alone', {}], ['hidden, key too', { apikey: true }], ['hidden, light', { theme: 'light' }], ['hidden, phone', { browser: 'androidfx', size: { width: 390, height: 844 }, scale: 2 }], ['hidden, narrow', { size: { width: 320, height: 700 } }]])
   check(name, { hidden, ...v }, ME, { h1: /^Only you can see this account$/, own: 1, key: 0, someone: false }, async x => {
-      const t = await x.page.evaluate(() => document.querySelector('.empty-box').innerText.replace(/\s+/g, ' '))
+      const t = await x.page.evaluate(() => document.querySelector('.empty-box').innerText.replace(/\s+/g, ' ').trim())
       say(name + ', its words', t === "Only you can see this account Reddit hides your profile, posts and comments from everyone else. That is most likely a shadowban, and Reddit doesn't tell people about those. Noticed on December 23. Removal alerts are paused until it ends. Appeal to Reddit Show my 24 items What is a shadowban?", t)
       const links = await x.page.$$eval('.empty-box a', all => all.map(a => a.getAttribute('href')))
       say(name + ', its links', links.join() === 'https://www.reddit.com/appeals,/about/faq/#shadowban', links.join())

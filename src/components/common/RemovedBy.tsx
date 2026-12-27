@@ -12,6 +12,8 @@ import {
 import ModalContext from 'contexts/modal'
 import { ActionHelp } from 'components/modals/ActionHelp'
 import { modlogSaysBotRemoved } from 'data_processing/comments'
+import { getCollapseCheck } from 'data_processing/collapseCheck'
+import { Icon } from 'components/ui/Icon'
 import { LinkWithCloseModal, NewWindowLink } from 'components/ui/Links'
 
 const APPROVED = 'approved'
@@ -184,6 +186,12 @@ export const COLLAPSED_META: ActionMeta = {
   reddit_link: '/r/modnews/comments/e8vl4d/announcing_the_crowd_control_beta/',
 }
 
+// Where it's the extension that saw it, once
+const FOUND_COLLAPSED_META: ActionMeta = {
+  ...COLLAPSED_META,
+  desc: 'Its score is positive, and still its thread showed it collapsed.',
+}
+
 export const MISSING_IN_THREAD_META: ActionMeta = {
   filter_text: 'Missing in its thread',
   label: 'Missing in its thread',
@@ -336,6 +344,9 @@ const getOwnMeta = (item, action): ActionMeta | undefined => {
   if (getNamedMod(item, action)) {
     return NAMED_META
   }
+  if (action === COLLAPSED && getCollapseCheck(item)) {
+    return FOUND_COLLAPSED_META
+  }
   return REMOVAL_META[action] && isRemovedAsSpam(item) ? SPAM_META : undefined
 }
 
@@ -482,6 +493,16 @@ const getDetails = (item, action) => {
       <p>Removal time was recorded {archivedAfter} after it was written.</p>
     )
   }
+  const collapseCheck = action === COLLAPSED && getCollapseCheck(item)
+  if (collapseCheck) {
+    details.push(
+      <p className="checked-when">
+        <Icon name="clock" small />
+        {collapseCheck.detail} Once the extension finds a comment collapsed, it
+        doesn't check it again, so this may have changed.
+      </p>
+    )
+  }
   if (removed_by_category === 'reddit') {
     details.push(
       <p>
@@ -537,6 +558,21 @@ export const somethingHappened = ({ gone_above = {}, ...item }: Happened) =>
     isTemporarilyVisible(item)
   )
 
+// Beside the label of a comment the extension found collapsed: that it was
+// checked a while ago
+const CollapseChecked = item => {
+  const check = getCollapseCheck(item)
+  return check?.isOld ? (
+    <span
+      className="checked"
+      title={check.utc && new Date(check.utc * 1000).toString()}
+    >
+      <Icon name="clock" small />
+      {check.text}
+    </span>
+  ) : null
+}
+
 // What happened to a post or a comment, one label for each thing
 const RemovedBy = ({ gone_above = {}, ...item }: Happened) => {
   const action = getAction(item)
@@ -551,6 +587,7 @@ const RemovedBy = ({ gone_above = {}, ...item }: Happened) => {
           {getLabelText(item, action)}
         </ActionLabel>
       )}
+      {action === COLLAPSED && <CollapseChecked {...item} />}
       {item.locked && action !== LOCKED && <ActionLabel action={LOCKED} />}
       {item.removal_reason && (
         <ActionLabel action={ANTI_EVIL_REMOVED}>

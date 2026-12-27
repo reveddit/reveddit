@@ -13,6 +13,12 @@ export const SHAPES = {
   ),
   bubble: <path d={BUBBLE} />,
   check: <path d="m5 12.5 4.5 4.5L19 7.5" />,
+  clock: (
+    <>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M12 7v5l3.2 2" />
+    </>
+  ),
   close: <path d="M18 6 6 18M6 6l12 12" />,
   // a comment, crossed out
   cross: <path d={`${BUBBLE}M9.5 8l5 5M14.5 8l-5 5`} />,

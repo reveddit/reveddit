@@ -102,7 +102,8 @@ export const reddit = (url, own, v = {}) => {
       return { status: 200, data: D.listing('any', items, n < 2 ? 't1_page' + (n + 1) : null) }
     }
     // a moderator sees marks on others' pages too, for their own subreddits
-    let items = D.userItems(m[1], own && (m[1] === D.ME || v.moderator), own === 'asked' && m[1] === D.ME)
+    let items = D.userItems(m[1], own && (m[1] === D.ME || v.moderator), own === 'asked' && m[1] === D.ME, /^0\.0\.6\.([7-9]|\d\d)$/.test(v.extVersion))
+    if (v.older) items = items.map(i => ({ ...i, created_utc: i.created_utc - v.older * 86400, ...(i.reveddit_collapsed_utc && { reveddit_collapsed_utc: i.reveddit_collapsed_utc - v.older * 86400 }) }))
     if (m[2] === 'comments') items = items.filter(i => i.name.startsWith('t1_'))
     if (m[2] === 'submitted') items = items.filter(i => i.name.startsWith('t3_'))
     if (m[2] === 'gilded') items = []
@@ -302,7 +303,7 @@ export const getBrowser = (engine = 'chromium') => {
 export const closeAll = async () => { for (const b of Object.values(browsers)) await (await b).close(); browsers = {} }
 
 // v: {browser, ext, jsonp, bridge, apikey, theme, size, scheme, turnstile, api, storage, extVersion,
-// own: 'unknown', hidden: since when (ms) others can't see sample_reader, moderator: marks on others' pages,
+// own: 'unknown', hidden: since when (ms) others can't see sample_reader, moderator: marks on others' pages, older: days everything on a user page is older,
 // ownWords: {t1_…: {body}, t3_…: {title, selftext}}, what the extension has of the visitor's own removed ones}
 // a new window's first request has no frame yet
 const frameOf = req => { try { return req.frame() } catch { return null } }

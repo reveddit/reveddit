@@ -119,6 +119,19 @@
   &:hover .help
     background: rgba(127, 127, 127, 0.28)
 
+// how long ago the label was found out, beside it
+.checked
+  display: inline-flex
+  align-items: center
+  gap: 5px
+  color: var(--text-secondary)
+  font-size: 13.5px
+.checked-when .icon
+  display: inline
+  vertical-align: -2px
+  margin-right: 5px
+  color: var(--text-secondary)
+
 // a finger needs more room than a label, a name or a title itself has
 @media (pointer: coarse)
   button.label, .author.boxed[href], .flair
