@@ -370,6 +370,14 @@ const History = ({ match, global, listing }) => {
           </button>
         )}
       </Tools>
+      {showsGraph && shownItems.length > 0 && (
+        <KarmaGraph
+          items={items}
+          shownItems={shownItems}
+          isPosts={type === 'posts'}
+          newest={newest}
+        />
+      )}
       <SavedFiltersLine />
       {String(keywords ?? '').trim() && shownItems.length > 0 && (
         <div className="note-line">
@@ -380,13 +388,6 @@ const History = ({ match, global, listing }) => {
             {shownItems.length === 1 ? 'it' : 'them'}.
           </span>
         </div>
-      )}
-      {showsGraph && shownItems.length > 0 && (
-        <KarmaGraph
-          items={shownItems}
-          isPosts={type === 'posts'}
-          newest={newest}
-        />
       )}
       {shownItems.map(item => (
         <HistoryCard

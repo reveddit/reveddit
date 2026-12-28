@@ -3,48 +3,59 @@ import { NewWindowLink } from 'components/ui/Links'
 import { HelpButton } from 'components/ui/Modals'
 import { toDay } from './dates'
 
-// The "?" beside a percentage
-export const KarmaHelp = ({ newest = 0 }: { newest?: number }) => (
-  <HelpButton
-    title="How much karma was removed"
-    content={
-      <>
-        <p>
-          This page shows highly upvoted removed comments and posts of any
-          subreddit. Each stands for a period of 1,000 comments or 1,000 posts.
-          The percentage is the share of the karma in that period that was
-          removed.
-        </p>
-        <p>
-          <b>How is it calculated?</b>
-        </p>
-        <p>
-          It is the summed score of the removed items in the period, divided by
-          the summed score of all items in it. The one shown is the removed item
-          with the highest score.
-        </p>
-        <p>
-          For example, if 1,000 comments have a combined score of 20,000, and
-          the removed ones among them have a combined score of 10,000, then 50%
-          of the karma was removed. The one shown may have had a high score such
-          as 7,000.
-        </p>
-        <p>
-          <b>How up to date is this?</b>
-        </p>
-        <p>
-          {newest > 0
-            ? `The newest here is from ${toDay(newest)}.`
-            : 'Sort by New to see the most recent ones.'}{' '}
-          The code that made the data is at{' '}
-          <NewWindowLink href="https://github.com/reveddit/ragger">
-            github.com/reveddit/ragger
-          </NewWindowLink>
-          .
-        </p>
-      </>
-    }
-  />
-)
+export const KARMA_TITLE = 'How much of the karma was removed'
+
+// The "?" beside the graph and beside each percentage
+export const KarmaHelp = ({ isPosts = false, newest = 0 }) => {
+  const kind = isPosts ? 'post' : 'comment'
+  return (
+    <HelpButton
+      title={KARMA_TITLE}
+      content={
+        <>
+          <p>
+            The percentage is how much of a subreddit's karma was on {kind}s
+            that got removed.
+          </p>
+          <p>
+            For example, if 1,000 {kind}s have 20,000 karma between them, and
+            the removed ones have 10,000 of that, then 50% of the karma was
+            removed.
+          </p>
+          <p>
+            <b>What the list shows</b>
+          </p>
+          <p>
+            This site's records go through a subreddit's {kind}s about 1,000 at
+            a time, or month by month in a small one. The list shows the removed{' '}
+            {kind} with the most karma from each group, and the percentage for
+            the whole group.
+          </p>
+          <p>
+            <b>What the karma graph shows</b>
+          </p>
+          <p>
+            The same percentages as a line, from the oldest to the newest. Where
+            it's high, more of the karma was removed. Point at it or tap it to
+            see the {kind} from that time.
+          </p>
+          <p>
+            <b>How recent is this?</b>
+          </p>
+          <p>
+            {newest > 0
+              ? `The newest one on record here is from ${toDay(newest)}.`
+              : `Sort by New to see the most recent ${kind}s on record.`}{' '}
+            The code that made the records is at{' '}
+            <NewWindowLink href="https://github.com/reveddit/ragger">
+              github.com/reveddit/ragger
+            </NewWindowLink>
+            .
+          </p>
+        </>
+      }
+    />
+  )
+}
 
 export default KarmaHelp

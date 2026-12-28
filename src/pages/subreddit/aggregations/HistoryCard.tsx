@@ -61,7 +61,7 @@ export const HistoryCard = ({ item, isPost, newest }) => {
       )}
       <p className="karma">
         {formatRate(rate)} of the karma here was removed around that time{' '}
-        <KarmaHelp newest={newest} />
+        <KarmaHelp isPosts={isPost} newest={newest} />
       </p>
       {hasLinks && (
         <ItemLinks
