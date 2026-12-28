@@ -14,6 +14,11 @@
   "lockFileMaintenance": { "enabled": true, "schedule": ["* * * * 1"] },
   "packageRules": [
     {
+      "description": "Renovate finds no release date for these, so its age check would stay pending for good. Yarn's npmMinimalAgeGate still keeps newer versions out of the lockfile.",
+      "matchUpdateTypes": ["lockFileMaintenance", "pin", "pinDigest"],
+      "minimumReleaseAge": null
+    },
+    {
       "description": "Major versions wait on the dashboard issue until someone ticks them.",
       "matchUpdateTypes": ["major"],
       "dependencyDashboardApproval": true
