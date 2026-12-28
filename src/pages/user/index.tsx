@@ -74,6 +74,15 @@ const showsRemovedComments = ({ items, whosePage, readAsOwner }) =>
         (isComment(item) && item.removed && !item.removedby_evil)
     ))
 
+// Until the extension has checked the account since its owner signed in (it says
+// so from 0.0.6.8), it marks nothing, which says nothing of a comment. The
+// headline is then about the posts, as on someone else's page. An account that
+// others can't see stays unchecked while that lasts, and has words of its own.
+const isUnchecked = ({ items, whosePage }) =>
+  whosePage.unchecked === true &&
+  whosePage.hiddenSince === undefined &&
+  !items.some(item => isComment(item) && item.removed && !item.removedby_evil)
+
 // The visitor's own account, which nobody else can see, until its owner asks
 // for the list
 const isBehindBox = ({ whosePage, showsHiddenAccount }) =>
@@ -194,7 +203,8 @@ const User = ({
   }
 
   const comments = items.filter(isComment)
-  const marksComments = showsRemovedComments(state)
+  const unchecked = isUnchecked(state)
+  const marksComments = !unchecked && showsRemovedComments(state)
   const isOwn = marksComments || state.whosePage.own === 'yes'
   const isHidden = state.whosePage.hiddenSince !== undefined
   const showsAll = state.removedFilter === removedFilter_types.all
@@ -261,6 +271,12 @@ const User = ({
       {!isOwn && comments.length > 0 && !show && (
         <Line>
           Reddit no longer shows which of someone else's comments were removed.
+        </Line>
+      )}
+      {unchecked && comments.length > 0 && !show && (
+        <Line>
+          The extension hasn't checked this account since you signed in. Once it
+          has, reload this page to see which comments were removed.
         </Line>
       )}
       {!show && (

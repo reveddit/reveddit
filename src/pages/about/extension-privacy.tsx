@@ -7,7 +7,7 @@ import { Article } from 'pages/about/parts'
 const About_extensionPrivacy = () => (
   <Article
     title="Reveddit Real-Time extension privacy"
-    date="Last updated December 27, 2026"
+    date="Last updated December 28, 2026"
   >
     <p>
       This covers the <Link to="/add-ons/direct">Reveddit Real-Time</Link>{' '}
@@ -67,9 +67,10 @@ const About_extensionPrivacy = () => (
         own. On your own, it gets the words of your removed posts and comments,
         which of your comments others see collapsed (from 0.0.6.7, also when
         that was checked), and since when others can't see your account, if they
-        can't (from 0.0.6.8, also whether that's because Reddit suspended it). A
-        thread there gets the words of your own removed comments in it, and of
-        your post, with your user name. All of it stays in your browser.
+        can't (from 0.0.6.8, also whether that's because Reddit suspended it,
+        and whether the extension has checked it since you signed in). A thread
+        there gets the words of your own removed comments in it, and of your
+        post, with your user name. All of it stays in your browser.
       </li>
       <li>
         The extension downloads a small settings file from reveddit.com. Besides

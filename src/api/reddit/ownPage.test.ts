@@ -155,6 +155,12 @@ describe('whose page it is', () => {
       { own: 'yes', hiddenSince: SINCE },
     ],
     [{ ok: true, own: 'yes', suspended: true }, { own: 'yes' }],
+    [
+      { ok: true, own: 'yes', unchecked: true },
+      { own: 'yes', unchecked: true },
+    ],
+    [{ ok: true, own: 'yes', unchecked: 1 }, { own: 'yes' }],
+    [{ ok: true, own: 'no', unchecked: true }, { own: 'no' }],
     [{ ok: true, own: 'unknown' }, { own: 'unknown' }],
     [{ ok: false, error: 'bad_request' }, { own: 'unknown' }],
   ])('reads %j as %j', async (reply, said) => {

@@ -103,6 +103,8 @@ export const reddit = (url, own, v = {}) => {
     }
     // a moderator sees marks on others' pages too, for their own subreddits
     let items = D.userItems(m[1], own && (m[1] === D.ME || v.moderator), own === 'asked' && m[1] === D.ME, /^0\.0\.6\.([7-9]|\d\d)$/.test(v.extVersion))
+    // and until the extension has checked the visitor's own account, it marks nothing
+    if (v.unchecked && own && m[1] === D.ME) items = D.userItems(m[1], false).map(i => ({ ...i, reveddit_unverified: true }))
     if (v.older) items = items.map(i => ({ ...i, created_utc: i.created_utc - v.older * 86400, ...(i.reveddit_collapsed_utc && { reveddit_collapsed_utc: i.reveddit_collapsed_utc - v.older * 86400 }) }))
     if (m[2] === 'comments') items = items.filter(i => i.name.startsWith('t1_'))
     if (m[2] === 'submitted') items = items.filter(i => i.name.startsWith('t3_'))
@@ -218,7 +220,7 @@ export const initScript = ({ v, EXT_ID }) => {
   }
   // since 0.0.6.6, whose page it is; an older one gives no answer at all
   const knowsWhose = version.split('.').map(n => n.padStart(3, '0')).join('') >= '000000006006'
-  const whose = user => v.own === 'unknown' ? { ok: true, own: 'unknown' } : user.toLowerCase() !== v.me ? { ok: true, own: 'no' } : { ok: true, own: 'yes', ...(v.hidden && { hiddenSince: v.hidden, ...(v.suspended && { suspended: true }) }) }
+  const whose = user => v.own === 'unknown' ? { ok: true, own: 'unknown' } : user.toLowerCase() !== v.me ? { ok: true, own: 'no' } : { ok: true, own: 'yes', ...(v.hidden && { hiddenSince: v.hidden, ...(v.suspended && { suspended: true }) }), ...(v.unchecked && { unchecked: true }) }
   // and what the visitor's own removed comments in a thread said
   const ownWords = ids => {
     (window.__askedWords ||= []).push(...ids)
@@ -303,7 +305,7 @@ export const getBrowser = (engine = 'chromium') => {
 export const closeAll = async () => { for (const b of Object.values(browsers)) await (await b).close(); browsers = {} }
 
 // v: {browser, ext, jsonp, bridge, apikey, theme, size, scheme, turnstile, api, storage, extVersion,
-// own: 'unknown', hidden: since when (ms) others can't see sample_reader, suspended: because Reddit suspended it, moderator: marks on others' pages, older: days everything on a user page is older,
+// own: 'unknown', hidden: since when (ms) others can't see sample_reader, suspended: because Reddit suspended it, unchecked: no check has read it since its owner signed in, moderator: marks on others' pages, older: days everything on a user page is older,
 // ownWords: {t1_…: {body}, t3_…: {title, selftext}}, what the extension has of the visitor's own removed ones}
 // a new window's first request has no frame yet
 const frameOf = req => { try { return req.frame() } catch { return null } }

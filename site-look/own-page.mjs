@@ -80,6 +80,18 @@ check('someone else, key and extension', { apikey: true }, OTHER, { h1: POSTS, s
 check('someone else, moderator', { moderator: true }, OTHER, { h1: POSTS, someone: true, own: 0 })
 check('someone else, moderator, too old', { moderator: true, extVersion: '0.0.6.5' }, OTHER, { h1: COUNTS, someone: false })
 check('someone else while one’s own is hidden', { hidden }, OTHER, { h1: POSTS, someone: true })
+// Right after its owner signed in, no check has read it (0.0.6.8): the posts are counted, and a line says why
+for (const [name, v] of [['not checked yet', {}], ['not checked yet, key', { apikey: true }], ['not checked yet, phone', { browser: 'androidfx', size: { width: 390, height: 844 }, scale: 2 }]])
+  check(name, { extVersion: '0.0.6.8', unchecked: true, ...v }, ME, { h1: POSTS, someone: false, own: 1, key: 0 }, async x => {
+      const t = await x.page.evaluate(() => [...document.querySelectorAll('.note-line')].map(l => l.innerText.replace(/\s+/g, ' ').trim()).join(' | '))
+      say(name + ', the line', t.includes("The extension hasn't checked this account since you signed in. Once it has, reload this page to see which comments were removed."), t)
+    })
+// Nor is that said of one others can't see, which no check can read
+check('hidden, not checked yet', { hidden, extVersion: '0.0.6.8', unchecked: true }, ME, { h1: /^Only you can see this account$/ }, async x => {
+    await x.page.getByRole('button', { name: 'Show my 24 items' }).click(); await x.page.waitForTimeout(400)
+    const t = await x.page.evaluate(() => document.body.innerText)
+    say('hidden, not checked yet, its items', (await look(x)).h1 === 'Others see none of these 24' && !/hasn't checked/.test(t), (await look(x)).h1)
+  })
 check('hidden, too old', { hidden, extVersion: '0.0.6.5' }, ME, { h1: /deleted or shadowbanned/ })
 for (const [name, v] of [['hidden, extension alone', {}], ['hidden, key too', { apikey: true }], ['hidden, light', { theme: 'light' }], ['hidden, phone', { browser: 'androidfx', size: { width: 390, height: 844 }, scale: 2 }], ['hidden, narrow', { size: { width: 320, height: 700 } }]])
   check(name, { hidden, ...v }, ME, { h1: /^Only you can see this account$/, own: 1, key: 0, someone: false }, async x => {
