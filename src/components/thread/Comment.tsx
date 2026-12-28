@@ -1,5 +1,5 @@
 import React, { useState } from 'react'
-import { getRemovedWithinText, markdownToHTML, validAuthor } from 'utils'
+import { getRemovedWithinText, markdownToHTML } from 'utils'
 import { useGlobalStore } from 'state'
 import { useThreadView } from 'contexts/thread'
 import { getName, getSorter } from 'data_processing/threadView'
@@ -18,6 +18,7 @@ import {
   useCommentLinks,
   useThreadNavigation,
 } from './commentLinks'
+import NoWords from './NoWords'
 
 const MIN_DEPTH = 4
 const MAX_DEPTH = 15
@@ -77,17 +78,6 @@ const Source = ({ path }: { path: string }) => {
     </p>
   )
 }
-
-// What stands where the words were, and how the search for them goes
-const NoWords = ({ author, status, isSearching }) => (
-  <span className="no-words" role="status">
-    {isSearching && <span className="spinner small" />}
-    {status ||
-      (validAuthor(author)
-        ? 'Its words are not public'
-        : 'Its words and author are not public')}
-  </span>
-)
 
 // ---- a comment, with the replies to it ----
 

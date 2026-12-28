@@ -79,6 +79,8 @@ const STATUS: Record<WaybackStatus | 'searching', string> = {
 export interface CopySearch {
   status: string
   isSearching: boolean
+  // the thread still loads, and the site's own archive may have them
+  mayStillCome: boolean
   // to look for them
   links: ItemLink[]
   // about the ones that have none
@@ -88,6 +90,7 @@ export interface CopySearch {
 const NOTHING_TO_LOOK_FOR: CopySearch = {
   status: '',
   isSearching: false,
+  mayStillCome: false,
   links: [],
   otherLinks: [],
 }
@@ -196,6 +199,7 @@ export const useCopySearch = (comment): CopySearch => {
   return {
     status: status ? STATUS[status] : '',
     isSearching,
+    mayStillCome: loading,
     links: canSearch
       ? [
           {

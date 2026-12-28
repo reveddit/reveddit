@@ -268,6 +268,15 @@
   display: inline-flex
   align-items: center
   gap: 9px
+  // as wide as what may stand here afterwards, so that nothing moves then
+  &[data-later]
+    display: inline-grid
+    gap: 0
+    &::after
+      content: attr(data-later)
+      height: 0
+      overflow: hidden
+      visibility: hidden
 
 p.no-words
   display: flex
