@@ -42,7 +42,7 @@ const siteHeaders = () => {
   return out
 }
 const HEADERS = siteHeaders()
-const TYPES = { '.js': 'text/javascript', '.css': 'text/css', '.html': 'text/html; charset=utf-8', '.json': 'application/json', '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml', '.gif': 'image/gif', '.ico': 'image/x-icon', '.txt': 'text/plain', '.webp': 'image/webp', '.mp4': 'video/mp4' }
+const TYPES = { '.js': 'text/javascript', '.css': 'text/css', '.html': 'text/html; charset=utf-8', '.json': 'application/json', '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml', '.gif': 'image/gif', '.ico': 'image/x-icon', '.txt': 'text/plain', '.webp': 'image/webp', '.mp4': 'video/mp4', '.woff2': 'font/woff2' }
 
 // ---- made-up Reddit -------------------------------------------------------
 // Answers a Reddit path as {status, data}. own: read through the visitor's own login (the bridge)
@@ -189,11 +189,6 @@ export const apiAnswer = (u, v = {}) => {
 const TURNSTILE_OK = `window.turnstile={render:function(el,o){setTimeout(function(){o.callback('made-up-token')},250);return 'w1'},execute:function(){},reset:function(){},remove:function(){}};`
 const TURNSTILE_STUCK = `window.turnstile={render:function(){return 'w1'},execute:function(){},reset:function(){},remove:function(){}};`
 
-const fontCache = new Map()
-const font = url => {
-  if (!fontCache.has(url)) fontCache.set(url, fetch(url, { headers: { 'user-agent': UA.chrome } }).then(async r => ({ status: r.status, headers: { 'content-type': r.headers.get('content-type') || 'text/css', 'access-control-allow-origin': '*' }, body: Buffer.from(await r.arrayBuffer()) })).catch(() => null))
-  return fontCache.get(url)
-}
 const BLOCK_PAGE = `<!doctype html><html><head><title>Blocked</title></head><body>You've been blocked by network security.</body></html>`
 
 // ---- in the page: the extension's side ------------------------------------
@@ -346,10 +341,6 @@ export const visitor = async (v, engine) => {
         file = join(DIST, 'index.html')
       }
       return route.fulfill({ status: 200, headers: { ...HEADERS, 'content-type': TYPES[extname(file)] || 'application/octet-stream' }, body: readFileSync(file) })
-    }
-    if (u.host === 'fonts.googleapis.com' || u.host === 'fonts.gstatic.com') {
-      const f = await font(req.url())
-      return f ? route.fulfill(f) : route.abort()
     }
     if (u.host === 'www.reddit.com') {
       const cb = u.searchParams.get('jsonp')

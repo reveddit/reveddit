@@ -14,11 +14,13 @@
     <link rel="icon" href="/images/favicon.v4.ico" sizes="16x16 32x32 48x48" />
     <link rel="icon" href="/images/icon-192.v4.png" type="image/png" sizes="192x192" />
     <link rel="apple-touch-icon" href="/images/apple-touch-icon-180x180.v4.png" />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <!-- The letters every page needs. The rest are in src/sass/fonts.sass -->
     <link
-      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap"
-      rel="stylesheet"
+      rel="preload"
+      href="/fonts/inter-latin.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
     />
     <script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit" async defer></script>
     <!-- How a link to any page looks in a chat or a post -->
