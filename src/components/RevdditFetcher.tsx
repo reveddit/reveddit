@@ -26,10 +26,11 @@ import {
   urlParamKeys_max_min,
   useGlobalStore,
 } from 'state'
-import { jumpToHash, replaceAmpGTLT } from 'utils'
+import { replaceAmpGTLT } from 'utils'
 import { useSettings } from 'hooks/useSettings'
 import { useTurnstile } from 'hooks/useTurnstile'
 import Filters from 'components/filters'
+import { makeJumpToLinked } from 'components/jumpToLinked'
 
 // ---- what a page is called, and where its items come from ----
 
@@ -165,9 +166,9 @@ const load = async ({ page_type, params, global, getToken }) => {
     queryParams,
     getExtraGlobalStateVars(page_type, queryParams.get('sort'))
   )
-  // The pages about a subreddit ask this site's own server first, so they
-  // don't wait for the visitor's key
-  if (!startsOver(page_type)) {
+  // The pages about a subreddit ask this site's own server first, and a thread
+  // starts the check for bots, so they don't wait for the visitor's key
+  if (!startsOver(page_type) && page_type !== 'thread') {
     await getAuth().catch(() => {})
   }
   const [loadItems, loadParams] = (getLoadFunctionAndParams(
@@ -180,27 +181,24 @@ const load = async ({ page_type, params, global, getToken }) => {
     return
   }
   const archive_times_promise = Promise.resolve({})
+  const jumpToLinked = makeJumpToLinked(global)
   const [isLoaded, loaded] = await loadItems(
     ...loadParams,
     global,
     archive_times_promise,
-    getToken
+    getToken,
+    jumpToLinked
   )
   if (!isLoaded) {
     throw loaded
   }
   await global.setSuccess(loaded)
-  const { items, initialFocusCommentID } = global.getState()
+  const { items } = global.getState()
   if (!items.length && !params.threadID) {
     return
   }
   await markModsAndAdmins(global)
-  if (window.scrollY === 0) {
-    const hash =
-      window.location.hash ||
-      (initialFocusCommentID && '#t1_' + initialFocusCommentID)
-    jumpToHash(hash)
-  }
+  jumpToLinked()
 }
 
 export const withFetch = WrappedComponent => {

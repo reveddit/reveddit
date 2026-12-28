@@ -25,7 +25,6 @@ import {
 } from 'api/reveddit'
 import { redditLimiter, pushshiftLimiter } from 'api/common'
 import {
-  jumpToHash,
   convertPathSub,
   replaceAmpGTLT,
   sortCreatedAsc,
@@ -171,9 +170,25 @@ export const getRevdditThreadItems = async (
   subreddit,
   global,
   archive_times_promise,
-  getToken
+  getToken,
+  jumpToLinked
 ) => {
-  const turnstile_token = await getToken().catch(() => undefined)
+  // The check for bots takes seconds, and only this site's own server wants its
+  // token. So it runs while Reddit answers, and what Reddit has shows meanwhile.
+  const token_promise = getToken().catch(() => undefined)
+  const getArchivedComments = async question =>
+    getCommentsByThread({ ...question, turnstile_token: await token_promise })
+  // the address as this load left it
+  let path = window.location.pathname
+  // Someone may go on to another page of the site while this loads, and that one
+  // has its own title and address
+  const isOnThread = () =>
+    window.location.pathname.includes('/comments/' + threadID)
+  const setTitle = ({ title }) => {
+    if (isOnThread()) {
+      document.title = replaceAmpGTLT(title)
+    }
+  }
   const { localSort, localSortReverse, ps_after } = global.getState()
   let { quarantined } = global.getState()
   const ps_after_set = ps_after
@@ -266,13 +281,17 @@ export const getRevdditThreadItems = async (
         subreddit: reddit_post.subreddit,
         link_id: reddit_post.id,
       })
-      document.title = replaceAmpGTLT(reddit_post.title)
+      setTitle(reddit_post)
       if (reddit_post.quarantine && !quarantined) {
         quarantined = true
         // the URL marks the thread as quarantined, so a shared link shows it from the start
         localStateForURLUpdate.quarantined = true
       }
       const resetPath = (commentID?: any) => {
+        // Someone may have gone on by now, to a comment or to another page
+        if (window.location.pathname !== path) {
+          return
+        }
         const commentPath = commentID ? commentID + '/' : ''
         window.history.replaceState(
           null,
@@ -282,6 +301,7 @@ export const getRevdditThreadItems = async (
             window.location.search +
             window.location.hash
         )
+        path = window.location.pathname
       }
       if ((window.location.pathname.match(/\//g) || []).length < 6) {
         resetPath()
@@ -316,14 +336,13 @@ export const getRevdditThreadItems = async (
         root_comment_id = oldestComment.id
         const after = oldestComment.created_utc - 1
         // The focused comment's archive.org search runs from RestoreComment, which shows its progress
-        reveddit_comments_promise = getCommentsByThread({
+        reveddit_comments_promise = getArchivedComments({
           comment_id: commentID,
           link_id: threadID,
           after,
           root_comment_id,
           num_comments: reddit_post.num_comments,
           post_created_utc: reddit_post.created_utc,
-          turnstile_token,
         })
         pushshift_comments_promise = pushshiftLimiter.schedule(() =>
           getPushshiftCommentsByThread({
@@ -340,13 +359,12 @@ export const getRevdditThreadItems = async (
             archiveTimes,
           }).catch(ignoreArchiveErrors_comments)
         )
-        reveddit_comments_promise = getCommentsByThread({
+        reveddit_comments_promise = getArchivedComments({
           link_id: threadID,
           after,
           root_comment_id,
           num_comments: reddit_post.num_comments,
           post_created_utc: reddit_post.created_utc,
-          turnstile_token,
         })
       }
       pushshift_post_promise = pushshiftLimiter.schedule(() =>
@@ -391,7 +409,7 @@ export const getRevdditThreadItems = async (
             })
           }
         })
-      jumpToHash(window.location.hash)
+      jumpToLinked({ isFirstView: true })
       // Add 100 to threshhold b/c if post.num_comments <= numCommentsWithPost, first call could return
       // numCommentsWithPost and second call (sort by 'new') might return 50.
       // In that case you still need to call api/info, getting 100 items per request.
@@ -433,7 +451,7 @@ export const getRevdditThreadItems = async (
     const uModlogsItems = await uModlogs_promise
     const uModlogsPost = uModlogsItems.posts[threadID]
     const combined_post = combineRedditAndPushshiftPost(reddit_post, ps_post)
-    document.title = replaceAmpGTLT(combined_post.title)
+    setTitle(combined_post)
     let modlog
     if (combined_post.id in modlogsPosts || uModlogsPost) {
       modlog = modlogsPosts[combined_post.id] || uModlogsPost
@@ -483,6 +501,32 @@ export const getRevdditThreadItems = async (
     Object.assign(redditComments, thisRC)
     Object.assign(moreComments, thisMC)
     Object.assign(moreCommentIDs, thisMCIDs)
+  }
+  const [firstAnswer, ...otherAnswers] = redditCommentsResults
+  if (
+    otherAnswers.some(({ comments }) =>
+      Object.keys(comments).some(id => !firstAnswer.comments[id])
+    )
+  ) {
+    // a long thread's other comments don't wait for the archive either
+    const { combinedComments } = await addRemainingRedditComments_andCombine(
+      reddit_post,
+      {},
+      redditComments,
+      [],
+      user_comments
+    )
+    const commentTree = createCommentTree(
+      threadID,
+      root_comment_id,
+      combinedComments
+    )
+    await global.setState({
+      items: getItemsInTree(commentTree),
+      itemsLookup: combinedComments,
+      commentTree,
+    })
+    jumpToLinked()
   }
   const pushshiftResult = await pushshift_comments_promise
   const { comments: pushshiftComments } = pushshiftResult
@@ -610,6 +654,10 @@ export const getRevdditThreadItems = async (
     false,
     reddit_post
   )
+  // those that only their authors' pages have are on the page already
+  for (const comment of user_comments) {
+    early_combinedComments[comment.id] ||= comment
+  }
   const early_commentTree = createCommentTree(
     threadID,
     root_comment_id,
@@ -623,6 +671,7 @@ export const getRevdditThreadItems = async (
     initialFocusCommentID: commentID,
     ps_after: new_ps_after,
   })
+  jumpToLinked()
 
   const {
     user_comments: user_comments_forURL,
@@ -682,13 +731,18 @@ export const getRevdditThreadItems = async (
       Object.keys(remainingRedditIDs),
       user_comments
     )
-  const { new_add_user, changed } = addUserComments_and_updateURL(
-    user_comments_forURL,
-    combinedComments,
-    add_user,
-    'new',
-    'all'
-  )
+  const { new_add_user, changed } = isOnThread()
+    ? addUserComments_and_updateURL(
+        user_comments_forURL,
+        combinedComments,
+        add_user,
+        'new',
+        'all'
+      )
+    : {
+        new_add_user: undefined,
+        ...addUserComments(user_comments_forURL, combinedComments),
+      }
   //could: check if pushshiftComments has any parent_ids that are not in combinedComments
   //      and do a reddit query for these. Possibly query twice if the result has items whose parent IDs
   //      are not in combinedComments after adding the result of the first query
@@ -842,7 +896,7 @@ export const insertParent = (child_id, global) => {
     parent.replies.push(child)
   }
   addAncestor(child, parent.id)
-  return global.setSuccess({ commentTree: [parent] })
+  return global.setState({ commentTree: [parent] })
 }
 
 const addAncestor = (descendant, ancestor_id) => {

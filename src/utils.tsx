@@ -458,14 +458,16 @@ export const copyLink = (e, useHref = false) => {
   e.target.title = 'copied link'
 }
 
+// Returns the movement there, if the page has the place the hash names
 export const jumpToHash = (hash, offset = -10) => {
   if (hash) {
     try {
-      scrollToElement(hash.replace(/\\|%5C/g, ''), { offset })
+      return scrollToElement(hash.replace(/\\|%5C/g, ''), { offset })
     } catch (_err) {
       console.warn('error in hash', hash)
     }
   }
+  return undefined
 }
 
 const reduceItems = (obj, val) => {

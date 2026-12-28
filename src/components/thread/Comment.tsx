@@ -286,8 +286,13 @@ const Comment = ({
         )}
       </div>
       {/* The extension looks for these class names (its content-revddit.ts).
-          What is folded stays in the page for it. */}
-      <div className="comment-body-and-links" hidden={!isOpen}>
+          What is folded stays in the page for it. It reads the words when this
+          is new, so once they come in, it is. */}
+      <div
+        key={words ? 'words' : 'no words'}
+        className="comment-body-and-links"
+        hidden={!isOpen}
+      >
         <CommentBody {...comment} />
         {words && wayback_path && <Source path={wayback_path} />}
         {words && copySearch.status && (

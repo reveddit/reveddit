@@ -14,6 +14,7 @@ import { Bones, EmptyBox, Loading } from 'components/LoadState'
 import { Problem } from 'components/Problem'
 import { SubredditProblem } from 'components/SubredditProblem'
 import CommentSection from 'components/thread/CommentSection'
+import KeepPlace from 'components/thread/KeepPlace'
 import { useJumpToLinked } from 'components/thread/commentLinks'
 import ThreadHeadline, { useThreadPath } from 'components/thread/ThreadHeadline'
 import ThreadPost from 'components/thread/ThreadPost'
@@ -215,46 +216,61 @@ const NoComments = () => {
 
 // ---- the page ----
 
-const Comments = ({ filters }) => {
+// As high as the headline that comes in its place, with its button
+const LoadingHeadline = () => {
+  const { linkedID, numRemoved } = useThreadView()
+  const hasButton = linkedID || numRemoved
+  return (
+    <Headline>
+      <span
+        className={`loading rest ${hasButton ? 'has-button' : ''}`}
+        role="status"
+      >
+        <span className="spinner" />
+        Loading the rest of this thread
+      </span>
+    </Headline>
+  )
+}
+
+// While the rest of the thread loads, people read what is here. So the comments
+// stay the same ones, and what stands above them has its place from the start.
+const Comments = ({ filters, isLoading }) => {
   const { items } = useGlobalStore().state
   const isMobile = useIsMobile()
   if (!items.length) {
-    return (
+    return isLoading ? (
+      <>
+        <LoadingHeadline />
+        <Bones />
+      </>
+    ) : (
       <>
         <StoppedNote />
         <NoComments />
       </>
     )
   }
+  // on a phone they are one button, over the comments
+  const hasTools = !isLoading || !isMobile
   return (
     <>
-      <ThreadHeadline />
-      <div className="thread-tools">
-        {filters}
-        {!isMobile && <FindWords />}
-      </div>
+      {isLoading ? <LoadingHeadline /> : <ThreadHeadline />}
+      {hasTools && (
+        <div
+          className={`thread-tools ${isLoading ? 'not-yet' : ''}`}
+          inert={isLoading}
+        >
+          {filters}
+          {!isMobile && <FindWords />}
+        </div>
+      )}
       <SavedFiltersLine />
-      <LinkedCommentGone />
+      {!isLoading && <LinkedCommentGone />}
       <FlatNote />
       <IncompleteNote />
       <StoppedNote />
       <CommentSection />
-    </>
-  )
-}
-
-// The post is here, and some of the comments may be
-const LoadingRest = () => {
-  const { items } = useGlobalStore().state
-  return (
-    <>
-      <Headline>
-        <span className="loading" role="status">
-          <span className="spinner" />
-          Loading the rest of this thread
-        </span>
-      </Headline>
-      {items.length ? <CommentSection /> : <Bones />}
     </>
   )
 }
@@ -288,8 +304,12 @@ const Thread = withFetch(({ filters }) => {
   }
   return (
     <ThreadViewProvider value={view}>
-      <ThreadPost post={withOwnWords(threadPost, ownWords[threadPost.name])} />
-      {loading && !hasLoaded ? <LoadingRest /> : <Comments filters={filters} />}
+      <KeepPlace isLoading={loading}>
+        <ThreadPost
+          post={withOwnWords(threadPost, ownWords[threadPost.name])}
+        />
+        <Comments filters={filters} isLoading={loading && !hasLoaded} />
+      </KeepPlace>
     </ThreadViewProvider>
   )
 })

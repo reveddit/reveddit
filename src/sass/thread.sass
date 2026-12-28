@@ -115,6 +115,13 @@
     background: var(--deleted-bg)
     border: 1px dashed var(--deleted-border)
 
+// ---- the headline while the rest of the thread loads ----
+.headline .loading.rest
+  display: flex
+  // as high as the button that comes to stand beside it
+  &.has-button
+    min-height: 32px
+
 // ---- filters, and the words to find at the other end of their row ----
 .thread-tools
   display: flex
@@ -300,6 +307,9 @@ p.no-words
       padding-right: 44px
     &.removed, &.deleted
       padding: 13px 14px 5px
+  // or as the two lines the words take there next to it
+  .headline .loading.rest.has-button
+    min-height: 52px
   .thread-tools
     display: block
   .reply
