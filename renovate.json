@@ -3,15 +3,32 @@
   "extends": [
     "config:recommended",
     ":dependencyDashboard",
-    "helpers:pinGitHubActionDigests"
+    "helpers:pinGitHubActionDigests",
+    "group:allNonMajor"
   ],
+  "timezone": "America/New_York",
+  "schedule": ["* * * * 1"],
   "minimumReleaseAge": "7 days",
   "internalChecksFilter": "strict",
   "pinDigests": true,
-  "lockFileMaintenance": { "enabled": true },
+  "lockFileMaintenance": { "enabled": true, "schedule": ["* * * * 1"] },
+  "packageRules": [
+    {
+      "description": "Major versions wait on the dashboard issue until someone ticks them.",
+      "matchUpdateTypes": ["major"],
+      "dependencyDashboardApproval": true
+    },
+    {
+      "description": "So do Node and Yarn, which every checkout and deploy has to match.",
+      "matchDepNames": ["node", "yarn"],
+      "groupName": "Node and Yarn",
+      "dependencyDashboardApproval": true
+    }
+  ],
   "vulnerabilityAlerts": {
+    "description": "Yarn's npmMinimalAgeGate refuses anything newer than 7 days, so a security PR can't come sooner.",
     "enabled": true,
-    "minimumReleaseAge": "0 days",
+    "minimumReleaseAge": "7 days",
     "labels": ["security"]
   },
   "osvVulnerabilityAlerts": true

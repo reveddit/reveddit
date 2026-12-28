@@ -27,6 +27,12 @@ jobs:
       - name: Lint
         run: yarn lint
 
+      - name: Unit tests
+        run: yarn test
+
+      - name: Build
+        run: yarn build
+
       - name: Audit dependencies
         run: yarn npm audit --all --recursive
         continue-on-error: true
