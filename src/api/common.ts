@@ -209,10 +209,10 @@ export const subredditHasModlogs = async (subreddit, type) => {
 // through u/modlogs, whose site no longer answers, or not at all
 export type PublicLogKind = 'read' | 'elsewhere' | 'none'
 
-export const getPublicLogKind = async (subreddit): Promise<PublicLogKind> => {
-  const subreddits = (await getAllSubredditsWithModlogs()) || {}
-  if (!Object.keys(subreddits).length) {
-    revedditErrorHandler("the list of public moderators' logs didn't load")
+// null: there is no list
+const getKindIn = (subreddits, subreddit): PublicLogKind | null => {
+  if (!Object.keys(subreddits || {}).length) {
+    return null
   }
   const codes = subreddits[subreddit.toLowerCase()] || {}
   if (codes[U_PUBLICMODLOGS_CODE]) {
@@ -220,6 +220,14 @@ export const getPublicLogKind = async (subreddit): Promise<PublicLogKind> => {
   }
   return codes[U_MODLOGS_CODE] ? 'elsewhere' : 'none'
 }
+
+export const getPublicLogKind = async (subreddit): Promise<PublicLogKind> =>
+  getKindIn(await getAllSubredditsWithModlogs(), subreddit) ||
+  revedditErrorHandler("the list of public moderators' logs didn't load")
+
+// The same by the list this browser has, however old that is
+export const getKeptLogKind = (subreddit): PublicLogKind | null =>
+  getKindIn(get(MODLOGS_SUBREDDITS, {})?.data, subreddit)
 
 export const getAllSubredditsWithModlogs = async () => {
   let modlogsStorage = get(MODLOGS_SUBREDDITS, { data: {} })

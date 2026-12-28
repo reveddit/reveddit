@@ -19,19 +19,26 @@ export const formatRate = (rate: number) => {
 
 const getAddresses = ({ id, link_id, subreddit, isPost }) => {
   const thread = `/${subreddit}/comments/${isPost ? id : link_id}/`
-  return isPost
-    ? { thread, own: thread }
-    : { thread, own: `${thread}_/${id}/?context=3` }
+  const own = isPost ? thread : `${thread}_/${id}/?context=3`
+  return {
+    thread: PATH_STR_SUB + thread,
+    own: PATH_STR_SUB + own + (isPost ? '' : `#t1_${id}`),
+    onReddit: `${www_reddit}/r${own}`,
+  }
 }
 
 // The extension reads .post and .comment as something that is listed right now
 // (its content-revddit.ts), so these have a class name of their own.
 export const HistoryCard = ({ item, isPost, newest }) => {
   const { id, link_id, title, body, rate, score, num_comments } = item
-  // not every record names the comment's post
+  // Not every record names the comment's post. While Reddit is asked which it
+  // is, the links to it keep their places.
   const hasThread = isPost || Boolean(link_id)
-  const { thread, own } = getAddresses({ ...item, isPost })
-  const name = replaceAmpGTLT(title || (hasThread ? 'See its thread' : ''))
+  const hasLinks = hasThread || item.awaits_post
+  const { thread, own, onReddit } = hasThread
+    ? getAddresses({ ...item, isPost })
+    : {}
+  const name = replaceAmpGTLT(title || (hasLinks ? 'See its thread' : ''))
   const words = replaceAmpGTLT(body || '')
   return (
     <article id={id} className="card removed history-card">
@@ -43,7 +50,7 @@ export const HistoryCard = ({ item, isPost, newest }) => {
       </div>
       {name && (
         <h2 className="item-title" dir="auto">
-          {hasThread ? <a href={PATH_STR_SUB + thread}>{name}</a> : name}
+          {thread ? <a href={thread}>{name}</a> : name}
         </h2>
       )}
       {words && (
@@ -56,19 +63,21 @@ export const HistoryCard = ({ item, isPost, newest }) => {
         {formatRate(rate)} of the karma here was removed around that time{' '}
         <KarmaHelp newest={newest} />
       </p>
-      {hasThread && (
+      {hasLinks && (
         <ItemLinks
           links={[
             {
               text: isPost
                 ? `Full thread${Number.isFinite(num_comments) ? ` (${num_comments})` : ''}`
                 : 'See it in context',
-              href: PATH_STR_SUB + own + (isPost ? '' : `#t1_${id}`),
+              href: own,
+              disabled: !own,
             },
             {
               text: 'Open on Reddit',
-              href: `${www_reddit}/r${own}`,
+              href: onReddit,
               isElsewhere: true,
+              disabled: !onReddit,
             },
           ]}
         />

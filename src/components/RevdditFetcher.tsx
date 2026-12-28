@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react'
+import React, { useEffect, useLayoutEffect, useMemo, useState } from 'react'
 import { getRevdditCommentsBySubreddit } from 'data_processing/comments'
 import { getRevdditMissingComments } from 'data_processing/missing_comments'
 import { getRevdditPostsBySubreddit } from 'data_processing/subreddit_posts'
@@ -21,6 +21,8 @@ import {
   LoadProblem,
   create_qparams,
   getExtraGlobalStateVars,
+  getStoreOfPage,
+  startsOver,
   urlParamKeys_max_min,
   useGlobalStore,
 } from 'state'
@@ -28,8 +30,6 @@ import { jumpToHash, replaceAmpGTLT } from 'utils'
 import { useSettings } from 'hooks/useSettings'
 import { useTurnstile } from 'hooks/useTurnstile'
 import Filters from 'components/filters'
-
-const TURNSTILE_PAGE_TYPES = ['aggregations', 'thread']
 
 // ---- what a page is called, and where its items come from ----
 
@@ -116,7 +116,8 @@ export const getLoadProblem = (error): LoadProblem => {
   return { isConnection: !reason, ...(reason && { reason }), message }
 }
 
-const load = async ({ page_type, match, global, getToken }) => {
+// The store holds one page at a time
+const startPage = ({ page_type, match, global, getToken }) => {
   const inLowerCase = name => (match.params[name] || '').toLowerCase()
   const params = {
     subreddit: inLowerCase('subreddit'),
@@ -142,10 +143,21 @@ const load = async ({ page_type, match, global, getToken }) => {
   }
   if (storedPage !== undefined) {
     // loading adds to what the store has, so start over with an empty one
-    window.location.reload()
-    return
+    if (!startsOver(page_type) || !startsOver(storedPage.split(',')[0])) {
+      window.location.reload()
+      return
+    }
+    global.startOver()
   }
   global.setState({ storedPage: page })
+  const own = getStoreOfPage(page)
+  load({ page_type, params, global: own, getToken }).catch(error => {
+    console.error(error)
+    own.setError({ loadProblem: getLoadProblem(error) })
+  })
+}
+
+const load = async ({ page_type, params, global, getToken }) => {
   global.setQueryParamsFromSavedDefaults(page_type)
   const queryParams = create_qparams()
   await global.setStateFromQueryParams(
@@ -153,7 +165,11 @@ const load = async ({ page_type, match, global, getToken }) => {
     queryParams,
     getExtraGlobalStateVars(page_type, queryParams.get('sort'))
   )
-  await getAuth().catch(() => {})
+  // The pages about a subreddit ask this site's own server first, so they
+  // don't wait for the visitor's key
+  if (!startsOver(page_type)) {
+    await getAuth().catch(() => {})
+  }
   const [loadItems, loadParams] = (getLoadFunctionAndParams(
     page_type,
     params,
@@ -163,22 +179,19 @@ const load = async ({ page_type, match, global, getToken }) => {
     await global.setSuccess()
     return
   }
-  const token = TURNSTILE_PAGE_TYPES.includes(page_type)
-    ? await getToken().catch(() => undefined)
-    : undefined
   const archive_times_promise = Promise.resolve({})
   const [isLoaded, loaded] = await loadItems(
     ...loadParams,
     global,
     archive_times_promise,
-    token
+    getToken
   )
   if (!isLoaded) {
     throw loaded
   }
   await global.setSuccess(loaded)
   const { items, initialFocusCommentID } = global.getState()
-  if (!items.length && !threadID) {
+  if (!items.length && !params.threadID) {
     return
   }
   await markModsAndAdmins(global)
@@ -195,15 +208,18 @@ export const withFetch = WrappedComponent => {
     const { match, page_type } = props
     const global = useGlobalStore()
     const { getToken } = useTurnstile()
+    const [isStarted, setIsStarted] = useState(false)
 
-    useEffect(() => {
-      load({ page_type, match, global, getToken }).catch(error => {
-        console.error(error)
-        global.setError({ loadProblem: getLoadProblem(error) })
-      })
+    // Until then, the store has what the last page left. This comes before the
+    // first paint, so nobody sees a page without anything on it.
+    useLayoutEffect(() => {
+      startPage({ page_type, match, global, getToken })
+      setIsStarted(true)
     }, [])
 
-    return <PageWithItems {...{ WrappedComponent, global, ...props }} />
+    return isStarted ? (
+      <PageWithItems {...{ WrappedComponent, global, ...props }} />
+    ) : null
   }
   return WithFetchComponent
 }

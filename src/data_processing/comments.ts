@@ -5,7 +5,11 @@ import {
 } from 'api/reddit'
 import { getModerators } from 'api/reveddit'
 import { getCommentsBySubreddit as pushshiftGetCommentsBySubreddit } from 'api/pushshift'
-import { getModlogsPromises, getPublicLogKind } from 'api/common'
+import {
+  getKeptLogKind,
+  getModlogsPromises,
+  getPublicLogKind,
+} from 'api/common'
 import { commentIsDeleted, commentIsRemoved, postIsDeleted } from 'utils'
 import {
   AUTOMOD_REMOVED,
@@ -532,6 +536,21 @@ export const setSubredditMeta = async (subreddit, global) => {
   return { subreddit_about_promise }
 }
 
+// What a subreddit's page starts from: whether its log can be read, and what
+// Reddit says about it. This site knows the first without Reddit, so the page
+// doesn't wait for Reddit to say that there is none.
+export const lookUpSubreddit = async (subreddit, global) => {
+  const setPublicLog = publicLog => global.setState({ publicLog })
+  const kept = getKeptLogKind(subreddit)
+  if (kept) {
+    setPublicLog(kept)
+  }
+  const publicLog_promise = getPublicLogKind(subreddit)
+  publicLog_promise.then(setPublicLog, () => {})
+  const { subreddit_about_promise } = await setSubredditMeta(subreddit, global)
+  return { publicLog: await publicLog_promise, subreddit_about_promise }
+}
+
 export const getRevdditCommentsBySubreddit = async (
   subreddit,
   global,
@@ -543,9 +562,10 @@ export const getRevdditCommentsBySubreddit = async (
   if (subreddit === 'all') {
     return global.returnSuccess()
   }
-  const { subreddit_about_promise } = await setSubredditMeta(subreddit, global)
-  const publicLog = await getPublicLogKind(subreddit)
-  global.setState({ publicLog })
+  const { publicLog, subreddit_about_promise } = await lookUpSubreddit(
+    subreddit,
+    global
+  )
   if (publicLog !== 'read') {
     return global.returnSuccess()
   }

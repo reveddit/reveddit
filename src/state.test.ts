@@ -192,3 +192,53 @@ describe('saved filters', () => {
     expect((await open('?removedby=locked')).state().exclude_action).toBe(false)
   })
 })
+
+describe('a page that takes the place of another', () => {
+  const change = async () => {
+    const { getStoreOfPage, useGlobalStore } = await import('state')
+    const { getState } = useGlobalStore
+    const open = (page: string) => {
+      getState().startOver()
+      getState().setState({ storedPage: page })
+      return getStoreOfPage(page)
+    }
+    return { open, stored: () => getState().state }
+  }
+
+  it('starts with nothing of the last one, also where loading wrote into it', async () => {
+    const { open, stored } = await change()
+    const first = open('subreddit_posts,news')
+    first.getState().itemsLookup.a = { id: 'a' } as any
+    await first.setSuccess({ items: [{ id: 'a' }] as any, over18: true })
+    expect(stored()).toMatchObject({ loading: false, over18: true })
+    open('aggregations,news')
+    expect(stored()).toMatchObject({
+      items: [],
+      itemsLookup: {},
+      over18: undefined,
+    })
+  })
+
+  it("doesn't hear the last one's late answers", async () => {
+    const { open, stored } = await change()
+    const first = open('subreddit_posts,news')
+    await first.setLoading()
+    const second = open('aggregations,news')
+    await second.setLoading()
+    await first.setState({ over18: true })
+    await first.setSuccess({ items: [{ id: 'a' }] as any })
+    await first.setError({ loadProblem: { isConnection: true } })
+    expect(stored()).toMatchObject({
+      loading: true,
+      error: false,
+      loadProblem: null,
+      items: [],
+      over18: undefined,
+    })
+    // nor does the last one write into what the new one has
+    first.getState().itemsLookup.a = { id: 'a' } as any
+    expect(stored().itemsLookup).toEqual({})
+    await second.setSuccess({ items: [{ id: 'b' }] as any })
+    expect(stored().items).toEqual([{ id: 'b' }])
+  })
+})

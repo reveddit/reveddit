@@ -136,6 +136,7 @@ export interface GlobalState {
 /** Actions exposed by the Zustand store. */
 export interface GlobalActions {
   state: GlobalState
+  startOver: () => void
   setState: (partial: Partial<GlobalState>) => Promise<void>
   setStateFromCurrentURL: (page_type: string) => Promise<void>
   setStateFromQueryParams: (
@@ -468,7 +469,8 @@ const getMultiFilterSettings = stringValue => {
   return settings
 }
 
-const initialState: GlobalState = {
+// Loading writes into some of these objects, so each start gets its own
+const getInitialState = (): GlobalState => ({
   n: 300,
   before: '',
   before_id: '',
@@ -546,7 +548,8 @@ const initialState: GlobalState = {
   ...urlParamKeys_max_min_defaults,
   agg_most_recent_created_utc: undefined,
   x_subreddit: '',
-}
+})
+const initialState = getInitialState()
 
 // pushshift max per call is now 100 (previously was 1000)
 const maxN = 2000
@@ -781,7 +784,10 @@ export const useGlobalStore = create<GlobalStore>()((set, getStore) => {
   }
 
   return {
-    state: initialState,
+    state: getInitialState(),
+
+    // for a page that takes another one's place without a reload
+    startOver: () => set({ state: getInitialState() }),
 
     setState: mergeState,
 
@@ -1045,3 +1051,38 @@ export const useGlobalStore = create<GlobalStore>()((set, getStore) => {
     setLoading: (other = {}) => mergeState({ ...loadingVars, ...other }),
   }
 })
+
+// The pages about a subreddit lead to each other, and the next one takes the
+// place of the last without a reload
+const PAGES_THAT_START_OVER = [
+  'subreddit_posts',
+  'subreddit_comments',
+  'aggregations',
+]
+export const startsOver = (page_type: string) =>
+  PAGES_THAT_START_OVER.includes(page_type)
+
+// The store as the loading of one page sees it. An answer that comes in once
+// another page has taken its place changes nothing there.
+export const getStoreOfPage = (page: string): GlobalStore => {
+  const store = useGlobalStore.getState()
+  const isStored = () => store.getState().storedPage === page
+  const whileStored =
+    (write: (values?: Partial<GlobalState>) => Promise<void>) =>
+    (values?: Partial<GlobalState>) =>
+      isStored() ? write(values) : Promise.resolve()
+  let last = store.getState()
+  return {
+    ...store,
+    getState: () => {
+      if (isStored()) {
+        last = store.getState()
+      }
+      return last
+    },
+    setState: whileStored(store.setState),
+    setSuccess: whileStored(store.setSuccess),
+    setError: whileStored(store.setError),
+    setLoading: whileStored(store.setLoading),
+  }
+}

@@ -115,7 +115,18 @@ const redditServesPosts = () => {
     .catch(() => false)
 }
 
-export const getSubredditAbout = subreddit => {
+// A subreddit's page and its history both go by this, and one can take the
+// other's place without a reload, so Reddit is asked once
+const subredditAbouts = new Map<string, Promise<any>>()
+export const getSubredditAbout = (subreddit: string) => {
+  const name = subreddit.toLowerCase()
+  if (!subredditAbouts.has(name)) {
+    subredditAbouts.set(name, askSubredditAbout(name))
+  }
+  return subredditAbouts.get(name)
+}
+
+const askSubredditAbout = (subreddit: string) => {
   const host = getHost()
   const url = host + `r/${subreddit}/about/.json`
   return (

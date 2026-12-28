@@ -171,8 +171,9 @@ export const getRevdditThreadItems = async (
   subreddit,
   global,
   archive_times_promise,
-  turnstile_token?
+  getToken
 ) => {
+  const turnstile_token = await getToken().catch(() => undefined)
   const { localSort, localSortReverse, ps_after } = global.getState()
   let { quarantined } = global.getState()
   const ps_after_set = ps_after

@@ -160,7 +160,9 @@ export const SubredditList = ({
   const subreddit = items[0]?.subreddit || match.params.subreddit
   const who = `r/${subreddit}`
 
-  if (loading && !items.length) {
+  // Reddit has no say in whether the log is public, so that doesn't wait for it
+  const hasNoLog = Boolean(publicLog) && publicLog !== 'read'
+  if (loading && !items.length && !hasNoLog) {
     return <Loading who={who} filters={filters} />
   }
   if (!items.length) {

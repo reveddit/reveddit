@@ -4,12 +4,12 @@ import {
 } from 'api/pushshift'
 import { getRemovedPostIDs } from 'api/removeddit'
 import { getPosts as getRedditPosts } from 'api/reddit'
-import { getModlogsPromises, getPublicLogKind } from 'api/common'
+import { getModlogsPromises } from 'api/common'
 import { postIsDeleted } from 'utils'
 import { retrieveRedditPosts_and_combineWithPushshiftPosts } from 'data_processing/posts'
 import {
   copyModlogItemsToArchiveItems,
-  setSubredditMeta,
+  lookUpSubreddit,
 } from 'data_processing/comments'
 import { getEntriesOfKind, getItemsFromLog } from 'data_processing/public_log'
 import { PATHS_STR_SUB, sortCreatedAsc, markSelftextRemoved } from 'utils'
@@ -52,12 +52,10 @@ export const getRevdditPostsBySubreddit = async (
       })
       .catch(global.returnError)
   } else {
-    const { subreddit_about_promise } = await setSubredditMeta(
+    const { publicLog, subreddit_about_promise } = await lookUpSubreddit(
       subreddit,
       global
     )
-    const publicLog = await getPublicLogKind(subreddit)
-    global.setState({ publicLog })
     if (publicLog !== 'read') {
       return global.returnSuccess()
     }
