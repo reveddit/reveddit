@@ -253,6 +253,10 @@ export const initScript = ({ v, EXT_ID }) => {
       }
       if (!mark()) new MutationObserver((_, o) => { if (mark()) o.disconnect() }).observe(document, { childList: true })
     }
+    const copyOf = id => ({
+      id, author: 'rainwater_example', html: '<p>You can plant them deeper than that. The stem grows <em>roots</em>.</p>', readAt: Date.now() - 36e5 * 30, removedAt: Date.now() - 36e5 * 20, created: Date.now() - 36e5 * 40, score: 3,
+      ...(id.startsWith('t3_') && { title: 'How deep do you plant tomatoes?', link: 'https://www.example.com/tomatoes' }),
+    })
     const stamp = () => { localStorage.setItem('hasNotifierExtension', 'true'); localStorage.setItem('notifierExtensionVersion', version) }
     if (chromium && v.browser !== 'edge') {
       window.chrome.runtime = {
@@ -264,7 +268,7 @@ export const initScript = ({ v, EXT_ID }) => {
           if (msg.action === 'own-page' && knowsWhose) return setTimeout(() => cb(whose(msg.user)), 5)
           if (msg.action === 'own-words' && knowsWhose) return setTimeout(() => cb(ownWords(msg.ids)), 5)
           if (msg.action === 'local-copies') return setTimeout(() => cb({ ok: true, ids: msg.ids.filter(id => (v.copies || []).includes(id)) }), 5)
-          if (msg.action === 'local-copy') return setTimeout(() => cb(v.copyGone ? { ok: false, error: 'not_found' } : { ok: true, copy: { id: msg.id, author: 'rainwater_example', html: '<p>You can plant them deeper than that. The stem grows <em>roots</em>.</p>', readAt: Date.now() - 36e5 * 30, removedAt: Date.now() - 36e5 * 20, created: Date.now() - 36e5 * 40, score: 3 } }), 5)
+          if (msg.action === 'local-copy') return setTimeout(() => cb(v.copyGone ? { ok: false, error: 'not_found' } : { ok: true, copy: copyOf(msg.id) }), 5)
           setTimeout(() => cb(undefined), 5)
         },
       }
@@ -275,7 +279,7 @@ export const initScript = ({ v, EXT_ID }) => {
         if (d.type === 'reveddit-own-page-request' && knowsWhose) window.postMessage({ type: 'reveddit-own-page-response', id: d.id, reply: whose(d.user) }, location.origin)
         if (d.type === 'reveddit-own-words-request' && knowsWhose) window.postMessage({ type: 'reveddit-own-words-response', id: d.id, reply: ownWords(d.ids) }, location.origin)
         if (d.type === 'reveddit-bridge-request') answer(d.url, d.own).then(r => window.postMessage({ type: 'reveddit-bridge-response', id: d.id, ...r }, location.origin))
-        if (d.type === 'reveddit-copies-request') window.postMessage({ type: 'reveddit-copies-response', id: d.id, reply: d.message?.action === 'local-copy' ? { ok: true, copy: { id: d.message.id, author: 'rainwater_example', html: '<p>You can plant them deeper than that. The stem grows <em>roots</em>.</p>', readAt: Date.now() - 36e5 * 30, removedAt: Date.now() - 36e5 * 20, created: Date.now() - 36e5 * 40, score: 3 } } : { ok: true, ids: (d.message?.ids || []).filter(id => (v.copies || []).includes(id)) } }, location.origin)
+        if (d.type === 'reveddit-copies-request') window.postMessage({ type: 'reveddit-copies-response', id: d.id, reply: d.message?.action === 'local-copy' ? { ok: true, copy: copyOf(d.message.id) } : { ok: true, ids: (d.message?.ids || []).filter(id => (v.copies || []).includes(id)) } }, location.origin)
       })
     }
     if (document.readyState === 'complete') setTimeout(stamp, 50)

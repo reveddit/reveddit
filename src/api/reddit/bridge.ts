@@ -12,8 +12,9 @@
 //   externally_connectable
 // - Firefox (no externally_connectable), and builds with another ID (Edge
 //   Add-ons, unpacked): window.postMessage relayed by the content script
-// The page's other questions go the same way (askExtension): which comments it
-// kept a copy of (localCopies.ts), and whose page this is (ownPage.ts).
+// The page's other questions go the same way (askExtension): which removed
+// comments and posts it kept a copy of (localCopies.ts), and whose page this is
+// (ownPage.ts).
 
 import { recordTransport } from './status'
 import {

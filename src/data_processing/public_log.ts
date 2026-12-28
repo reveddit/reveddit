@@ -72,6 +72,8 @@ const getStatus = ({ action, mod, removed_by_category }: LogEntry) => {
   }
 }
 
+export const NO_TITLE = 'A post without a title'
+
 const getPostFields = ({
   title,
   target_title = title,
@@ -82,7 +84,7 @@ const getPostFields = ({
   score,
   num_comments,
 }: LogEntry) => ({
-  title: target_title || 'A post without a title',
+  title: target_title || NO_TITLE,
   selftext: target_body || '',
   ...(url && { url }),
   ...(domain && { domain }),

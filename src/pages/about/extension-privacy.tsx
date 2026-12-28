@@ -58,9 +58,9 @@ const About_extensionPrivacy = () => (
         Reveddit pages you open can ask the extension to load Reddit data for
         them. It reads that data with your Reddit login, and hands the data,
         never the login, to the page in your browser. A thread, profile or
-        community page can also ask which removed comments on it the extension
-        kept copies of, and asks for a copy's words only when you click to show
-        it, as described below.
+        community page can also ask which removed comments on it, and from
+        version 0.0.6.9 which removed posts, the extension kept copies of, and
+        asks for a copy only when you click to show it, as described below.
       </li>
       <li>
         From version 0.0.6.6, a user page there can also ask whether it is your
@@ -94,32 +94,34 @@ const About_extensionPrivacy = () => (
       people you watch. The copies stay in your browser, in the extension's own
       storage, and never leave it: they are never sent to the developer, to any
       reveddit server or to anyone else. A reveddit.com page open in your
-      browser can show you a removed comment's copy only as described below. The
-      copies hold each post's title, link and text and each comment's words,
-      with the author, community, score and time of each, and which threads,
-      community pages and profiles you read and when. Private and incognito
-      windows keep none. The copies are kept under about 250 MB in all. Copies
-      of posts and comments later found removed stay even if you don't see them
-      again, in up to 50 MB of that space. Any other copy goes once you haven't
-      seen it for 30 days (or 7 or 90, as you choose). Clearing your browser's
-      history or site data doesn't remove them: clear them in the extension's
-      options, or forget a single copy, or all of a watched person's, on its
-      removals page.
+      browser can show you the copy of a removed comment or post only as
+      described below. The copies hold each post's title, link and text and each
+      comment's words, with the author, community, score and time of each, and
+      which threads, community pages and profiles you read and when. Private and
+      incognito windows keep none. The copies are kept under about 250 MB in
+      all. Copies of posts and comments later found removed stay even if you
+      don't see them again, in up to 50 MB of that space. Any other copy goes
+      once you haven't seen it for 30 days (or 7 or 90, as you choose). Clearing
+      your browser's history or site data doesn't remove them: clear them in the
+      extension's options, or forget a single copy, or all of a watched
+      person's, on its removals page.
     </p>
     <p>
       A reveddit.com thread, profile or community page you open can ask the
-      extension which of the removed comments it shows you have copies of. So
-      the page learns which of them you read, or, on the profile of someone you
-      watch, which ones the extension kept. Those comments get a button there,
-      and the page asks the extension for a copy's words only when you click its
-      button. The extension answers for the page your tab's address shows when
-      it's asked, so code running on reveddit.com could ask without a click, or
-      change that address to ask about another page. Nothing is stored on any
-      reveddit server. In private and incognito windows and Firefox's container
-      tabs, and while keeping copies is off, the extension answers as if it kept
-      nothing, so its answer doesn't say which case it is. A container tab still
-      shows as one, since the extension doesn't load Reddit data for pages in
-      container tabs.
+      extension which of the removed comments it shows, and from version 0.0.6.9
+      which of the removed posts, you have copies of. So the page learns which
+      of them you read, or, on the profile of someone you watch, which ones the
+      extension kept, and whether a post's copy has its text or a link. Each of
+      those gets a button there, unless the page already shows all that its copy
+      has, and the page asks the extension for the copy, with a post's title,
+      link and text, only when you click that button. The extension answers for
+      the page your tab's address shows when it's asked, so code running on
+      reveddit.com could ask without a click, or change that address to ask
+      about another page. Nothing is stored on any reveddit server. In private
+      and incognito windows and Firefox's container tabs, and while keeping
+      copies is off, the extension answers as if it kept nothing, so its answer
+      doesn't say which case it is. A container tab still shows as one, since
+      the extension doesn't load Reddit data for pages in container tabs.
     </p>
     <p>
       Keeping what you read makes no extra requests to Reddit. When a page you

@@ -13,6 +13,7 @@ import { copyLink } from 'components/ui/Links'
 import { getDirectLink, getPermalink, getPostAddress } from './itemAddresses'
 import CardHead from './CardHead'
 import { ItemLink, ItemLinks } from './ItemLinks'
+import PostLocalCopy from './PostLocalCopy'
 import { PostText, hasText } from './PostText'
 
 export const isOwnText = domain => /^self\.[^.]+$/.test(domain || '')
@@ -89,6 +90,7 @@ const Post = post => {
         website={isOwnText(domain) ? '' : domain}
       />
       {hasText(post) && <PostText selftext={post.selftext} />}
+      <PostLocalCopy post={post} />
       <ItemLinks className="post-links" links={links} />
     </article>
   )

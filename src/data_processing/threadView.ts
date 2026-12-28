@@ -1,4 +1,9 @@
-import { isCommentID, reversible, textSaysRemoved } from 'utils'
+import {
+  isCommentID,
+  reversible,
+  textSaysDeleted,
+  textSaysRemoved,
+} from 'utils'
 import {
   getCategoryTest,
   getMatchTest,
@@ -36,8 +41,12 @@ export interface ThreadView {
 
 export const getName = ({ id }) => 't1_' + id
 
-// "[ Removed by moderator ]", in place of a post's own title
-const REPLACED_TITLE = /^\[\s*(removed|deleted)\b[^[\]]*\]$/i
+// What stands in for a post's own title or text: "[ Removed by moderator ]",
+// "[removed]", or Reddit's notice, which may give a reason with a link
+const STAND_IN =
+  /^\[\s*(removed|deleted)\b(?:[^[\]]|\[[^[\]]*\]\([^()]*\))*\]$/i
+export const isStandIn = (words?: string) =>
+  STAND_IN.test((words || '').replace(/\\/g, ''))
 
 export const getSorter = ({ localSort, localSortReverse, ...gs }) => {
   const sortFn = getSortFn(localSort, gs)
@@ -96,8 +105,10 @@ export const withOwnWords = (item, own?: OwnWords, postAuthor = '') => {
   }
   return {
     ...item,
-    ...(REPLACED_TITLE.test(item.title) && { author, title }),
-    ...(selftext && textSaysRemoved(item.selftext) && { selftext }),
+    ...(isStandIn(item.title) && { author, title }),
+    ...(selftext &&
+      isStandIn(item.selftext) &&
+      !textSaysDeleted(item.selftext) && { selftext }),
   }
 }
 

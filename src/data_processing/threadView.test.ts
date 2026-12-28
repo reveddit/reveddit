@@ -183,6 +183,16 @@ describe('the visitor’s own removed comments', () => {
       title: '[ Removed by moderator ]',
     }
     expect(withOwnWords(replaced, words)).toEqual({ removed: true, ...words })
+    // Reddit's longer notice, as either Reddit writes it
+    const notice =
+      '[ Removed by Reddit on account of violating the [content policy](/help/contentpolicy). ]'
+    for (const text of [notice, notice.replace(/[[\]]/g, '\\$&')]) {
+      const taken = { ...replaced, title: text, selftext: text }
+      expect(withOwnWords(taken, words)).toEqual({ removed: true, ...words })
+    }
+    // what its author deleted stays deleted
+    const deleted = { ...post, selftext: '[deleted]' }
+    expect(withOwnWords(deleted, words)).toEqual(deleted)
     // a link has no text to show
     const link = { ...post, selftext: '' }
     expect(withOwnWords(link, { ...words, selftext: '' })).toEqual(link)

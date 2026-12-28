@@ -106,7 +106,13 @@ const SUB = 'examplegarden'
 const THREAD = `/v/${SUB}/comments/1zz2s/my_first_tomatoes_any_advice/`
 const PICTURES = `/v/${SUB}/comments/1zpics/pictures/`
 const LONG = `/v/${SUB}/comments/1zlong/long/`
+const REMOVED = `/v/${SUB}/comments/1ztitle/removed_link/`
+const COPIES = ['t3_1ztitle', 't3_1zz33']
 const link = (page, name) => page.getByRole('link', { name }).first()
+const showCopy = async (v, path) => {
+  await v.go(path)
+  await v.page.getByRole('button', { name: "Show your extension's local copy" }).first().click()
+}
 
 // [what it is, how to do it, what the page has to show, the address it ends at]
 const STEPS = [
@@ -147,6 +153,8 @@ const STEPS = [
   ['F.A.Q. from the menu', ({ page }) => link(page, 'F.A.Q.').click(), /question/i, '/about/faq/'],
   ['Add-ons from the menu', ({ page }) => link(page, 'Add-ons').click(), /extension/i, '/add-ons/'],
   ['Back', ({ page }) => page.goBack(), /question/i, '/about/faq/'],
+  ["the extension's copy of a removed post", v => showCopy(v, REMOVED), /Local copy, kept by.*How deep do you plant tomatoes\?.*example\.com.*deeper than that/, REMOVED],
+  ["the same on its author's page", v => showCopy(v, '/y/potting_shed_test/'), /Local copy, kept by.*How deep do you plant tomatoes\?.*deeper than that/, '/y/potting_shed_test/'],
 ]
 
 // The words on the page, and where each thing is and how it looks
@@ -187,7 +195,7 @@ const open = async (copy, tag, options = {}) => {
 const isOurs = error => /'serviceWorker' property from 'Navigator'/.test(error)
 
 const runSteps = async ({ visitor, closeAll, options }) => {
-  const v = await visitor({ ext: 'running', theme: 'dark', ...options })
+  const v = await visitor({ ext: 'running', extVersion: '0.0.6.9', copies: COPIES, theme: 'dark', ...options })
   v.page.setDefaultTimeout(8000)
   await v.page.emulateMedia({ reducedMotion: 'reduce' })
   const results = []
@@ -202,7 +210,8 @@ const runSteps = async ({ visitor, closeAll, options }) => {
     await settle(v.page)
     const seen = await v.page.evaluate(readPage)
     const errors = v.log.errors.slice(before[0]).filter(error => !isOurs(error))
-    const messages = v.log.console.slice(before[1])
+    // What follows an error's first line names the build's own files
+    const messages = v.log.console.slice(before[1]).map(message => message.split('\n')[0])
     if (!failed && seen.path !== path) failed = `ended at ${seen.path}`
     if (!failed && !shows.test(seen.words)) failed = `the page doesn't show ${shows}: "${seen.words.slice(0, 120)}"`
     results.push({ name, failed, errors, messages, ...seen })

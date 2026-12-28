@@ -35,7 +35,7 @@ const TABLE_PARTS = new Set(['table', 'thead', 'tbody', 'tfoot', 'tr'])
 export const SPOILER_CLASS = 'md-spoiler-text'
 
 // http and https only. A relative link is Reddit's, as the words were.
-const webAddress = (value: string): string | null => {
+export const webAddress = (value: string): string | null => {
   try {
     const url = new URL(value, 'https://www.reddit.com/')
     return url.protocol === 'http:' || url.protocol === 'https:'
@@ -46,7 +46,7 @@ const webAddress = (value: string): string | null => {
   }
 }
 
-const linkTo = (href: string) => ({
+export const linkTo = (href: string) => ({
   href,
   target: '_blank',
   rel: 'noopener noreferrer',

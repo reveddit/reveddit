@@ -131,6 +131,16 @@ const COPY = {
   removedAt: 1765200000000,
 }
 
+const POST = {
+  id: 't3_abc123',
+  author: 'someone',
+  title: 'A kept title',
+  html: '<p>kept words</p>',
+  link: 'https://example.com/story',
+  readAt: 1765100000000,
+  removedAt: 1765200000000,
+}
+
 beforeEach(() => {
   vi.useFakeTimers()
 })
@@ -319,6 +329,89 @@ describe('version gate', () => {
   })
 })
 
+// 0.0.6.2 to 0.0.6.8 refuse an ask that names a post, whole
+describe('version gate for posts', () => {
+  it.each(['0.0.6.2', '0.0.6.8'])(
+    'asks %s for comments alone',
+    async version => {
+      const p = await load({
+        mark: version,
+        stamp: version,
+        chrome: message => ({ ok: true, ids: message.ids }),
+      })
+      const unavailable = { ok: false, error: 'unavailable' }
+      expect(await settled(p.copies.localCopyIds(['t3_abc123']))).toEqual(
+        unavailable
+      )
+      expect(await settled(p.copies.localCopy('t3_abc123'))).toEqual(
+        unavailable
+      )
+      expect(
+        await settled(p.copies.localCopyIds(['t1_abc', 't3_abc123']))
+      ).toEqual(unavailable)
+      expect(p.sent).toEqual([])
+      p.copies.noteRemoved('t3_abc123')
+      p.copies.noteRemoved('t1_abc')
+      await vi.advanceTimersByTimeAsync(300)
+      expect(p.sent.map(({ message }) => message.ids)).toEqual([['t1_abc']])
+      expect(p.copies.heldCopy('t1_abc')).toBe('words')
+      expect(p.copies.heldCopy('t3_abc123')).toBeUndefined()
+    }
+  )
+
+  it.each(['0.0.6.9', '0.0.7.0'])('asks %s for both', async version => {
+    const p = await load({
+      mark: version,
+      stamp: version,
+      chrome: message =>
+        message.action === 'local-copy'
+          ? { ok: true, copy: POST }
+          : { ok: true, ids: message.ids },
+    })
+    p.copies.noteRemoved('t3_abc123')
+    p.copies.noteRemoved('t1_abc')
+    await vi.advanceTimersByTimeAsync(300)
+    expect(p.sent.map(({ message }) => message.ids)).toEqual([
+      ['t1_abc'],
+      ['t3_abc123'],
+    ])
+    expect(p.copies.heldCopy('t1_abc')).toBe('words')
+    expect(p.copies.heldCopy('t3_abc123')).toBe('words')
+    expect(await settled(p.copies.localCopy('t3_abc123'))).toEqual({
+      ok: true,
+      copy: POST,
+    })
+  })
+
+  it('learns which posts were kept with no text, and which of those have a link', async () => {
+    let more: any = {
+      linkOnly: ['t3_b', 't3_other'],
+      titleOnly: ['t3_c', 't3_other'],
+    }
+    const p = await load({
+      mark: '0.0.6.9',
+      stamp: '0.0.6.9',
+      chrome: message => ({ ok: true, ids: message.ids, ...more }),
+    })
+    const ids = ['t3_a', 't3_b', 't3_c']
+    expect(await settled(p.copies.localCopyIds(ids))).toEqual({
+      ok: true,
+      ids,
+      linkOnly: ['t3_b'],
+      titleOnly: ['t3_c'],
+    })
+    ids.forEach(id => p.copies.noteRemoved(id))
+    await vi.advanceTimersByTimeAsync(300)
+    expect(ids.map(id => p.copies.heldCopy(id))).toEqual([
+      'words',
+      'link',
+      'title',
+    ])
+    more = { linkOnly: 't3_b', titleOnly: { t3_c: true } }
+    expect(await settled(p.copies.localCopyIds(ids))).toEqual({ ok: true, ids })
+  })
+})
+
 describe('refusals and checks', () => {
   it.each(['off', 'unsupported_context', 'forbidden', 'bad_request'])(
     'passes on %s',
@@ -368,7 +461,28 @@ describe('refusals and checks', () => {
     })
   })
 
-  it('sends only comment ids, and no more than 500', async () => {
+  // Reddit writes over the title of a post it removed, so one with no text has
+  // that to show
+  it.each([
+    ['with a title, text and a link', POST, true],
+    ['with no text', { ...POST, html: '' }, true],
+    ['with no link', { ...POST, link: undefined }, true],
+    ['with no title', { ...POST, title: undefined }, false],
+    ['with an empty title', { ...POST, title: '' }, false],
+    ['with a link that is no text', { ...POST, link: 7 }, false],
+    ['of another post', { ...POST, id: 't3_other' }, false],
+  ])('judges a post’s copy %s', async (_name, copy, taken) => {
+    const p = await load({
+      mark: '0.0.6.9',
+      stamp: '0.0.6.9',
+      chrome: () => ({ ok: true, copy }),
+    })
+    expect(await settled(p.copies.localCopy('t3_abc123'))).toEqual(
+      taken ? { ok: true, copy } : { ok: false, error: 'unavailable' }
+    )
+  })
+
+  it('sends only comment and post ids, and no more than 500', async () => {
     const p = await load({
       mark: '0.0.6.2',
       stamp: '0.0.6.2',
@@ -377,7 +491,7 @@ describe('refusals and checks', () => {
     await settled(
       p.copies.localCopyIds([
         't1_ok',
-        't3_post',
+        't5_subreddit',
         'T1_UPPER',
         't1_' + 'a'.repeat(14),
         't1_ok',
@@ -389,7 +503,7 @@ describe('refusals and checks', () => {
       ok: false,
       error: 'bad_request',
     })
-    expect(await settled(p.copies.localCopy('t3_post'))).toEqual({
+    expect(await settled(p.copies.localCopy('t5_subreddit'))).toEqual({
       ok: false,
       error: 'bad_request',
     })
@@ -397,11 +511,11 @@ describe('refusals and checks', () => {
   })
 })
 
-describe('asking for the comments a page shows', () => {
+describe('asking for the comments and posts a page shows', () => {
   const note = (p: any, ids: string[], path?: string) =>
-    ids.forEach(id => p.copies.noteRemovedComment(id, path))
+    ids.forEach(id => p.copies.noteRemoved(id, path))
   const held = (p: any, ids: string[], path?: string) =>
-    ids.filter(id => p.copies.hasLocalCopy(id, path))
+    ids.filter(id => p.copies.heldCopy(id, path))
 
   it('asks once per comment, in batches of at most 500', async () => {
     const p = await load({
@@ -420,6 +534,49 @@ describe('asking for the comments a page shows', () => {
     note(p, [ids[3]])
     await vi.advanceTimersByTimeAsync(300)
     expect(p.sent).toHaveLength(3)
+  })
+
+  it('asks for posts apart from comments, each in batches of at most 500', async () => {
+    const p = await load({
+      mark: '0.0.6.9',
+      stamp: '0.0.6.9',
+      chrome: message => ({ ok: true, ids: message.ids.slice(0, 1) }),
+    })
+    const both = Array.from({ length: 1100 }, (_, i) =>
+      i % 2 ? `t1_${i.toString(36)}` : `t3_${i.toString(36)}`
+    )
+    note(p, both)
+    await vi.advanceTimersByTimeAsync(300)
+    expect(
+      p.sent.map(({ message }) => [message.ids.length, message.ids[0]])
+    ).toEqual([
+      [500, both[1]],
+      [50, both[1001]],
+      [500, both[0]],
+      [50, both[1000]],
+    ])
+    expect(held(p, both)).toEqual([both[0], both[1], both[1000], both[1001]])
+  })
+
+  it('asks for no post of a page left while its comments were asked for', async () => {
+    const p = await load({
+      mark: '0.0.6.9',
+      stamp: '0.0.6.9',
+      chrome: message => {
+        p.win.location.pathname = PROFILE
+        return { ok: true, ids: message.ids }
+      },
+    })
+    note(p, ['t3_abc123', 't1_a'], THREAD)
+    await vi.advanceTimersByTimeAsync(300)
+    expect(p.sent.map(({ message }) => message.ids)).toEqual([['t1_a']])
+    p.win.location.pathname = THREAD
+    note(p, ['t3_abc123', 't1_a'], THREAD)
+    await vi.advanceTimersByTimeAsync(300)
+    expect(p.sent.map(({ message }) => message.ids)).toEqual([
+      ['t1_a'],
+      ['t3_abc123'],
+    ])
   })
 
   // The extension answers for the address its sender shows
@@ -448,6 +605,52 @@ describe('asking for the comments a page shows', () => {
       ['t1_a', 't1_b'],
     ])
     expect(held(p, ['t1_a', 't1_b'], THREAD)).toEqual(['t1_a', 't1_b'])
+  })
+
+  // Context, Permalink and Parent change the address, not the thread
+  it('takes a thread for one page, whichever comment its address names', async () => {
+    const p = await load({
+      mark: '0.0.6.9',
+      stamp: '0.0.6.9',
+      chrome: message => ({ ok: true, ids: message.ids }),
+    })
+    note(p, ['t3_abc123'], THREAD)
+    // on to one of its comments before the ask goes
+    const comment = THREAD.replace('abc123', 'ABC123') + 'xyz/'
+    p.win.location.pathname = comment
+    await vi.advanceTimersByTimeAsync(300)
+    expect(held(p, ['t3_abc123'], THREAD)).toEqual(['t3_abc123'])
+    expect(held(p, ['t3_abc123'], comment)).toEqual(['t3_abc123'])
+    note(p, ['t3_abc123'], comment)
+    await vi.advanceTimersByTimeAsync(300)
+    expect(p.sent).toHaveLength(1)
+    for (const other of ['/v/test/comments/', '/v/test/comments/abc1234/x/']) {
+      expect(held(p, ['t3_abc123'], other), other).toEqual([])
+    }
+  })
+
+  // The extension answers for the page shown when the ask reaches it
+  it('asks again about what it asked as the page was left', async () => {
+    let shown = THREAD
+    const p = await load({
+      mark: '0.0.6.9',
+      stamp: '0.0.6.9',
+      chrome: message => {
+        // the visitor goes on before the ask gets there
+        p.win.location.pathname = shown
+        return { ok: true, ids: shown === THREAD ? message.ids : [] }
+      },
+    })
+    shown = '/about/faq/'
+    note(p, ['t1_a'], THREAD)
+    await vi.advanceTimersByTimeAsync(300)
+    expect(held(p, ['t1_a'], THREAD)).toEqual([])
+    // and comes back
+    shown = p.win.location.pathname = THREAD
+    note(p, ['t1_a'], THREAD)
+    await vi.advanceTimersByTimeAsync(300)
+    expect(held(p, ['t1_a'], THREAD)).toEqual(['t1_a'])
+    expect(p.sent).toHaveLength(2)
   })
 
   it('asks again about comments whose ask went unanswered, when they show again', async () => {
@@ -506,9 +709,9 @@ describe("keeping the copy out of the site's data", () => {
     const setItem = vi.spyOn(p.win.localStorage, 'setItem')
     const removeItem = vi.spyOn(p.win.localStorage, 'removeItem')
 
-    p.copies.noteRemovedComment('t1_abc')
+    p.copies.noteRemoved('t1_abc')
     await vi.advanceTimersByTimeAsync(300)
-    expect(p.copies.hasLocalCopy('t1_abc')).toBe(true)
+    expect(p.copies.heldCopy('t1_abc')).toBe('words')
     const answer = await settled(p.copies.localCopy('t1_abc'))
     expect(answer).toEqual({ ok: true, copy: COPY })
     const { localCopyWords } =

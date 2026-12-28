@@ -16,6 +16,7 @@ import Flair from 'components/common/Flair'
 import { ItemLink, ItemLinks } from 'components/common/ItemLinks'
 import { getPostLinks, isOwnText } from 'components/common/Post'
 import PictureViewer from 'components/common/PictureViewer'
+import PostLocalCopy from 'components/common/PostLocalCopy'
 import {
   OnePicture,
   PictureRow,
@@ -191,6 +192,7 @@ const FullPost = ({ post, isHidden, fold }) => {
         {removed && postIsRemovedAndSelftextSaysRemoved(post) && (
           <p className="no-words">Its text is not public</p>
         )}
+        <PostLocalCopy post={post} />
         {hides && (
           <p className="source">
             Its pictures aren't shown here, because it is marked 18+.
