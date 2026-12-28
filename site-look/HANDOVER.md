@@ -29,7 +29,7 @@ One's own page is right only with the extension's 0.0.6.6 (PLAN-6.6.md, built on
 
 ## Then
 
-- Delete this folder last, and only when the owner says so. Move PLAN-6.6.md first.
+- Delete the rest of this folder last, and only when the owner says so. Move PLAN-6.6.md first. What CI uses stays: check.mjs, harness.mjs, data.mjs, threads.mjs, package.json and yarn.lock.
 
 ## Picks
 

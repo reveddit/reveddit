@@ -63,3 +63,51 @@ jobs:
 
       - name: Install dependencies through Socket Firewall
         run: sfw yarn install --immutable
+
+  site-check:
+    # Opens the built site in a headless browser, with made-up answers from Reddit
+    # and the server (site-look/check.mjs). Renovate's updates have to leave every
+    # page as it was. In other PRs and in pushes, only a broken step fails.
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    env:
+      REDDIT_API_CLIENT_ID: made-up
+      # One download for both builds
+      YARN_ENABLE_GLOBAL_CACHE: "true"
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          # In a PR, HEAD is the merge into master and HEAD^1 is master
+          fetch-depth: 2
+
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version-file: '.nvmrc'
+
+      - run: corepack enable
+
+      - name: Build
+        run: yarn install --immutable && yarn build
+
+      - name: Build master
+        if: github.event_name == 'pull_request'
+        run: |
+          git worktree add --detach ../base HEAD^1
+          cd ../base
+          yarn install --immutable && yarn build
+
+      - name: Get the test browser
+        working-directory: site-look
+        run: yarn install --immutable && yarn playwright install --only-shell chromium
+
+      - name: Compare the site with master's
+        if: github.event_name == 'pull_request'
+        working-directory: site-look
+        run: node check.mjs .. ../../base ${{ github.event.pull_request.user.login != 'renovate[bot]' && '--allow-differences' || '' }}
+
+      - name: Try the site
+        if: github.event_name != 'pull_request'
+        working-directory: site-look
+        run: node check.mjs ..
