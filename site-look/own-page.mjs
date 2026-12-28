@@ -117,6 +117,16 @@ for (const [name, v] of [['suspended', {}], ['suspended, light', { theme: 'light
       await x.page.getByRole('button', { name: 'Show my 24 items' }).click(); await x.page.waitForTimeout(400)
       say(name + ', its items', (await look(x)).h1 === "Others can't see this list", (await look(x)).h1)
     })
+// Reddit wouldn't say whether it suspended it (0.0.6.9): both are named, and only the profile is said to be gone
+for (const [name, v] of [['unsure', {}], ['unsure, light', { theme: 'light' }], ['unsure, phone', { browser: 'androidfx', size: { width: 390, height: 844 }, scale: 2 }], ['unsure, narrow', { size: { width: 320, height: 700 } }]])
+  check(name, { hidden, unsure: true, extVersion: '0.0.6.9', ...v }, ME, { h1: /^Only you can see this account$/, own: 1, key: 0, someone: false }, async x => {
+      const t = await x.page.evaluate(() => document.querySelector('.empty-box').innerText.replace(/\s+/g, ' ').trim())
+      say(name + ', its words', t === "Only you can see this account Others can't see your profile. Unless Reddit told you that it suspended your account, that's most likely a shadowban. Reddit doesn't tell people about those. Noticed on December 23. Removal alerts are paused until it ends. Appeal to Reddit Show my 24 items What is a shadowban?", t)
+      const links = await x.page.$$eval('.empty-box a', all => all.map(a => a.getAttribute('href')))
+      say(name + ', its links', links.join() === 'https://www.reddit.com/appeals,/about/faq/#shadowban', links.join())
+      await x.page.getByRole('button', { name: 'Show my 24 items' }).click(); await x.page.waitForTimeout(400)
+      say(name + ', its items', (await look(x)).h1 === "Others can't see this list", (await look(x)).h1)
+    })
 check('hidden, extension refuses', { hidden, bridge: 'rate_limited' }, ME, { h1: /^Only you can see this account$/ }, async x => {
     await x.page.getByRole('button', { name: 'Show my items' }).click(); await x.page.waitForTimeout(400)
     say('hidden, refused, after the click', !/deleted|Only you/.test((await look(x)).h1), (await look(x)).h1)

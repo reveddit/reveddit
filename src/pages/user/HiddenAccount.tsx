@@ -18,10 +18,10 @@ const toDay = (ms: number) => {
   })
 }
 
-// What the headline says over all of them, removed one by one or not. Of a
-// suspended account only the profile is known to be gone.
-export const getFoundHidden = (total: number, isSuspended = false) => {
-  if (isSuspended) return "Others can't see this list"
+// What the headline says over all of them, removed one by one or not. Of an
+// account that is or may be suspended only the profile is known to be gone.
+export const getFoundHidden = (total: number, maybeSuspended = false) => {
+  if (maybeSuspended) return "Others can't see this list"
   if (total < 3) {
     return total === 1
       ? "Others don't see this"
@@ -30,7 +30,13 @@ export const getFoundHidden = (total: number, isSuspended = false) => {
   return `Others see none of these ${count(total)}`
 }
 
-export const HiddenAccount = ({ who, since, isSuspended = false }) => {
+// isUnsure: Reddit didn't say whether it suspended the account
+export const HiddenAccount = ({
+  who,
+  since,
+  isSuspended = false,
+  isUnsure = false,
+}) => {
   const { state, setState, removedFilter_update } = useGlobalStore()
   const page_type = usePageType()
   const { items, userNext, show, loadProblem } = state
@@ -78,6 +84,12 @@ export const HiddenAccount = ({ who, since, isSuspended = false }) => {
         <p>
           Others can't see your profile while it's suspended, and your posts and
           comments may be hidden too. Reddit sends a message that says why.
+        </p>
+      ) : isUnsure ? (
+        <p>
+          Others can't see your profile. Unless Reddit told you that it
+          suspended your account, that's most likely a shadowban. Reddit doesn't
+          tell people about those.
         </p>
       ) : (
         <p>

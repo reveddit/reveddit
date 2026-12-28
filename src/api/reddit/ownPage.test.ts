@@ -154,7 +154,11 @@ describe('whose page it is', () => {
       { ok: true, own: 'yes', hiddenSince: SINCE, suspended: 'yes' },
       { own: 'yes', hiddenSince: SINCE },
     ],
-    [{ ok: true, own: 'yes', suspended: true }, { own: 'yes' }],
+    [
+      { ok: true, own: 'yes', hiddenSince: SINCE, unsure: true },
+      { own: 'yes', hiddenSince: SINCE, unsure: true },
+    ],
+    [{ ok: true, own: 'yes', suspended: true, unsure: true }, { own: 'yes' }],
     [
       { ok: true, own: 'yes', unchecked: true },
       { own: 'yes', unchecked: true },

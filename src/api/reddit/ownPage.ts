@@ -15,6 +15,8 @@ export type WhosePage = {
   hiddenSince?: number
   // and that it's because Reddit suspended it (from 0.0.6.8)
   suspended?: true
+  // or that it may be, as Reddit didn't say (from 0.0.6.9)
+  unsure?: true
   // no check has read this account since its owner signed in (from 0.0.6.8)
   unchecked?: true
 }
@@ -54,6 +56,7 @@ export const getWhosePage = async (user: string): Promise<WhosePage> => {
     ...(Number.isFinite(reply.hiddenSince) && {
       hiddenSince: reply.hiddenSince,
       ...(reply.suspended === true && { suspended: true }),
+      ...(reply.unsure === true && { unsure: true }),
     }),
     ...(reply.unchecked === true && { unchecked: true }),
   }
