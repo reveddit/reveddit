@@ -44,6 +44,7 @@ vi.mock('api/reveddit', () => ({
   getModerators: async () => ({}),
   getUmodlogsPosts: async () => ({}),
   getUmodlogsComments: async () => ({}),
+  getMissingComments: async () => ({ comments: {}, meta: {} }),
 }))
 vi.mock('api/pushshift', () => ({
   PUSHSHIFT_MAX_COUNT_PER_QUERY: 1000,
@@ -128,15 +129,17 @@ const makeStore = () => {
   }
 }
 
-// Loads one of the two pages, as its component does
-const open = async (kind: 'posts' | 'comments') => {
+// Loads one of a subreddit's pages, as its component does
+const open = async (kind: 'posts' | 'comments' | 'missing comments') => {
   const posts = await import('data_processing/subreddit_posts')
   const comments = await import('data_processing/comments')
+  const missing = await import('data_processing/missing_comments')
   const global = makeStore()
-  const load =
-    kind === 'posts'
-      ? posts.getRevdditPostsBySubreddit
-      : comments.getRevdditCommentsBySubreddit
+  const load = {
+    posts: posts.getRevdditPostsBySubreddit,
+    comments: comments.getRevdditCommentsBySubreddit,
+    'missing comments': missing.getRevdditMissingComments,
+  }[kind]
   const [isLoaded, loaded] = await load(SUB, global, Promise.resolve({}))
   return { isLoaded, loaded, items: global.getState().items }
 }
@@ -275,30 +278,59 @@ const givesKey = (log: any[], items: any[], forAbout: Answer = HAS_ABOUT) => {
 }
 
 describe('a subreddit that Reddit refuses, with a reason', () => {
-  const EACH_REASON = EACH.flatMap(([page, way]) =>
-    ['private', 'quarantined'].map(reason => [page, way, reason] as const)
+  const REASONS = ['private', 'quarantined'] as const
+  const EACH_REASON = PAGES.flatMap(page =>
+    REASONS.map(reason => [page, reason] as const)
   )
   const refusal = (reason: string) => ({
     status: 403,
     data: { reason, message: 'Forbidden', error: 403 },
   })
+  const ABOUT = `/r/${SUB}/about/.json`
 
   it.each(EACH_REASON)(
-    'shows its public log on the %s page, by %s: %s',
-    async (page, way, reason) => {
-      reddit.way = way
+    'shows its public log on the %s page, by the extension: %s',
+    async (page, reason) => {
+      reddit.way = 'extension'
       const name = page === 'posts' ? 't3_p1' : 't1_c1'
       givesKey([removal(name)], [], refusal(reason))
       expect((await open(page)).items).toMatchObject([{ id: name.slice(3) }])
+      // no more than when the extension gave only the status
+      const asked = reddit.asked
+      reddit.asked = []
+      vi.resetModules()
+      givesKey([removal(name)], [], { status: 403 })
+      expect((await open(page)).items).toMatchObject([{ id: name.slice(3) }])
+      expect(asked).toEqual(reddit.asked)
     }
   )
 
   it.each(EACH_REASON)(
-    'says that on the %s page, by %s, where its log is refused too: %s',
-    async (page, way, reason) => {
-      reddit.way = way
+    'says that on the %s page, by the extension, where its log is refused too: %s',
+    async (page, reason) => {
+      reddit.way = 'extension'
       answerForLog({ status: 403 }, refusal(reason))
       await expect(open(page)).rejects.toMatchObject({ reason })
+    }
+  )
+
+  it.each(EACH_REASON)(
+    'says that on the %s page, by a key, and asks for nothing more: %s',
+    async (page, reason) => {
+      givesKey([removal('t3_p1'), removal('t1_c1')], [], refusal(reason))
+      await expect(open(page)).rejects.toMatchObject({ reason })
+      expect(reddit.asked).toEqual([ABOUT])
+    }
+  )
+
+  // that page shows nothing of the log
+  it.each(WAYS.flatMap(way => REASONS.map(reason => [way, reason] as const)))(
+    'says that on the page of missing comments, by %s, and asks for nothing more: %s',
+    async (way, reason) => {
+      reddit.way = way
+      givesKey([removal('t1_c1')], [], refusal(reason))
+      await expect(open('missing comments')).rejects.toMatchObject({ reason })
+      expect(reddit.asked).toEqual([ABOUT])
     }
   )
 })

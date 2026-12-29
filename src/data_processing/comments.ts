@@ -519,7 +519,12 @@ const hasReadableLog = subreddit =>
     () => false
   )
 
-export const setSubredditMeta = async (subreddit, global) => {
+export const setSubredditMeta = async (
+  subreddit,
+  global,
+  // whether the page can show something from the log alone
+  startsFromLog = false
+) => {
   const moderators_promise = getModerators(subreddit)
   // for a quarantined one, Reddit's answer is thrown
   const subreddit_about_promise = getSubredditAbout(subreddit).catch(answer => {
@@ -543,7 +548,13 @@ export const setSubredditMeta = async (subreddit, global) => {
     })
     .then(async ([moderators, subreddit_about]) => {
       const reason = getReason(subreddit_about, moderators)
-      const mayHaveLog = /^(private|quarantined|forbidden)$/.test(reason)
+      // The extension gives these two reasons from 0.0.6.10 on. Before that it
+      // gave only the status, and the page asked for the log. With a visitor's
+      // own key, which always gave them, the page never asked for more.
+      const isGivenReason = /^(private|quarantined)$/.test(reason)
+      const mayHaveLog =
+        reason === 'forbidden' ||
+        (startsFromLog && isGivenReason && subreddit_about.viaExtension)
       if (reason && !(mayHaveLog && (await hasReadableLog(subreddit)))) {
         throw Object.assign(new Error(`r/${subreddit}: ${reason}`), { reason })
       }
@@ -574,7 +585,11 @@ export const lookUpSubreddit = async (subreddit, global) => {
   }
   const publicLog_promise = getPublicLogKind(subreddit)
   publicLog_promise.then(setPublicLog, () => {})
-  const { subreddit_about_promise } = await setSubredditMeta(subreddit, global)
+  const { subreddit_about_promise } = await setSubredditMeta(
+    subreddit,
+    global,
+    true
+  )
   return { publicLog: await publicLog_promise, subreddit_about_promise }
 }
 

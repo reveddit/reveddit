@@ -178,9 +178,11 @@ const askSubredditAbout = (subreddit: string) => {
     getAuth()
       .then(auth => redditFetch(url, auth))
       .then(response => response.json())
-      // Reddit's answer to a refusal, or only its status: the extension passes
-      // on no more than that, except for a subreddit that is for members only
-      .catch(({ status, data }) => data || (status ? { error: status } : {}))
+      // What the extension passes on of a refusal: why Reddit refuses, or only
+      // the status
+      .catch(({ status, data }) =>
+        data ? { ...data, viaExtension: true } : status ? { error: status } : {}
+      )
       .then(results => {
         if (results.reason === 'quarantined') {
           throw results
