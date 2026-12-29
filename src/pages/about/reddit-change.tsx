@@ -149,19 +149,19 @@ const About_redditChange = () => (
       <ExtensionState />
     </div>
     <p>
-      It doesn't need this website for that. This website needs it: Reddit
-      refuses the requests that come from the site itself, so your own browser
-      makes them, signed in to Reddit as you.
+      The extension works without this site, but this site needs the extension.
+      Reddit refuses the site's own requests, so the extension makes them from
+      your browser, signed in to Reddit as you.
     </p>
 
     <h2>What works</h2>
     <ul>
       <li>
-        <b>Being told.</b> The extension watches your posts and comments, tells
-        you when one is removed, and keeps a history of the changes.
+        <b>Alerts.</b> The extension watches your posts and comments, tells you
+        when one is removed, and keeps a history of the changes.
       </li>
       <li>
-        <b>Your user page here.</b> It marks the ones the extension found.
+        <b>Your user page here.</b> It marks the removals the extension found.
       </li>
       <li>
         <b>Threads.</b> A thread's page shows where comments were removed.
@@ -217,8 +217,8 @@ const About_redditChange = () => (
 
     <h2>The post from September 2025</h2>
     <p>
-      I wrote this when Reddit made the first change. It is kept as it was, so
-      it describes the site at that time.
+      I wrote this post when Reddit made the first change. I've kept the post as
+      it was, so it describes the site at that time.
     </p>
     <div className="folds">
       <details>
