@@ -1,5 +1,6 @@
 import React from 'react'
 import { getTimeSpan, now } from 'utils'
+import { PublicLogKind } from 'api/common'
 import { Listing, itemIsRemoved } from 'data_processing/listing'
 import { useExtensionStatus } from 'api/reddit/extensionStatus'
 import {
@@ -49,30 +50,48 @@ const AnyThread = () => {
   )
 }
 
-const NoPublicLog = ({ subreddit, isElsewhere }) => (
+// Why this site has no log of a subreddit to list from
+const NO_LOG_TITLES: Record<Exclude<PublicLogKind, 'read'>, string> = {
+  none: "This subreddit doesn't publish what it removes",
+  elsewhere: "This site can't read this subreddit's log",
+  gone: "This subreddit's log is no longer public",
+}
+
+const WhyNoLog = ({ subreddit, kind }) => {
+  switch (kind) {
+    case 'elsewhere':
+      return (
+        <p>
+          Its moderators made their log public through{' '}
+          <NewWindowLink reddit="/user/modlogs/">u/modlogs</NewWindowLink>. This
+          site no longer gets an answer from there, so it can't list what they
+          removed.
+        </p>
+      )
+    case 'gone':
+      return (
+        <p>
+          The moderators of r/{subreddit} shared their log, so this site could
+          list what they removed. Reddit no longer shows that log.
+        </p>
+      )
+  }
+  return (
+    <p>
+      Some subreddits make their moderators' log public, and this site lists
+      what they removed. This one doesn't.
+    </p>
+  )
+}
+
+const NoPublicLog = ({ subreddit, kind }) => (
   <EmptyBox
     who={`r/${subreddit}`}
     icon="subreddit"
-    title={
-      isElsewhere
-        ? "This site can't read this subreddit's log"
-        : "This subreddit doesn't publish what it removes"
-    }
+    title={NO_LOG_TITLES[kind]}
     actions={<LookUp />}
   >
-    {isElsewhere ? (
-      <p>
-        Its moderators made their log public through{' '}
-        <NewWindowLink reddit="/user/modlogs/">u/modlogs</NewWindowLink>. This
-        site no longer gets an answer from there, so it can't list what they
-        removed.
-      </p>
-    ) : (
-      <p>
-        Some subreddits make their moderators' log public, and this site lists
-        what they removed. This one doesn't.
-      </p>
-    )}
+    <WhyNoLog subreddit={subreddit} kind={kind} />
     <p className="still-works">What still works here:</p>
     <p>
       <HistoryLink subreddit={subreddit}>
@@ -183,10 +202,7 @@ export const SubredditList = ({
     return publicLog === 'read' ? (
       <EmptyLog subreddit={subreddit} kind={kind} />
     ) : (
-      <NoPublicLog
-        subreddit={subreddit}
-        isElsewhere={publicLog === 'elsewhere'}
-      />
+      <NoPublicLog subreddit={subreddit} kind={publicLog || 'none'} />
     )
   }
 

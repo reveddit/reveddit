@@ -10,6 +10,7 @@ import { redditFetch } from './jsonp'
 import { bridgeFetch } from './bridge'
 import {
   mapRedditObj,
+  NO_LOG,
   subredditHasModlogs,
   U_PUBLICMODLOGS_CODE,
   fetchWithCache,
@@ -748,6 +749,14 @@ export const getAuthorInfoByName = ids => {
   )
 }
 
+// A list of a subreddit's log, or only the status Reddit refused it with
+const getLogListing = (url, auth) =>
+  redditFetch(url, auth)
+    .then(response =>
+      response.ok ? response.json() : { error: response.status }
+    )
+    .catch(({ status }) => (status ? { error: status } : {}))
+
 const getModlogsItems = async ({
   subreddit,
   itemType,
@@ -782,11 +791,15 @@ const getModlogsItems = async ({
   if (approved) {
     urls.push(baseUrl + approved + '&limit=50')
   }
-  const promises = urls.map(u => getJson(u, auth))
+  const promises = urls.map(u => getLogListing(u, auth))
   return Promise.all(promises).then(listings => {
     // few give access to their list of spam, the first of these
-    if (mustAnswer && !listings[1]?.data) {
-      throw new Error("Could not connect to Reddit: the moderators' log")
+    const [, log] = listings
+    if (mustAnswer && !log?.data) {
+      throw Object.assign(
+        new Error("Could not connect to Reddit: the moderators' log"),
+        log?.error === 404 && { reason: NO_LOG }
+      )
     }
     return postProcessModlogsListings(listings, link_id)
   })

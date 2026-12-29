@@ -141,6 +141,7 @@ export const reddit = (url, own, v = {}) => {
     return { status: 200, data: D.subAbout(m[1]) }
   }
   if ((m = p.match(/^\/r\/([^/]+)\/about\/(log|spam)$/))) {
+    if (m[1] === 'gonelogtest') return { status: 404, data: { message: 'Not Found', error: 404 } }
     // a community that publishes its log through u/publicmodlogs
     if (!['examplelogs', 'adultlogtest', 'closedlogtest'].includes(m[1]) || m[2] === 'spam' || !/^remove/.test(q.get('type') || '')) return { status: 200, data: D.listing('any', []) }
     const link = q.get('type') === 'removelink'
@@ -166,7 +167,7 @@ export const apiAnswer = (u, v = {}) => {
   const p = u.pathname.replace(/^\/(short|long)/, '')
   const now = D.nowUtc
   if (p.startsWith('/archive-times')) return { comment: 1781600000, submission: 1781600000, updated: 1781600000, last_checked: now - 60, beta_comment: 1781600000, created_utc_of_most_recent_overwrite: 1700000000 }
-  if (p.startsWith('/modlogs-subreddits')) return { examplelogs: { pml: true }, emptylogtest: { pml: true }, adultlogtest: { pml: true }, closedlogtest: { pml: true }, othermodlogs: { ml: true } }
+  if (p.startsWith('/modlogs-subreddits')) return { examplelogs: { pml: true }, emptylogtest: { pml: true }, adultlogtest: { pml: true }, closedlogtest: { pml: true }, gonelogtest: { pml: true }, othermodlogs: { ml: true } }
   if (p.startsWith('/moderators')) return { data: { children: [{ name: 'garden_mod_test' }, { name: 'AutoModerator' }] } }
   if (p.startsWith('/thread-comments')) return D.archivedThread()
   if (p.startsWith('/comments-by-id')) return {}

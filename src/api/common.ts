@@ -206,8 +206,12 @@ export const subredditHasModlogs = async (subreddit, type) => {
 }
 
 // How a subreddit publishes its moderators' log: where this site can read it,
-// through u/modlogs, whose site no longer answers, or not at all
-export type PublicLogKind = 'read' | 'elsewhere' | 'none'
+// through u/modlogs, whose site no longer answers, or not at all. Whether the
+// first kind is gone since, only Reddit's answer for the log says.
+export type PublicLogKind = 'read' | 'elsewhere' | 'none' | 'gone'
+
+// Why there is no log: Reddit says that it isn't there
+export const NO_LOG = 'no_log'
 
 // null: there is no list
 const getKindIn = (subreddits, subreddit): PublicLogKind | null => {

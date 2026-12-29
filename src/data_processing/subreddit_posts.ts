@@ -9,6 +9,7 @@ import { postIsDeleted } from 'utils'
 import { retrieveRedditPosts_and_combineWithPushshiftPosts } from 'data_processing/posts'
 import {
   copyModlogItemsToArchiveItems,
+  finishFromLog,
   lookUpSubreddit,
 } from 'data_processing/comments'
 import { getEntriesOfKind, getItemsFromLog } from 'data_processing/public_log'
@@ -62,17 +63,20 @@ export const getRevdditPostsBySubreddit = async (
     const modlogs_promises = await getModlogsPromises(subreddit, 'posts')
     await archive_times_promise
     const archiveTimes = global.getState().archiveTimes
-    return combinedGetPostsBySubredditOrDomain({
-      global,
-      subreddit,
-      n,
-      before,
-      before_id,
-      after,
-      subreddit_about_promise,
-      modlogs_promises,
-      archiveTimes,
-    }).then(global.returnSuccess)
+    return finishFromLog(
+      combinedGetPostsBySubredditOrDomain({
+        global,
+        subreddit,
+        n,
+        before,
+        before_id,
+        after,
+        subreddit_about_promise,
+        modlogs_promises,
+        archiveTimes,
+      }),
+      global
+    )
   }
 }
 

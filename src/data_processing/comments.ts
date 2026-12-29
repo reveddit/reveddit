@@ -9,6 +9,7 @@ import {
   getKeptLogKind,
   getModlogsPromises,
   getPublicLogKind,
+  NO_LOG,
 } from 'api/common'
 import { commentIsDeleted, commentIsRemoved, postIsDeleted } from 'utils'
 import {
@@ -551,6 +552,16 @@ export const lookUpSubreddit = async (subreddit, global) => {
   return { publicLog: await publicLog_promise, subreddit_about_promise }
 }
 
+// That the log isn't there is an answer too. Trying again wouldn't change it, so
+// the page doesn't offer that.
+export const finishFromLog = (items_promise, global) =>
+  items_promise.then(global.returnSuccess, error => {
+    if (error.reason !== NO_LOG) {
+      throw error
+    }
+    return global.returnSuccess({ publicLog: 'gone' })
+  })
+
 export const getRevdditCommentsBySubreddit = async (
   subreddit,
   global,
@@ -572,17 +583,20 @@ export const getRevdditCommentsBySubreddit = async (
   const modlogs_promises = await getModlogsPromises(subreddit, 'comments')
   await archive_times_promise
   const archiveTimes = global.getState().archiveTimes
-  return combinedGetCommentsBySubreddit({
-    global,
-    subreddit,
-    n,
-    before,
-    before_id,
-    after,
-    subreddit_about_promise,
-    modlogs_promises,
-    archiveTimes,
-  }).then(global.returnSuccess)
+  return finishFromLog(
+    combinedGetCommentsBySubreddit({
+      global,
+      subreddit,
+      n,
+      before,
+      before_id,
+      after,
+      subreddit_about_promise,
+      modlogs_promises,
+      archiveTimes,
+    }),
+    global
+  )
 }
 
 export const modlogSaysBotRemoved = (modlog, item) =>

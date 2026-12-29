@@ -149,6 +149,7 @@ const STEPS = [
     /278 comments.* of 82 comments were removed.*could load only 82 of the 278 comments/,
     LONG,
   ],
+  ["a subreddit whose log isn't there", v => v.go('/v/gonelogtest/'), /log is no longer public.*What still works here/, '/v/gonelogtest/'],
   ['a user', v => v.go('/y/sample_reader/'), /sample_reader/, '/y/sample_reader/'],
   ['F.A.Q. from the menu', ({ page }) => link(page, 'F.A.Q.').click(), /question/i, '/about/faq/'],
   ['Add-ons from the menu', ({ page }) => link(page, 'Add-ons').click(), /extension/i, '/add-ons/'],
