@@ -110,7 +110,9 @@ export const getLoadProblem = (error): LoadProblem => {
   // what Reddit answered (jsonp.ts), or what the page found out from it
   const given = error?.data?.reason || error?.reason
   const message = String(error?.message || given || error || '')
-  const [reason] =
+  // a 403 for a reason without words of its own here, such as gold_only
+  const isRefused = given && (error.status || error.error) === 403
+  const [reason = isRefused ? 'forbidden' : undefined] =
     String(given || message).match(
       /\b(private|banned|quarantined|forbidden|no_subreddit|no_thread)\b/
     ) || []
