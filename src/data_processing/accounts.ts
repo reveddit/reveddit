@@ -23,7 +23,8 @@ export const markModsAndAdmins = global => {
 // it
 export const takeAccountFromPage = async global => {
   const { items, user_about, authors, author_fullnames } = global.getState()
-  const { name, created_utc, link_karma = 0, comment_karma = 0 } = user_about
+  // a page of Reddit's that the extension read may lack the karma
+  const { name, created_utc, link_karma, comment_karma } = user_about
   const { author_fullname = '' } =
     items.find(item => item.author_fullname && item.author === name) || {}
   if (!created_utc || !author_fullname || author_fullnames[author_fullname]) {
@@ -34,7 +35,7 @@ export const takeAccountFromPage = async global => {
     created_utc,
     link_karma,
     comment_karma,
-    combined_karma: link_karma + comment_karma,
+    combined_karma: (link_karma || 0) + (comment_karma || 0),
   }
   return global.setState({
     authors: { ...authors, [name]: { ...authors[name], ...account } },
