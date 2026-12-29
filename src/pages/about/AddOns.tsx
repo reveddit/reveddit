@@ -10,6 +10,7 @@ import {
 } from 'components/ui/Extensions'
 import { CopyButton, NewWindowLink } from 'components/ui/Links'
 import { AppIcon } from 'components/ui/Logo'
+import { WhyButton } from 'components/WhyExtension'
 import { Article } from 'pages/about/parts'
 import { ext_urls } from 'utils'
 
@@ -101,6 +102,7 @@ const AddOns = () => (
         <Notification />
         <div className="state-row">
           <InstallLinks />
+          <WhyButton />
         </div>
         <p>
           <CopyButton path="/add-ons/direct/">Copy a link to share</CopyButton>{' '}

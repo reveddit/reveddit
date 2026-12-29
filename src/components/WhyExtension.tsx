@@ -2,6 +2,7 @@ import React, { useId } from 'react'
 import { Link } from 'react-router-dom'
 import { Icon, SHAPES } from 'components/ui/Icon'
 import { AppIcon } from 'components/ui/Logo'
+import { HelpButton } from 'components/ui/Modals'
 
 export const FULL_STORY_PATH = '/about/reddit-change/'
 
@@ -154,6 +155,13 @@ export const WhyExtension = () => (
     <h2>{WHY_TITLE}</h2>
     <WhyText />
   </>
+)
+
+// Beside the button that adds it, where the line above the header isn't shown
+export const WhyButton = () => (
+  <HelpButton title={WHY_TITLE} content={<WhyText />}>
+    {WHY_TITLE}
+  </HelpButton>
 )
 
 // The same, for whoever has it

@@ -6,7 +6,10 @@ import ModalContext from 'contexts/modal'
 import { useIsMobile } from 'hooks/mobile'
 import { useExtensionVersion, isStuckVersion } from 'hooks/useExtensionVersion'
 import { useExtensionUpdate } from 'hooks/useExtensionUpdate'
-import { useExtensionStatus } from 'api/reddit/extensionStatus'
+import {
+  ShownExtensionStatus,
+  useExtensionStatus,
+} from 'api/reddit/extensionStatus'
 import {
   BRIDGE_UNSUPPORTED_CONTEXT,
   getKeyTrouble,
@@ -222,8 +225,13 @@ const NewsLine = () => (
 )
 
 // The line above the header. Nothing while all is well: the header says that
-// the extension runs.
-export const Strip = () => {
+// the extension runs. Nothing either in a state the page itself speaks of, or
+// the same button would be there twice.
+export const Strip = ({
+  ownStates = [],
+}: {
+  ownStates?: ShownExtensionStatus[]
+}) => {
   const extension = useExtensionStatus()
   const bridge = useTransportStatus('bridge')
   const version = useExtensionVersion()
@@ -240,7 +248,7 @@ export const Strip = () => {
     return bridge === BRIDGE_UNSUPPORTED_CONTEXT ? <WindowLine /> : null
   }
   // The page itself says so then
-  if (loadProblem?.isConnection) {
+  if (loadProblem?.isConnection || ownStates.includes(extension)) {
     return null
   }
   return extension === 'not-running' ? <OffLine /> : <NewsLine />

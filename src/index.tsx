@@ -244,6 +244,7 @@ const App = () => (
                   component={About}
                   title="Reveddit"
                   hasOwnFooter
+                  ownStates={['absent', 'not-running']}
                 />
               }
             />
@@ -323,7 +324,13 @@ const App = () => (
             />
             <Route
               path="/add-ons/*"
-              element={<DefaultLayout component={AddOns} title="Add-ons" />}
+              element={
+                <DefaultLayout
+                  component={AddOns}
+                  title="Add-ons"
+                  ownStates={['absent']}
+                />
+              }
             />
             <Route
               path="/info/*"

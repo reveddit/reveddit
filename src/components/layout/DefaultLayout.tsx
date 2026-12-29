@@ -35,6 +35,8 @@ const DefaultLayout = ({
   component: Component,
   title = '',
   hasOwnFooter = false,
+  // the states of the extension that the page itself speaks of
+  ownStates = undefined,
   ...props
 }: any) => {
   const params = useParams()
@@ -102,7 +104,7 @@ const DefaultLayout = ({
   return (
     <PageTypeProvider value={props.page_type}>
       <ModalProvider value={{ openModal, closeModal }}>
-        <Strip />
+        <Strip ownStates={ownStates} />
         <Header />
         <main className="main">
           <ErrorBoundary resetKey={location.pathname}>
