@@ -3259,9 +3259,9 @@ __metadata:
   linkType: hard
 
 "electron-to-chromium@npm:^1.5.513":
-  version: 1.5.513
-  resolution: "electron-to-chromium@npm:1.5.513"
-  checksum: 10/764e7fbb8aaf508b180e235c93b3586a21bc3392d341af73298028d53127763a0ff6d1db085d538654bfd12ea6dcf7c54290955e11b7f1afb44dc94142b9e898
+  version: 1.5.514
+  resolution: "electron-to-chromium@npm:1.5.514"
+  checksum: 10/a693775480a90fa5099cf2ad9791e60e57a39b859b7945306a9d80e02a3280664e1081dbf27de6814220df750dbb2d3d70696659b71f5ac7d1baeddf4dd669e4
   languageName: node
   linkType: hard
 
@@ -4204,9 +4204,9 @@ __metadata:
   linkType: hard
 
 "hookified@npm:^3.0.4, hookified@npm:^3.1.0, hookified@npm:^3.3.0":
-  version: 3.3.0
-  resolution: "hookified@npm:3.3.0"
-  checksum: 10/f5811084b39a9443883315c00d3459018b7073836822fca213e148a197592fb644f1b9f24d6b79db4d61ffcac9f42613771bfe0229684c7849117933598342d3
+  version: 3.3.1
+  resolution: "hookified@npm:3.3.1"
+  checksum: 10/0e0dc26541cbd43f6ced6746fe455b56435580421ccb5adfd66efd0ab086a33cb4454a6ecbb569d06eb3b390be7d03fede96178e4a581c703343d43d5480a0c3
   languageName: node
   linkType: hard
 
