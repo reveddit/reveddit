@@ -27,6 +27,22 @@ interface Zoom {
 // What a mouse does on its way is no click
 const MIN_DRAG = 4
 
+// Someone who clicks or taps twice in this time wants it once
+const DOUBLE_CLICK_MS = 400
+
+// Two fingers make the whole page larger, on a phone and on a trackpad
+const useIsPinched = () => {
+  const [isPinched, setIsPinched] = useState(false)
+  useEffect(() => {
+    const { visualViewport } = window
+    const look = () => setIsPinched(visualViewport?.scale > 1.01)
+    look()
+    visualViewport?.addEventListener('resize', look)
+    return () => visualViewport?.removeEventListener('resize', look)
+  }, [])
+  return isPinched
+}
+
 const Slide = ({
   picture,
   alt,
@@ -36,6 +52,7 @@ const Slide = ({
   canZoom,
   zoom,
   zoomedWidth,
+  isPinched,
   onClickPicture,
   close,
   stageRef,
@@ -50,6 +67,7 @@ const Slide = ({
   canZoom: boolean
   zoom: Zoom | null
   zoomedWidth: number
+  isPinched: boolean
   onClickPicture: (zoom: Zoom) => void
   close: () => void
   stageRef: React.RefObject<HTMLDivElement>
@@ -62,14 +80,16 @@ const Slide = ({
   const [broken, setBroken] = useState('')
   const { width, height, sizes, gif, caption } = picture
   const whole = getWholeSizes(picture)
+  // On an iPhone, window.innerWidth gets smaller as two fingers enlarge the page
+  const { clientWidth, clientHeight } = document.documentElement
   const fitWidth = getFitWidth(picture, {
-    width: window.innerWidth,
-    height: window.innerHeight,
+    width: clientWidth,
+    height: clientHeight,
   })
   const { src } =
     gif && isCurrent
       ? { src: gif }
-      : zoom
+      : zoom || isPinched
         ? sizes.at(-1)
         : chooseSize(whole, getPixels(fitWidth))
   // until that is there
@@ -184,6 +204,8 @@ const Pictures = ({
   const slides = useRef<HTMLDivElement>(null)
   const stage = useRef<HTMLDivElement>(null)
   const slidesWidth = useRef(0)
+  const isPinched = useIsPinched()
+  const toggledAt = useRef(-Infinity)
   // a phone has room for the icons only
   const forWords = useIsMobile() ? 'hide-element' : ''
   const picture = pictures[index]
@@ -232,7 +254,12 @@ const Pictures = ({
     }
   }
 
-  const toggleZoom = (at: Zoom) => setZoom(zoom || !canZoom ? null : at)
+  const toggleZoom = (at: Zoom) => {
+    const now = performance.now()
+    if (now - toggledAt.current < DOUBLE_CLICK_MS) return
+    toggledAt.current = now
+    setZoom(zoom || !canZoom ? null : at)
+  }
 
   // What is tall is read from its top on
   const zoomFromBar = () => {
@@ -295,7 +322,12 @@ const Pictures = ({
         </button>
       </div>
       {/* the arrow keys work everywhere, so Tab has no need to stop here */}
-      <div className="slides" ref={slides} tabIndex={-1} onScroll={onScroll}>
+      <div
+        className={`slides ${isPinched ? 'pinched' : ''}`}
+        ref={slides}
+        tabIndex={-1}
+        onScroll={onScroll}
+      >
         {pictures.map((picture, i) => (
           <Slide
             key={i}
@@ -307,6 +339,7 @@ const Pictures = ({
             canZoom={canZoom}
             zoom={i === index ? zoom : null}
             zoomedWidth={zoomedWidth}
+            isPinched={i === index && isPinched}
             onClickPicture={toggleZoom}
             close={close}
             stageRef={stage}

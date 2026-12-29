@@ -114,6 +114,10 @@ button.post-picture
   flex-direction: column
   color: var(--text-primary)
   outline: 0
+  // An iPhone would enlarge the page at a double tap, also on the arrows. What
+  // scrolls needs the rule again.
+  &, > .slides, .stage, .caption
+    touch-action: manipulation
   > .bar
     display: flex
     align-items: center
@@ -136,6 +140,12 @@ button.post-picture
     scrollbar-width: none
     &::-webkit-scrollbar
       display: none
+    // After two fingers made the page larger, one finger moves around in it
+    // and not on to the next picture
+    &.pinched
+      overflow: hidden
+      &, .stage
+        overscroll-behavior: auto
   .slide
     flex: 0 0 100%
     min-width: 0
@@ -169,6 +179,8 @@ button.post-picture
   .whole
     flex: none
     margin: auto
+    // Safari knows cqw and cqh from 16 on
+    width: min(calc(var(--width) * 1px), 78vw, calc(60vh * var(--ratio)))
     width: min(calc(var(--width) * 1px), 100cqw, calc(100cqh * var(--ratio)))
     aspect-ratio: var(--ratio)
     background: 0 0 / 100% 100% no-repeat
