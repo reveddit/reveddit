@@ -67,10 +67,11 @@ const draw = (items, whosePage) => {
 describe("a page of one's own account", () => {
   const UNKNOWN = { own: 'unknown' }
 
-  // As in a Firefox private window that is signed in to a second account
+  // As in a Firefox private window that is signed in to a second account, or that
+  // shows an older part of the list
   it('says that nothing is known of its comments where the extension confirmed none', () => {
     expect(draw([item('t1_a', UNSURE), item('t1_b', UNSURE)], UNKNOWN)).toBe(
-      "[2 comments]The extension hasn't checked this account lately, so it can't tell which of these comments were removed."
+      "[2 comments]The extension hasn't checked these comments lately, so it can't tell which of them were removed."
     )
   })
 

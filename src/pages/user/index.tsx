@@ -82,8 +82,10 @@ const isUnchecked = ({ items, whosePage }) =>
   !items.some(item => isComment(item) && item.removed && !item.removedby_evil)
 
 // It doesn't check an account that only this window is signed in to, such as a
-// second one in a Firefox private window, nor say that this is its owner's page.
-// Its marks do: it puts them on the owner's items alone, and here on every one.
+// second one in a Firefox private window, nor the older part of any account's
+// list. A private window isn't told either that this is its owner's page. The
+// extension's marks do tell: they're on the owner's items alone, and here on
+// every one.
 const isNeverChecked = (comments, { whosePage }) =>
   whosePage.own === 'unknown' &&
   comments.length > 0 &&
@@ -285,8 +287,8 @@ const User = ({
       )}
       {neverChecked && !show && (
         <Line>
-          The extension hasn't checked this account lately, so it can't tell
-          which of these comments were removed.
+          The extension hasn't checked these comments lately, so it can't tell
+          which of them were removed.
         </Line>
       )}
       {!show && (
