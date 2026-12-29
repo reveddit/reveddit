@@ -333,6 +333,9 @@ p.no-words
   // or as the two lines the words take there next to it
   .headline .loading.rest.has-button
     min-height: 52px
+    // which are one line where there is room for it
+    @media (min-width: 520px)
+      min-height: 40px
   .thread-tools
     display: block
   .reply
