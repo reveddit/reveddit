@@ -24,7 +24,7 @@
   "store_versions": {
     "chrome": "0.0.6.8",
     "edge": "0.0.6.7",
-    "firefox": "0.0.6.9"
+    "firefox": "0.0.6.10"
   },
   "options": {
     "mechanisms": {
