@@ -236,6 +236,8 @@ export const getPostWithComments = ({
       const comments = {},
         moreComments = {},
         moreCommentIDs = {}
+      // how many comments Reddit says it left out
+      let numLeftOut = 0
       let oldestComment: any = {}
       items.forEach(item => {
         const itemData = item.data
@@ -247,6 +249,7 @@ export const getPostWithComments = ({
           // NOTE: This object is also used to make "continue this thread" links, per reddit.com/54qknz
           //       Those instances have itemData.count == 0
           moreComments[itemData.parent_id] = true
+          numLeftOut += itemData.count || 0
           item?.data?.children?.forEach(id => (moreCommentIDs[id] = 1))
         }
       })
@@ -255,6 +258,7 @@ export const getPostWithComments = ({
         comments,
         moreComments,
         moreCommentIDs,
+        numLeftOut,
         oldestComment,
         //newestComment, // not currently used
       }

@@ -57,6 +57,13 @@ export const getKeyTrouble = (
   return /^HTTP 5|^network error$/.test(outcome) ? 'no_answer' : ''
 }
 
+// What came of a click that asked Reddit for more
+export const getWhatFailed = () =>
+  /budget_exhausted|rate_limited/.test(status.bridge) ||
+  getKeyTrouble() === 'too_many'
+    ? 'That is as much as Reddit answers for now. Wait a few minutes. '
+    : "Reddit didn't answer. "
+
 const capitalized = (words: string) => words[0].toUpperCase() + words.slice(1)
 
 // For error UIs. The caller passes API-key state to avoid an import cycle with

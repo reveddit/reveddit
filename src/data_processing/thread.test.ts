@@ -270,6 +270,133 @@ describe('a thread, while the check for bots runs', () => {
   })
 })
 
+describe('more of a long thread, for whoever asks', () => {
+  const post = makePost({ num_comments: 278 })
+  const gives = (comments: any[], numLeftOut: number) => async () => ({
+    ...answer(comments, post),
+    numLeftOut,
+  })
+  const getIDs = ({ items }) => items.map(({ id }) => id).sort()
+
+  // Opens a thread and lets it load, as its page does
+  const openLoaded = async (options = {}) => {
+    const opened = await open(options)
+    opened.endCheck.resolve('a-token')
+    const [, values] = await opened.loaded
+    const { state } = opened
+    Object.assign(state, values)
+    const { loadMoreComments } = await import('./thread')
+    const global = {
+      getState: () => state,
+      setState: async values => Object.assign(state, values),
+    }
+    return { state, askForMore: () => loadMoreComments(global) }
+  }
+
+  it('comes with one request, among the comments that are here', async () => {
+    reddit.threads = [
+      gives([makeComment('a'), makeComment('b', REMOVED)], 88),
+      gives(
+        [
+          makeComment('a'),
+          makeComment('reply', { parent_id: 't1_a' }),
+          makeComment('b', REMOVED),
+          makeComment('c', REMOVED),
+          makeComment('mod', { author: 'mod', distinguished: 'moderator' }),
+        ],
+        0
+      ),
+    ]
+    archive.comments = { b: makeComment('b', { body: 'archived words' }) }
+    const { state, askForMore } = await openLoaded()
+    expect(getIDs(state as any)).toEqual(['a', 'b'])
+    expect(state.numLeftOut).toBe(88)
+    expect(reddit.asked).toHaveLength(1)
+
+    await askForMore()
+    expect(reddit.asked).toHaveLength(2)
+    expect(reddit.asked[1]).toEqual({ threadID: 'p1', limit: 500, sort: 'top' })
+    expect(archive.asked).toHaveLength(1)
+    expect(getIDs(state as any)).toEqual(['a', 'b', 'c', 'mod', 'reply'])
+    expect(state.itemsLookup.b.body).toBe('archived words')
+    expect(state.itemsLookup.c.removed).toBe(true)
+    expect(state.moderators.sub).toEqual({ mod: true })
+    const [a] = state.commentTree.filter(({ id }) => id === 'a')
+    expect(a.replies.map(({ id }) => id)).toEqual(['reply'])
+    expect(state.numLeftOut).toBe(0)
+  })
+
+  it('is asked for in another order each time', async () => {
+    const ids = ['a', 'b', 'c', 'd', 'e']
+    reddit.threads = ids.map(id => gives([makeComment(id)], 88))
+    const { state, askForMore } = await openLoaded()
+    while (state.sortsForMore.length) {
+      await askForMore()
+    }
+    expect(reddit.asked.slice(1).map(({ sort }) => sort)).toEqual([
+      'top',
+      'new',
+      'old',
+      'controversial',
+    ])
+    expect(getIDs(state as any)).toEqual(ids)
+  })
+
+  it('is asked for in the next order at once when all of it is here', async () => {
+    reddit.threads = [
+      gives([makeComment('a')], 88),
+      gives([makeComment('a')], 88),
+      gives([makeComment('a'), makeComment('b')], 88),
+    ]
+    const { state, askForMore } = await openLoaded()
+    await askForMore()
+    expect(reddit.asked.slice(1).map(({ sort }) => sort)).toEqual([
+      'top',
+      'new',
+    ])
+    expect(getIDs(state as any)).toEqual(['a', 'b'])
+    expect(state.sortsForMore).toEqual(['old', 'controversial'])
+  })
+
+  it('can be asked for again after Reddit gave no answer', async () => {
+    reddit.threads = [
+      gives([makeComment('a')], 88),
+      () => Promise.reject(new Error('busy')),
+      gives([makeComment('b')], 0),
+    ]
+    const { state, askForMore } = await openLoaded()
+    await expect(askForMore()).rejects.toThrow('busy')
+    expect(getIDs(state as any)).toEqual(['a'])
+    await askForMore()
+    expect(reddit.asked.map(({ sort }) => sort)).toEqual(['top', 'top', 'top'])
+    expect(getIDs(state as any)).toEqual(['a', 'b'])
+  })
+
+  it('tells of a comment that only its author’s page had', async () => {
+    reddit.threads = [
+      gives([makeComment('a')], 88),
+      gives([makeComment('a'), makeComment('mine')], 0),
+    ]
+    reddit.userPage = [makeComment('mine')]
+    const { state, askForMore } = await openLoaded({
+      add_user: 'someone..c.new..',
+    })
+    expect(state.itemsLookup.mine.is_unconfirmed).toBe(true)
+    await askForMore()
+    expect(state.itemsLookup.mine.is_unconfirmed).toBeUndefined()
+    expect(state.itemsLookup.mine.also_in_add_user).toBe(true)
+    expect(getIDs(state as any)).toEqual(['a', 'mine'])
+  })
+
+  it('is all of it after a link to a comment that is gone', async () => {
+    window.location.pathname = ADDRESS + 'gone/'
+    reddit.threads = [gives([], 0)]
+    const { state } = await openLoaded({ commentID: 'gone' })
+    expect(state.initialFocusCommentID).toBeUndefined()
+    expect(state.numLeftOut).toBe(278)
+  })
+})
+
 describe('the address, once the archived comments are there', () => {
   it('loses a comment that is not in the thread', async () => {
     window.location.pathname = ADDRESS + 'gone/'

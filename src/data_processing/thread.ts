@@ -2,6 +2,7 @@ import {
   combinePushshiftAndRedditComments,
   copyModlogItemsToArchiveItems,
 } from 'data_processing/comments'
+import { markModsAndAdmins } from 'data_processing/accounts'
 import { combineRedditAndPushshiftPost } from 'data_processing/posts'
 import {
   getPost as getPushshiftPost,
@@ -48,6 +49,10 @@ import {
 
 const NumAddUserItemsToLoadAtFirst = 10
 const numCommentsWithPost = 200 // lower threshold returns more "more" comment IDs. unclear why
+// What else to ask Reddit for in a long thread, once someone wants more of it.
+// Each answer has up to 500 comments, and about half of those are new.
+const SORTS_FOR_MORE = ['top', 'new', 'old', 'controversial']
+const MAX_COMMENTS_PER_ANSWER = 500
 const NumPushshiftResultsConsideredAsFull = PUSHSHIFT_MAX_COUNT_PER_QUERY * 0.8
 const archiveError = false
 
@@ -268,6 +273,7 @@ export const getRevdditThreadItems = async (
       moreComments,
       oldestComment,
       moreCommentIDs,
+      numLeftOut,
     }) => {
       // No token: moderators/ is not Turnstile-gated (the page's one token
       // is single-use and belongs to thread-comments/ below).
@@ -400,6 +406,8 @@ export const getRevdditThreadItems = async (
           itemsLookup: combinedComments,
           commentTree,
           initialFocusCommentID: commentID,
+          numLeftOut,
+          sortsForMore: SORTS_FOR_MORE,
           quarantined,
         })
         .then(() => {
@@ -440,6 +448,7 @@ export const getRevdditThreadItems = async (
         modlogs_posts_promise,
         user_comments,
         isRefused,
+        numLeftOut,
       }
     },
     nameReason
@@ -488,7 +497,7 @@ export const getRevdditThreadItems = async (
     user_comments,
     isRefused: wasRefusedAtFirst,
   } = await reddit_pwc_promise
-  let { root_comment_id } = await reddit_pwc_promise
+  let { root_comment_id, numLeftOut } = await reddit_pwc_promise
   const redditCommentsResults = await Promise.all(reddit_comments_promises)
   const redditComments = {},
     moreComments = {},
@@ -627,6 +636,10 @@ export const getRevdditThreadItems = async (
 
   const add_user_promises_forURL = []
   if (!focusComment_pushshift && !focusComment_reddit) {
+    if (commentID) {
+      // Reddit was only asked for that one
+      numLeftOut = reddit_post.num_comments
+    }
     commentID = undefined
     root_comment_id = undefined
     resetPath()
@@ -669,6 +682,7 @@ export const getRevdditThreadItems = async (
     itemsLookup: early_combinedComments,
     commentTree: early_commentTree,
     initialFocusCommentID: commentID,
+    numLeftOut,
     ps_after: new_ps_after,
   })
   jumpToLinked()
@@ -880,6 +894,48 @@ export const getRevdditThreadItems = async (
   } else {
     return global.returnError(stateObj)
   }
+}
+
+// More of a long thread than came with the page, for one request. If all of
+// that is here already, it asks in the next order too.
+export const loadMoreComments = async global => {
+  const { threadPost, sortsForMore } = global.getState()
+  const [sort, ...otherSorts] = sortsForMore
+  const { comments, numLeftOut } = await getRedditPostWithComments({
+    threadID: threadPost.id,
+    limit: MAX_COMMENTS_PER_ANSWER,
+    sort,
+  })
+  // what the page has by now, with the words found meanwhile
+  const { items: itemsBefore, itemsLookup } = global.getState()
+  const others = (Object.entries(comments) as [string, any][]).filter(
+    ([id]) => !itemsLookup[id] || itemsLookup[id].is_unconfirmed
+  )
+  const newComments = combinePushshiftAndRedditComments(
+    {},
+    Object.fromEntries(others),
+    false,
+    threadPost
+  )
+  // those that only their authors' pages had until now
+  addUserComments(
+    others.flatMap(([id]) => itemsLookup[id] || []),
+    newComments
+  )
+  const allComments = { ...itemsLookup, ...newComments }
+  const commentTree = createCommentTree(threadPost.id, undefined, allComments)
+  const items = getItemsInTree(commentTree)
+  await global.setState({
+    items,
+    itemsLookup: allComments,
+    commentTree,
+    numLeftOut,
+    sortsForMore: otherSorts,
+  })
+  if (items.length === itemsBefore.length && numLeftOut && otherSorts.length) {
+    return loadMoreComments(global)
+  }
+  return markModsAndAdmins(global)
 }
 
 // A page opened from a comment's link has a tree that starts there, or a few

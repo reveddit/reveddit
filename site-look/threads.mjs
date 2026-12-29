@@ -80,6 +80,14 @@ const bigRows = Array.from({ length: 260 }, (_, i) => {
 })
 add('1zbig', 'big', { title: 'Weekly questions thread', num_comments: 640 }, bigRows, { more: Array.from({ length: 380 }, (_, i) => 'zbigm' + (i + 100)) })
 
+// Reddit counts 278 comments here and lists 82: the first 42 in an answer of up
+// to 200, and all of them in a bigger one
+const longRows = Array.from({ length: 82 }, (_, i) => {
+  const key = 'l' + (i + 100)
+  return [key, i % 3 ? 'l' + (i + 100 - (i % 3)) : '', { author: ['potting_shed_test', 'rainwater_example', 'allotment_test'][i % 3], score: 200 - i, body: `${W.label} (${i})`, ...(i % 7 === 6 ? GONE : {}) }]
+})
+add('1zlong', 'long', { title: 'Town council bans hosepipes on balconies', num_comments: 278, link_flair_text: 'News' }, longRows, { numAtFirst: 42 })
+
 add('1zempty', 'empty', { title: 'Nobody has said anything yet' })
 add('1zghost', 'ghosts', { title: 'Five comments that Reddit keeps to itself', num_comments: 5 })
 add('1zone', 'one', { title: 'One comment only' }, [['a', '', { body: W.label }]])
@@ -123,8 +131,11 @@ export const threadAnswer = (path, q) => {
   }
   if (!thread) return null
   const want = q.get('comment')
-  const comments = want ? part(thread.comments, want, +(q.get('context') || 0)) : thread.comments
+  const all = want ? part(thread.comments, want, +(q.get('context') || 0)) : thread.comments
+  const comments = +(q.get('limit') || 200) > 200 ? all : all.slice(0, thread.numAtFirst)
   const answer = D.listing('t1', comments)
+  const others = all.slice(comments.length).filter(c => c.parent_id === thread.post.name)
+  if (others.length) answer.data.children.push({ kind: 'more', data: { count: all.length - comments.length, name: others[0].name, id: others[0].id, parent_id: thread.post.name, depth: 0, children: others.map(c => c.id) } })
   if (thread.more.length && !want) answer.data.children.push({ kind: 'more', data: { count: thread.more.length, name: 't1_' + thread.more[0], id: thread.more[0], parent_id: thread.post.name, depth: 0, children: thread.more } })
   return { status: 200, data: [D.listing('t3', [thread.post]), answer] }
 }

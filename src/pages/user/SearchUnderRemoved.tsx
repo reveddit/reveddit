@@ -1,16 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { endBridgePause } from 'api/reddit/bridge'
-import { getTransportStatus } from 'api/reddit/status'
+import { getWhatFailed } from 'api/reddit/status'
 import {
   REPLIES_PER_SEARCH,
   findRemovedParents,
   getUncheckedReplies,
 } from 'data_processing/removed_parents'
-
-const getWhatFailed = () =>
-  /budget_exhausted|rate_limited/.test(getTransportStatus('bridge'))
-    ? 'That is as much as Reddit answers for now. Wait a few minutes. '
-    : "Reddit didn't answer. "
 
 // A reply is hard to find once the comment above it is removed, and nobody
 // tells its author. Finding out takes one request per reply, so it starts with

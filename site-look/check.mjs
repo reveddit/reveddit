@@ -105,6 +105,7 @@ const copyBuild = async from => {
 const SUB = 'examplegarden'
 const THREAD = `/v/${SUB}/comments/1zz2s/my_first_tomatoes_any_advice/`
 const PICTURES = `/v/${SUB}/comments/1zpics/pictures/`
+const LONG = `/v/${SUB}/comments/1zlong/long/`
 const link = (page, name) => page.getByRole('link', { name }).first()
 
 // [what it is, how to do it, what the page has to show, the address it ends at]
@@ -132,6 +133,15 @@ const STEPS = [
     },
     /2 of 4/,
     PICTURES,
+  ],
+  [
+    'a long thread, and more of it',
+    async v => {
+      await v.go(LONG)
+      await v.page.getByRole('button', { name: 'Ask Reddit for more' }).click()
+    },
+    /278 comments.* of 82 comments were removed.*could load only 82 of the 278 comments/,
+    LONG,
   ],
   ['a user', v => v.go('/y/sample_reader/'), /sample_reader/, '/y/sample_reader/'],
   ['F.A.Q. from the menu', ({ page }) => link(page, 'F.A.Q.').click(), /question/i, '/about/faq/'],

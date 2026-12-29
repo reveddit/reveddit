@@ -45,11 +45,20 @@ const Labels = ({ post }) =>
     </div>
   )
 
+// A line that breaks here does so after a dot, not before it
 const Numbers = ({ post }) => (
   <>
     {Number.isFinite(post.score) && (
       <>
-        <Points score={post.score} /> ·{' '}
+        <Points score={post.score} />
+        {'\u00a0· '}
+      </>
+    )}
+    {post.num_comments > 0 && (
+      <>
+        {post.num_comments.toLocaleString('en-US')}
+        {post.num_comments === 1 ? '\u00a0comment' : '\u00a0comments'}
+        {'\u00a0· '}
       </>
     )}
     <Time {...post} />

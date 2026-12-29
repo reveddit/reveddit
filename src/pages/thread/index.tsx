@@ -18,8 +18,10 @@ import KeepPlace from 'components/thread/KeepPlace'
 import { useJumpToLinked } from 'components/thread/commentLinks'
 import ThreadHeadline, { useThreadPath } from 'components/thread/ThreadHeadline'
 import ThreadPost from 'components/thread/ThreadPost'
-import { Icon, IconName } from 'components/ui/Icon'
+import { Icon } from 'components/ui/Icon'
 import { NewWindowLink } from 'components/ui/Links'
+import IncompleteNote, { useMoreComments } from './IncompleteNote'
+import Note from './Note'
 
 // ---- nothing to show ----
 
@@ -92,19 +94,6 @@ const LoadProblem = ({ subreddit }) => {
 
 // ---- what to know about the comments below ----
 
-const Note = ({
-  icon,
-  children,
-}: {
-  icon: IconName
-  children: React.ReactNode
-}) => (
-  <div className="note-line">
-    <Icon name={icon} small />
-    <span>{children}</span>
-  </div>
-)
-
 // The address names a comment that Reddit didn't send
 const useIsLinkedCommentGone = () => {
   const { commentID } = useParams()
@@ -122,7 +111,7 @@ const LinkedCommentGone = () => {
       {initialFocusCommentID ? (
         <a href={path}>Show the whole thread</a>
       ) : (
-        'This is the whole thread.'
+        'Here is its thread.'
       )}
     </Note>
   ) : null
@@ -140,26 +129,6 @@ const FlatNote = () => {
       >
         Show them under their parent
       </button>
-    </Note>
-  )
-}
-
-const IncompleteNote = () => {
-  const { items, threadPost, numCommentsNotLoaded, initialFocusCommentID } =
-    useGlobalStore().state
-  if (!numCommentsNotLoaded) {
-    return null
-  }
-  const { num_comments, permalink } = threadPost
-  const hasNumbers = !initialFocusCommentID && num_comments > items.length
-  return (
-    <Note icon="info">
-      Reddit gave this page only{' '}
-      {hasNumbers
-        ? `${items.length.toLocaleString('en-US')} of the ${num_comments.toLocaleString('en-US')} comments`
-        : 'some of the comments'}
-      , so more may have been removed.{' '}
-      <NewWindowLink reddit={permalink}>See the others on Reddit</NewWindowLink>
     </Note>
   )
 }
@@ -235,7 +204,7 @@ const LoadingHeadline = () => {
 
 // While the rest of the thread loads, people read what is here. So the comments
 // stay the same ones, and what stands above them has its place from the start.
-const Comments = ({ filters, isLoading }) => {
+const Comments = ({ filters, isLoading, more }) => {
   const { items } = useGlobalStore().state
   const isMobile = useIsMobile()
   if (!items.length) {
@@ -268,7 +237,7 @@ const Comments = ({ filters, isLoading }) => {
       <SavedFiltersLine />
       {!isLoading && <LinkedCommentGone />}
       <FlatNote />
-      <IncompleteNote />
+      <IncompleteNote more={more} isLoading={isLoading} />
       <StoppedNote />
       <CommentSection />
     </>
@@ -289,6 +258,7 @@ const Thread = withFetch(({ filters }) => {
     }
   }, [isThere, loading])
   const ownWords = useOwnWords(state)
+  const more = useMoreComments()
   // the store hands out a new state for every change
   const view = useMemo(
     () => getThreadView(state, commentID, ownWords),
@@ -304,11 +274,15 @@ const Thread = withFetch(({ filters }) => {
   }
   return (
     <ThreadViewProvider value={view}>
-      <KeepPlace isLoading={loading}>
+      <KeepPlace isLoading={loading || more.isAsking}>
         <ThreadPost
           post={withOwnWords(threadPost, ownWords[threadPost.name])}
         />
-        <Comments filters={filters} isLoading={loading && !hasLoaded} />
+        <Comments
+          filters={filters}
+          isLoading={loading && !hasLoaded}
+          more={more}
+        />
       </KeepPlace>
     </ThreadViewProvider>
   )
