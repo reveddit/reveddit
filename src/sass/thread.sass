@@ -2,9 +2,28 @@
 // each inside the one it replies to
 
 // ---- the post ----
+// Its picture stands at the left, and all the words beside it
 .thread-post
   position: relative
   margin-bottom: 18px
+  display: grid
+  grid-template-columns: auto minmax(0, 1fr)
+  // the last row takes what a high picture leaves
+  grid-template-rows: auto auto auto auto 1fr
+  grid-template-areas: 'labels labels' 'pinned pinned' 'side title' 'side meta' 'side below'
+  > .top
+    grid-area: labels
+  > .pinned-line
+    grid-area: pinned
+  > h1
+    grid-area: title
+  > .meta
+    grid-area: meta
+  > .below
+    grid-area: below
+  > .thumbnail, > .one-picture
+    grid-area: side
+    margin: 4px 16px 6px 0
   h1
     font-size: 22px
     line-height: 1.3
@@ -35,37 +54,23 @@
     line-height: 1.6
   .no-words
     margin: 10px 0 4px
-  img
-    display: block
-    max-width: 100%
-    height: auto
-    border-radius: 8px
   figure
     margin: 12px 0
   figcaption
     font-size: 13.5px
     color: var(--text-secondary)
     margin-top: 5px
-  .media
-    margin: 12px 0 6px
-    display: flex
-    flex-wrap: wrap
-    align-items: flex-start
-    gap: 8px
-    > button, > a
-      display: block
-      max-width: 100%
   &.removed, &.deleted
     border-radius: 12px
     padding: 14px 18px 8px
     border: 1px solid var(--removed-border)
     background: var(--removed-bg)
-    .meta, .no-words
+    .meta, .no-words, figcaption
       color: var(--on-removed)
   &.deleted:not(.removed)
     border: 1px dashed var(--deleted-border)
     background: var(--deleted-bg)
-    .meta, .no-words
+    .meta, .no-words, figcaption
       color: var(--text-secondary)
 
 // On a phone the post starts as one line
@@ -308,7 +313,16 @@ p.no-words
     color: var(--text-secondary)
 
 @media (max-width: 700px)
+  // The title and the text need all of the width. A small preview has room
+  // beside the line between them, a picture gets a row of its own.
   .thread-post
+    grid-template-rows: none
+    grid-template-areas: 'labels labels' 'pinned pinned' 'title title' 'thumbnail meta' 'side side' 'below below'
+    > .thumbnail
+      grid-area: thumbnail
+      margin: 4px 12px 2px 0
+    > .one-picture
+      margin: 12px 0 4px
     h1
       font-size: 20px
     // room for the button that folds it

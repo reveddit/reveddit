@@ -104,6 +104,7 @@ const copyBuild = async from => {
 
 const SUB = 'examplegarden'
 const THREAD = `/v/${SUB}/comments/1zz2s/my_first_tomatoes_any_advice/`
+const PICTURES = `/v/${SUB}/comments/1zpics/pictures/`
 const link = (page, name) => page.getByRole('link', { name }).first()
 
 // [what it is, how to do it, what the page has to show, the address it ends at]
@@ -122,6 +123,16 @@ const STEPS = [
   ['its most upvoted removed comments', ({ page }) => link(page, /most upvoted removed comments/i).click(), /My first tomatoes/, `/v/${SUB}/history/`],
   ['its removed posts', ({ page }) => page.getByText('Posts', { exact: true }).first().click(), /My first tomatoes/, `/v/${SUB}/history/`],
   ['a thread', v => v.go(THREAD), /My first tomatoes/, THREAD],
+  [
+    "a post's pictures, and the arrow key",
+    async v => {
+      await v.go(PICTURES)
+      await v.page.getByRole('button', { name: 'Enlarge picture 1 of 3' }).click()
+      await v.page.keyboard.press('ArrowRight')
+    },
+    /2 of 4/,
+    PICTURES,
+  ],
   ['a user', v => v.go('/y/sample_reader/'), /sample_reader/, '/y/sample_reader/'],
   ['F.A.Q. from the menu', ({ page }) => link(page, 'F.A.Q.').click(), /question/i, '/about/faq/'],
   ['Add-ons from the menu', ({ page }) => link(page, 'Add-ons').click(), /extension/i, '/add-ons/'],

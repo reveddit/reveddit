@@ -30,6 +30,8 @@ export const SHAPES = {
       <circle cx="8" cy="17" r="2" />
     </>
   ),
+  // over all of the window
+  fullscreen: <path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" />,
   gear: (
     <>
       <circle cx="12" cy="12" r="3" />
@@ -130,6 +132,18 @@ export const SHAPES = {
     <>
       <path d="M12 3.8 2.8 19.5h18.4Z" />
       <path d="M12 10v4.2M12 17v.1" />
+    </>
+  ),
+  zoomin: (
+    <>
+      <circle cx="11" cy="11" r="7" />
+      <path d="m20 20-3.8-3.8M11 8v6M8 11h6" />
+    </>
+  ),
+  zoomout: (
+    <>
+      <circle cx="11" cy="11" r="7" />
+      <path d="m20 20-3.8-3.8M8 11h6" />
     </>
   ),
 }

@@ -2,12 +2,12 @@ import React, { useState } from 'react'
 import { useParams } from 'react-router-dom'
 import {
   postIsRemovedAndSelftextSaysRemoved,
-  redditThumbnails,
   replaceAmpGTLT,
   stripRedditLikeDomain,
 } from 'utils'
 import { useGlobalStore } from 'state'
 import { www_reddit } from 'api/reddit'
+import { isPicture, readPictures } from 'data_processing/pictures'
 import { useIsMobile } from 'hooks/mobile'
 import { getMessageModsPath } from 'components/Misc'
 import Author from 'components/common/Author'
@@ -15,7 +15,14 @@ import { PinnedLine, Points, SubredditLink } from 'components/common/CardHead'
 import Flair from 'components/common/Flair'
 import { ItemLink, ItemLinks } from 'components/common/ItemLinks'
 import { getPostLinks, isOwnText } from 'components/common/Post'
-import { Gallery, Selftext } from 'components/common/PostMedia'
+import PictureViewer from 'components/common/PictureViewer'
+import {
+  OnePicture,
+  PictureRow,
+  Selftext,
+  Thumbnail,
+  getThumbnail,
+} from 'components/common/PostMedia'
 import { PostText, decodeEntities, hasText } from 'components/common/PostText'
 import RemovedBy, { somethingHappened } from 'components/common/RemovedBy'
 import Time from 'components/common/Time'
@@ -51,78 +58,32 @@ const Numbers = ({ post }) => (
 
 // ---- its text and its pictures ----
 
-// Half its size, as on Reddit
-const getThumbnail = ({ archive_thumbnail, thumbnail, ...post }) => {
-  const src =
-    archive_thumbnail ||
-    (![...redditThumbnails, 'spoiler'].includes(thumbnail) && thumbnail)
-  return (
-    src && {
-      src: replaceAmpGTLT(src),
-      width: (post.thumbnail_width || 140) / 2,
-      height: (post.thumbnail_height || 140) / 2,
-    }
-  )
-}
-
-const Pictures = ({ post, address }) => {
-  const { media_metadata, selftext = '', deleted } = post
-  const thumbnail = getThumbnail(post)
-  if (media_metadata && !deleted) {
-    return (
-      <Gallery
-        media_metadata={media_metadata}
-        isInText={id => selftext.includes(`preview.redd.it/${id}.`)}
-      />
-    )
-  }
-  return thumbnail ? (
-    <div className="media">
-      <a href={address}>
-        <img {...thumbnail} alt="Preview of what the post links to" />
-      </a>
-    </div>
-  ) : null
-}
-
-const Content = ({ post, address }) => {
+// What to show of them. Who comes for one comment sees the start of the text,
+// so the pictures in it stand with the others.
+const useContent = post => {
   const { initialFocusCommentID, limitCommentDepth, user_about, over18 } =
     useGlobalStore().state
-  const { media_metadata, selftext, removed } = post
-  const isAdult = post.over_18 || user_about?.subreddit?.over_18 || over18
-  // who comes for one comment sees the start of the post
-  const isCut = Boolean(limitCommentDepth && initialFocusCommentID)
-  const hasPictures = Boolean(media_metadata || getThumbnail(post))
-  return (
-    <>
-      {hasText(post) &&
-        (isCut ? (
-          <PostText selftext={selftext} />
-        ) : (
-          <div className="words-of-item">
-            <Selftext
-              selftext={decodeEntities(selftext)}
-              media_metadata={isAdult ? undefined : media_metadata}
-            />
-          </div>
-        ))}
-      {removed && postIsRemovedAndSelftextSaysRemoved(post) && (
-        <p className="no-words">Its text is not public</p>
-      )}
-      {isAdult
-        ? hasPictures && (
-            <p className="source">
-              Its pictures aren't shown here, because it is marked 18+.
-            </p>
-          )
-        : hasPictures && (
-            <Pictures
-              post={isCut ? { ...post, selftext: '' } : post}
-              address={address}
-            />
-          )}
-    </>
+  const isAdult = Boolean(
+    post.over_18 || user_about?.subreddit?.over_18 || over18
   )
+  const isCut = Boolean(limitCommentDepth && initialFocusCommentID)
+  const selftext = decodeEntities(post.selftext)
+  const { text, pictures } = post.deleted
+    ? { text: [selftext], pictures: [] }
+    : readPictures({ ...post, selftext })
+  const inText = text.filter(isPicture)
+  const hasPictures = Boolean(
+    pictures.length || inText.length || getThumbnail(post)
+  )
+  return isAdult
+    ? { isCut, text: [selftext], tiles: [], all: [], hides: hasPictures }
+    : {
+        isCut,
+        text,
+        tiles: isCut ? [...pictures, ...inText] : pictures,
+        all: [...pictures, ...inText],
+        hides: false,
+      }
 }
 
 // ---- its links ----
@@ -165,12 +126,22 @@ const usePostLinks = (post): { links: ItemLink[]; isLooking: boolean } => {
 
 // ---- all of it ----
 
-const FullPost = ({ post, isHidden, fold = undefined }) => {
+const FullPost = ({ post, isHidden, fold }) => {
   const { links, isLooking } = usePostLinks(post)
-  const { url = '', domain, title } = post
+  const { isCut, text, tiles, all, hides } = useContent(post)
+  const [opened, setOpened] = useState(-1)
+  const [isUncovered, setIsUncovered] = useState(false)
+  const { url = '', domain, title, removed } = post
   const address = stripRedditLikeDomain(replaceAmpGTLT(url))
   const linksToWebsite = Boolean(url) && !isOwnText(domain)
   const words = replaceAmpGTLT(title || '')
+  const opens = {
+    isCovered: Boolean(post.spoiler) && !isUncovered,
+    open: picture => {
+      setOpened(all.indexOf(picture))
+      setIsUncovered(true)
+    },
+  }
   return (
     // The extension looks for .post and .post-links (its content-revddit.ts)
     <article
@@ -190,14 +161,47 @@ const FullPost = ({ post, isHidden, fold = undefined }) => {
         by <Author {...post} /> in <SubredditLink {...post} />
         {linksToWebsite && ` · ${domain}`} · <Numbers post={post} />
       </p>
-      <Content post={post} address={address} />
-      {isLooking && (
-        <p className="no-words" role="status">
-          <span className="spinner small" />
-          Looking on the author's page
-        </p>
+      {tiles.length === 1 && <OnePicture picture={tiles[0]} {...opens} />}
+      {!all.length && !hides && getThumbnail(post) && (
+        <Thumbnail
+          post={post}
+          address={linksToWebsite && address}
+          isVideo={post.is_video || /video$/.test(post.post_hint)}
+        />
       )}
-      <ItemLinks className="post-links" links={links} />
+      <div className="below">
+        {tiles.length > 1 && <PictureRow pictures={tiles} {...opens} />}
+        {hasText(post) &&
+          (isCut ? (
+            <PostText selftext={post.selftext} />
+          ) : (
+            <div className="words-of-item">
+              <Selftext text={text} {...opens} />
+            </div>
+          ))}
+        {removed && postIsRemovedAndSelftextSaysRemoved(post) && (
+          <p className="no-words">Its text is not public</p>
+        )}
+        {hides && (
+          <p className="source">
+            Its pictures aren't shown here, because it is marked 18+.
+          </p>
+        )}
+        {isLooking && (
+          <p className="no-words" role="status">
+            <span className="spinner small" />
+            Looking on the author's page
+          </p>
+        )}
+        <ItemLinks className="post-links" links={links} />
+      </div>
+      {opened >= 0 && (
+        <PictureViewer
+          pictures={all}
+          start={opened}
+          close={() => setOpened(-1)}
+        />
+      )}
     </article>
   )
 }
@@ -205,44 +209,47 @@ const FullPost = ({ post, isHidden, fold = undefined }) => {
 export const ThreadPost = ({ post }) => {
   const isMobile = useIsMobile()
   const [isOpen, setIsOpen] = useState(false)
-  if (!isMobile) {
-    return <FullPost post={post} isHidden={false} />
-  }
   const looks = ['folded-post', ...getLooks(post)].join(' ')
   return (
     <>
-      <div className={looks} hidden={isOpen}>
-        <Labels post={post} />
-        <PinnedLine {...post} />
-        <h1>
-          <button
-            type="button"
-            aria-expanded="false"
-            onClick={() => setIsOpen(true)}
-          >
-            <span className="words">
-              <b dir="auto">{replaceAmpGTLT(post.title || '')}</b>
-              <span>
-                r/{post.subreddit} · <Numbers post={post} />
+      {isMobile && (
+        <div className={looks} hidden={isOpen}>
+          <Labels post={post} />
+          <PinnedLine {...post} />
+          <h1>
+            <button
+              type="button"
+              aria-expanded="false"
+              onClick={() => setIsOpen(true)}
+            >
+              <span className="words">
+                <b dir="auto">{replaceAmpGTLT(post.title || '')}</b>
+                <span>
+                  r/{post.subreddit} · <Numbers post={post} />
+                </span>
               </span>
-            </span>
-            <Icon name="down" />
-          </button>
-        </h1>
-      </div>
+              <Icon name="down" />
+            </button>
+          </h1>
+        </div>
+      )}
+      {/* One and the same for both, so that a phone can be turned with a
+          picture open */}
       <FullPost
         post={post}
-        isHidden={!isOpen}
+        isHidden={isMobile && !isOpen}
         fold={
-          <button
-            type="button"
-            className="icon-button large fold-button"
-            aria-label="The post"
-            aria-expanded="true"
-            onClick={() => setIsOpen(false)}
-          >
-            <Icon name="up" />
-          </button>
+          isMobile && (
+            <button
+              type="button"
+              className="icon-button large fold-button"
+              aria-label="The post"
+              aria-expanded="true"
+              onClick={() => setIsOpen(false)}
+            >
+              <Icon name="up" />
+            </button>
+          )
         }
       />
     </>

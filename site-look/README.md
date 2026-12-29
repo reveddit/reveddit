@@ -17,7 +17,7 @@ export SITE_AUDIT_ROOT=/tmp/look
 
 Then, in this folder:
 
-- `node check.mjs ..` tries the build in `../dist` in nine steps. With a second build, another checkout's folder or a Netlify address, it also compares the two.
+- `node check.mjs ..` tries the build in `../dist` in ten steps. With a second build, another checkout's folder or a Netlify address, it also compares the two.
 - `node sweep.mjs chromium` opens all 66 pages, laptop and phone, 320 to 1720 px, and lists script errors, what sticks out, faint text, wrong headings and titles. Second argument: only pages whose name matches (`'^[ut]-'` user and thread, `'^[sp]-'` the others; run both halves side by side). Third: the extension, `running`, `none` or `not-running`. It measures boxes, not the wider tap areas around them, so it calls some flairs and titles small.
 - Firefox: `FIREFOX=/path/to/firefox-bin node sweep.mjs firefox` drives Firefox as Mozilla ships it (162 worked). It opens one window at a time, so set `WORKERS=1` and run a process for each of `'^u-'`, `'^t-'`, `'^s-'` and `'^p-'`. What it says "sticks out" with no text is inside a closed fold. Playwright's `fill`, `tap` and `goBack` don't work there: click, type and use `history.back()`.
 - `node axe.mjs` runs axe on 76 states in both themes.
