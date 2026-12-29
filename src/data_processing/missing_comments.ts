@@ -55,7 +55,8 @@ export const setMissingCommentMeta = (c, missingComments) => {
   c.missing_in_thread = true
   c.observed_utc = missingComments[c.id].observed_utc
   set_link_permalink(c, c)
-  if (c.parent_id.slice(0, 2) === 't1') {
+  // a list the extension read from Reddit's web pages lacks it
+  if (c.parent_id?.slice(0, 2) === 't1') {
     c.parent_context = c.link_permalink + c.parent_id.slice(3) + '/'
   } else {
     c.parent_context = c.link_permalink
