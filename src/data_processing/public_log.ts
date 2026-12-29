@@ -3,6 +3,7 @@ import {
   MOD_OR_AUTOMOD_REMOVED,
   USER_REMOVED,
 } from 'components/common/RemovedBy'
+import { isStandIn, titleSaysRemoved } from 'utils'
 
 // Some subreddits make their moderators' log public. It names what was removed,
 // so it is where a subreddit's list starts from.
@@ -43,8 +44,25 @@ export const getEntriesOfKind = (log: Log, kind: 't1' | 't3'): Log =>
 
 export const isBot = (mod = '') => /^(automoderator|bot)$/i.test(mod)
 
+const getTitle = ({ target_title, title }: Partial<LogEntry>) =>
+  target_title || title
+
+// Reddit writes over the title of a removed post. The log may still have it.
+export const restoreTitle = post => {
+  const title = getTitle(post.modlog || {})
+  if (
+    post.removed &&
+    titleSaysRemoved(post.title) &&
+    title &&
+    !isStandIn(title)
+  ) {
+    post.title = title
+  }
+}
+
 export const getModlog = (entry: LogEntry) => ({
   author: entry.target_author,
+  title: getTitle(entry),
   body: entry.target_body,
   link_id: entry.link_id,
   created_utc: entry.created_utc,

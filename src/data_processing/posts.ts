@@ -23,6 +23,7 @@ import {
   markSelftextRemoved,
 } from 'utils'
 import { modlogSaysBotRemoved, copyFields } from 'data_processing/comments'
+import { restoreTitle } from 'data_processing/public_log'
 import {
   ANTI_EVIL_REMOVED,
   AUTOMOD_REMOVED,
@@ -193,6 +194,7 @@ export const combineRedditAndPushshiftPost = (post, ps_post) => {
       post.removedby = USER_REMOVED
     } else {
       post.removed = true
+      restoreTitle(post)
       if (isRemovedByStaff(post)) {
         post.removedby_evil = ANTI_EVIL_REMOVED
       } else if (modlog_says_bot_removed) {

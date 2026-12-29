@@ -1,5 +1,6 @@
 import {
   isCommentID,
+  isStandIn,
   reversible,
   textSaysDeleted,
   textSaysRemoved,
@@ -40,13 +41,6 @@ export interface ThreadView {
 }
 
 export const getName = ({ id }) => 't1_' + id
-
-// What stands in for a post's own title or text: "[ Removed by moderator ]",
-// "[removed]", or Reddit's notice, which may give a reason with a link
-const STAND_IN =
-  /^\[\s*(removed|deleted)\b(?:[^[\]]|\[[^[\]]*\]\([^()]*\))*\]$/i
-export const isStandIn = (words?: string) =>
-  STAND_IN.test((words || '').replace(/\\/g, ''))
 
 export const getSorter = ({ localSort, localSortReverse, ...gs }) => {
   const sortFn = getSortFn(localSort, gs)
@@ -103,9 +97,12 @@ export const withOwnWords = (item, own?: OwnWords, postAuthor = '') => {
         }
       : item
   }
+  // where its subreddit's log gave the title back, Reddit may still hide whose
+  // post it is
   return {
     ...item,
-    ...(isStandIn(item.title) && { author, title }),
+    author,
+    ...(isStandIn(item.title) && { title }),
     ...(selftext &&
       isStandIn(item.selftext) &&
       !textSaysDeleted(item.selftext) && { selftext }),

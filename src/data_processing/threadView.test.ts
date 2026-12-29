@@ -183,6 +183,9 @@ describe('the visitor’s own removed comments', () => {
       title: '[ Removed by moderator ]',
     }
     expect(withOwnWords(replaced, words)).toEqual({ removed: true, ...words })
+    // the same where the subreddit's log gave the title back
+    const restored = { ...replaced, title: 'My title' }
+    expect(withOwnWords(restored, words)).toEqual({ removed: true, ...words })
     // Reddit's longer notice, as either Reddit writes it
     const notice =
       '[ Removed by Reddit on account of violating the [content policy](/help/contentpolicy). ]'

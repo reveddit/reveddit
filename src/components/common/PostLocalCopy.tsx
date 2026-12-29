@@ -1,7 +1,7 @@
 import React from 'react'
+import { isStandIn } from 'utils'
 import { usePageType } from 'contexts/page'
 import { NO_TITLE } from 'data_processing/public_log'
-import { isStandIn } from 'data_processing/threadView'
 import { useHeldCopy, COPY_PAGES, type Held } from 'api/reddit/localCopies'
 import LocalCopy from 'components/comment/LocalCopy'
 

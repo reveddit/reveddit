@@ -93,6 +93,18 @@ export const textSaysDeleted = text => {
   return removeBackslashEquals(text, DELETED)
 }
 
+// What stands in for a post's own title or text: "[ Removed by moderator ]",
+// "[removed]", or Reddit's notice, which may give a reason with a link
+const STAND_IN =
+  /^\[\s*(removed|deleted)\b(?:[^[\]]|\[[^[\]]*\]\([^()]*\))*\]$/i
+const getStandIn = (words?: string) =>
+  removeBackslash(words).match(STAND_IN)?.[1].toLowerCase()
+export const isStandIn = (words?: string) => Boolean(getStandIn(words))
+// "[deleted by user]" is its author's doing, even where a moderator removed the
+// post as well
+export const titleSaysRemoved = (title?: string) =>
+  getStandIn(title) === 'removed'
+
 const bodyRemoved = comment => {
   return textSaysRemoved(comment.body)
 }

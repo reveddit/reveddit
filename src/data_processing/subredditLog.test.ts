@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-// What a subreddit's pages end with, by what Reddit answers for its log. Reddit
-// is a fake: it answers by address, as a key gets it or as the extension passes
-// it on.
+// What a subreddit's pages end with, by what Reddit answers for its log, and the
+// titles they show. Reddit is a fake: it answers by address, as a key gets it or
+// as the extension passes it on.
 
 type Answer = { status: number; data?: any }
 
@@ -59,6 +59,7 @@ vi.mock('components/modals/ActionHelp', () => ({ ActionHelp: () => null }))
 
 const SUB = 'examplelogs'
 const LOG = `/r/${SUB}/about/log/.json`
+const now = 1766660000
 
 const listing = (children: any[]) => ({
   kind: 'Listing',
@@ -66,6 +67,52 @@ const listing = (children: any[]) => ({
 })
 
 const about = { data: { display_name: SUB, over18: false, quarantine: false } }
+
+// An action in the log
+const removal = (name: string, extra = {}) => ({
+  action: name.startsWith('t3') ? 'removelink' : 'removecomment',
+  mod: 'example_mod',
+  details: 'remove',
+  created_utc: now,
+  subreddit: SUB,
+  target_fullname: name,
+  target_author: 'sample_reader',
+  target_permalink: `/r/${SUB}/comments/${name.startsWith('t3') ? name.slice(3) + '/a_title/' : 'p1/what_grows_in_shade/' + name.slice(3) + '/'}`,
+  ...extra,
+})
+
+const BY_MODERATOR = '[ Removed by moderator ]'
+
+// A removed post, as Reddit answers a key
+const post = (id: string, extra = {}) => ({
+  id,
+  name: 't3_' + id,
+  title: BY_MODERATOR,
+  selftext: '[removed]',
+  author: 'sample_reader',
+  subreddit: SUB,
+  created_utc: now - 3600,
+  num_comments: 2,
+  score: 1,
+  permalink: `/r/${SUB}/comments/${id}/a_title/`,
+  is_robot_indexable: false,
+  removed_by_category: 'moderator',
+  ...extra,
+})
+
+const comment = (id: string, extra = {}) => ({
+  id,
+  name: 't1_' + id,
+  link_id: 't3_p1',
+  parent_id: 't3_p1',
+  author: '[deleted]',
+  body: '[removed]',
+  subreddit: SUB,
+  created_utc: now - 3600,
+  score: 1,
+  permalink: `/r/${SUB}/comments/p1/what_grows_in_shade/${id}/`,
+  ...extra,
+})
 
 const makeStore = () => {
   const state: Record<string, any> = { n: 1000, items: [], itemsLookup: {} }
@@ -203,4 +250,133 @@ describe('a log that isn’t there', () => {
       await expect(open(page)).rejects.toMatchObject({ reason: 'forbidden' })
     }
   )
+})
+
+// By the log, then as Reddit answers a key: api/info has posts and comments
+const givesKey = (log: any[], items: any[]) => {
+  reddit.answer = ({ pathname, searchParams }) => {
+    if (pathname.startsWith('/api/info')) {
+      const names = (searchParams.get('id') || '').split(',')
+      return {
+        status: 200,
+        data: listing(items.filter(({ name }) => names.includes(name))),
+      }
+    }
+    if (/\/about\/log\//.test(pathname)) {
+      const isRemoval = searchParams.get('type').startsWith('remove')
+      return { status: 200, data: listing(isRemoval ? log : []) }
+    }
+    return /\/about\/spam\//.test(pathname) ? { status: 403 } : HAS_ABOUT
+  }
+}
+
+describe('the title of a removed post', () => {
+  const titleOf = async (inLog: string | undefined, extra = {}) => {
+    givesKey([removal('t3_p1', { target_title: inLog })], [post('p1', extra)])
+    const { items } = await open('posts')
+    expect(items).toHaveLength(1)
+    return items[0].title
+  }
+
+  it('comes from the log where Reddit wrote over it', async () => {
+    expect(await titleOf('What grows in shade?')).toBe('What grows in shade?')
+  })
+
+  it('comes from it too where Reddit no longer says who wrote the post', async () => {
+    expect(await titleOf('What grows?', { author: '[deleted]' })).toBe(
+      'What grows?'
+    )
+  })
+
+  it.each([
+    ['the log has none', undefined, {}],
+    ['the log has the same', BY_MODERATOR, {}],
+    ['the log has another notice', '[ Removed by Reddit ]', {}],
+    ['the log says its author deleted it', '[deleted by user]', {}],
+    [
+      'its author deleted it',
+      'What grows in shade?',
+      { author: '[deleted]', removed_by_category: 'deleted' },
+    ],
+  ])('stays as Reddit gives it when %s', async (_why, inLog, extra) => {
+    expect(await titleOf(inLog, extra)).toBe(BY_MODERATOR)
+  })
+
+  it.each([
+    ['is a title', 'What grows in deep shade?'],
+    // where a moderator removed it as well
+    ['says its author deleted it', '[deleted by user]'],
+  ])('stays as Reddit gives it when that %s', async (_why, title) => {
+    const extra = { title, author: '[deleted]' }
+    expect(await titleOf('What grows in shade?', extra)).toBe(title)
+  })
+})
+
+describe('the title of the post under which a comment was removed', () => {
+  const titleFor = async (
+    inPost: Record<string, any>,
+    inComment: Record<string, any> = {}
+  ) => {
+    givesKey(
+      [removal('t1_c1', { target_body: 'made-up words' })],
+      [post('p1', inPost), comment('c1', inComment)]
+    )
+    const { items } = await open('comments')
+    expect(items).toHaveLength(1)
+    expect(items[0].body).toBe('made-up words')
+    return items[0].link_title
+  }
+
+  it('comes from the comment’s address where Reddit wrote over it', async () => {
+    expect(await titleFor({})).toBe('what grows in shade')
+  })
+
+  const at = (words: string) => ({
+    permalink: `/r/${SUB}/comments/p1/${words}/c1/`,
+  })
+
+  it.each([
+    ['removed_my_wisdom_teeth_today', 'removed my wisdom teeth today'],
+    ['removed_by_reddit_for_no_reason', 'removed by reddit for no reason'],
+    ['deleted_scenes_of_a_film', 'deleted scenes of a film'],
+  ])('comes from an address that says %s', async (words, title) => {
+    expect(await titleFor({}, at(words))).toBe(title)
+  })
+
+  it.each([
+    'removed',
+    'removed_by_moderator',
+    'removed_by_reddit',
+    'removed_by_reddit_in_response_to_a_copyright',
+    'removed_by_reddit_on_account_of_violating_the',
+    'deleted',
+    'deleted_by_user',
+    // a title without letters
+    '_',
+  ])('stays as Reddit gives it when the address says %s', async words => {
+    expect(await titleFor({}, at(words))).toBe(BY_MODERATOR)
+  })
+
+  it.each([
+    ['is a title', { title: 'What grows in shade?' }],
+    [
+      'only looks like Reddit’s words',
+      {
+        title: '[Removed scenes]',
+        is_robot_indexable: true,
+        removed_by_category: null,
+      },
+    ],
+    [
+      'is of a post its author deleted',
+      {
+        title: BY_MODERATOR,
+        author: '[deleted]',
+        removed_by_category: 'deleted',
+      },
+    ],
+    ['says its author deleted the post', { title: '[deleted by user]' }],
+  ])('stays as Reddit gives it when that %s', async (_why, inPost) => {
+    expect(await titleFor(inPost)).toBe(inPost.title)
+  })
 })

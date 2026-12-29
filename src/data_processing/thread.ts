@@ -4,6 +4,7 @@ import {
 } from 'data_processing/comments'
 import { markModsAndAdmins } from 'data_processing/accounts'
 import { combineRedditAndPushshiftPost } from 'data_processing/posts'
+import { restoreTitle } from 'data_processing/public_log'
 import {
   getPost as getPushshiftPost,
   getCommentsByThread as getPushshiftCommentsByThread,
@@ -469,12 +470,13 @@ export const getRevdditThreadItems = async (
     const uModlogsItems = await uModlogs_promise
     const uModlogsPost = uModlogsItems.posts[threadID]
     const combined_post = combineRedditAndPushshiftPost(reddit_post, ps_post)
-    setTitle(combined_post)
     let modlog
     if (combined_post.id in modlogsPosts || uModlogsPost) {
       modlog = modlogsPosts[combined_post.id] || uModlogsPost
       combined_post.modlog = modlog
+      restoreTitle(combined_post)
     }
+    setTitle(combined_post)
     const ps_exists_and_has_selftext = ps_post && 'selftext' in ps_post
     if (
       combined_post.removed &&

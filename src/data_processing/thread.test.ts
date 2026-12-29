@@ -9,6 +9,8 @@ const { reddit, archive } = vi.hoisted(() => ({
     threads: [] as (() => Promise<any>)[],
     asked: [] as any[],
     userPage: [] as any[],
+    // what the subreddit's public log says of the post
+    log: {} as Record<string, any>,
   },
   archive: {
     comments: {} as Record<string, any>,
@@ -44,7 +46,7 @@ vi.mock('api/reddit', async () => ({
   // for those with an API key
   getComments: async () => ({}),
   getModlogsComments: async () => ({}),
-  getModlogsPosts: async () => ({}),
+  getModlogsPosts: async () => reddit.log,
   getPostWithComments: (question: any) => {
     reddit.asked.push(question)
     return reddit.threads.shift()()
@@ -160,6 +162,7 @@ beforeEach(() => {
   reddit.threads = []
   reddit.asked = []
   reddit.userPage = []
+  reddit.log = {}
   archive.comments = {}
   archive.asked = []
   const location = { pathname: ADDRESS, search: '', hash: '' }
@@ -272,6 +275,44 @@ describe('a thread, while the check for bots runs', () => {
 
 // Reddit's web pages, which the extension reads once Reddit refuses its data,
 // don't say what a comment on its author's page replies to
+describe('the title of a removed post', () => {
+  const REMOVED_POST = {
+    title: '[ Removed by moderator ]',
+    selftext: '[removed]',
+    is_robot_indexable: false,
+    removed_by_category: 'moderator',
+  }
+  const titlesOf = async (extra = {}) => {
+    reddit.threads = [
+      async () => answer([], makePost({ ...REMOVED_POST, ...extra })),
+    ]
+    const { state, loaded, endCheck } = await open()
+    endCheck.resolve('a-token')
+    await loaded
+    return { page: state.threadPost.title, tab: document.title }
+  }
+
+  it('comes from the log, for the page and its tab', async () => {
+    reddit.log = { p1: { id: 'p1', target_title: 'Sun &amp; shade' } }
+    expect(await titlesOf()).toEqual({
+      page: 'Sun &amp; shade',
+      tab: 'Sun & shade',
+    })
+  })
+
+  it('stays as Reddit gives it without a log', async () => {
+    const { title } = REMOVED_POST
+    expect(await titlesOf()).toEqual({ page: title, tab: title })
+  })
+
+  it('stays as Reddit gives it when its author deleted the post', async () => {
+    reddit.log = { p1: { id: 'p1', target_title: 'Sun &amp; shade' } }
+    const { title } = REMOVED_POST
+    const deleted = { author: '[deleted]', removed_by_category: 'deleted' }
+    expect(await titlesOf(deleted)).toEqual({ page: title, tab: title })
+  })
+})
+
 describe('comments of an author’s page that name no parent', () => {
   const unplaced = (id: string, extra = {}) => {
     const { parent_id: _, ...comment } = makeComment(id, extra)

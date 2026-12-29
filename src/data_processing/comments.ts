@@ -11,7 +11,13 @@ import {
   getPublicLogKind,
   NO_LOG,
 } from 'api/common'
-import { commentIsDeleted, commentIsRemoved, postIsDeleted } from 'utils'
+import {
+  commentIsDeleted,
+  commentIsRemoved,
+  postIsDeleted,
+  postIsRemoved,
+  titleSaysRemoved,
+} from 'utils'
 import {
   AUTOMOD_REMOVED,
   AUTOMOD_REMOVED_MOD_APPROVED,
@@ -354,13 +360,29 @@ export const getPostDataForComments = ({
   })
 }
 
+// What an address says once Reddit changed it along with the title
+const SAYS_REMOVED =
+  /^(removed|deleted)( by (moderator|user|reddit( (on account|in response)\b.*)?))?$/i
+
+// Reddit writes over the title of a removed post, but a comment's address may
+// still have that title's words, if it had any with letters
+const keepsTitleFromAddress = ({ link_title }, post) => {
+  const words = (link_title || '').trim()
+  return (
+    postIsRemoved(post) &&
+    titleSaysRemoved(post.title) &&
+    Boolean(words) &&
+    !SAYS_REMOVED.test(words)
+  )
+}
+
 export const applyPostAndParentDataToComment = (
   postData,
   comment,
   applyPostLabels = true
 ) => {
   const post = postData[comment.link_id]
-  if (post.title) {
+  if (post.title && !keepsTitleFromAddress(comment, post)) {
     comment.link_title = post.title
   }
   comment.link_flair_text = post.link_flair_text
