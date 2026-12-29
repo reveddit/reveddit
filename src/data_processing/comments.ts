@@ -502,7 +502,7 @@ export const combinedGetCommentsBySubreddit = args => {
 // and the reads after it tell what is wrong.
 export const getReason = (about, moderators) => {
   const reason = about.reason || moderators.reason
-  if (/^(private|banned)$/.test(reason)) {
+  if (/^(private|banned|quarantined)$/.test(reason)) {
     return reason
   }
   if (about.error === 403 || about.message === 'Forbidden') {
@@ -521,7 +521,13 @@ const hasReadableLog = subreddit =>
 
 export const setSubredditMeta = async (subreddit, global) => {
   const moderators_promise = getModerators(subreddit)
-  const subreddit_about_promise = getSubredditAbout(subreddit)
+  // for a quarantined one, Reddit's answer is thrown
+  const subreddit_about_promise = getSubredditAbout(subreddit).catch(answer => {
+    if (answer.reason !== 'quarantined') {
+      throw answer
+    }
+    return { ...answer, quarantine: true }
+  })
   let over18 = false
   let quarantined = false
   const setQuarantined = value => {
@@ -537,10 +543,8 @@ export const setSubredditMeta = async (subreddit, global) => {
     })
     .then(async ([moderators, subreddit_about]) => {
       const reason = getReason(subreddit_about, moderators)
-      if (
-        reason &&
-        !(reason === 'forbidden' && (await hasReadableLog(subreddit)))
-      ) {
+      const mayHaveLog = /^(private|quarantined|forbidden)$/.test(reason)
+      if (reason && !(mayHaveLog && (await hasReadableLog(subreddit)))) {
         throw Object.assign(new Error(`r/${subreddit}: ${reason}`), { reason })
       }
       over18 = subreddit_about.over18

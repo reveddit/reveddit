@@ -8,7 +8,8 @@ type Answer = { status: number; data?: any }
 
 const reddit = vi.hoisted(() => ({
   answer: (_url: URL): any => undefined,
-  // the extension only says what a refusal's status was
+  // the extension says what a refusal's status was, and from 0.0.6.10 on what
+  // reason Reddit gives for it, if any
   way: 'key' as 'key' | 'extension',
   asked: [] as string[],
 }))
@@ -23,7 +24,10 @@ vi.mock('api/reddit/jsonp', () => ({
     }
     const ok = status === 200
     if (!ok && reddit.way === 'extension') {
-      throw Object.assign(new Error(`refused (${status})`), { status })
+      throw Object.assign(new Error(`refused (${status})`), {
+        status,
+        ...(data?.reason && { data }),
+      })
     }
     // a refusal need not be JSON
     const json = async () =>
@@ -253,7 +257,7 @@ describe('a log that isn’t there', () => {
 })
 
 // By the log, then as Reddit answers a key: api/info has posts and comments
-const givesKey = (log: any[], items: any[]) => {
+const givesKey = (log: any[], items: any[], forAbout: Answer = HAS_ABOUT) => {
   reddit.answer = ({ pathname, searchParams }) => {
     if (pathname.startsWith('/api/info')) {
       const names = (searchParams.get('id') || '').split(',')
@@ -266,9 +270,38 @@ const givesKey = (log: any[], items: any[]) => {
       const isRemoval = searchParams.get('type').startsWith('remove')
       return { status: 200, data: listing(isRemoval ? log : []) }
     }
-    return /\/about\/spam\//.test(pathname) ? { status: 403 } : HAS_ABOUT
+    return /\/about\/spam\//.test(pathname) ? { status: 403 } : forAbout
   }
 }
+
+describe('a subreddit that Reddit refuses, with a reason', () => {
+  const EACH_REASON = EACH.flatMap(([page, way]) =>
+    ['private', 'quarantined'].map(reason => [page, way, reason] as const)
+  )
+  const refusal = (reason: string) => ({
+    status: 403,
+    data: { reason, message: 'Forbidden', error: 403 },
+  })
+
+  it.each(EACH_REASON)(
+    'shows its public log on the %s page, by %s: %s',
+    async (page, way, reason) => {
+      reddit.way = way
+      const name = page === 'posts' ? 't3_p1' : 't1_c1'
+      givesKey([removal(name)], [], refusal(reason))
+      expect((await open(page)).items).toMatchObject([{ id: name.slice(3) }])
+    }
+  )
+
+  it.each(EACH_REASON)(
+    'says that on the %s page, by %s, where its log is refused too: %s',
+    async (page, way, reason) => {
+      reddit.way = way
+      answerForLog({ status: 403 }, refusal(reason))
+      await expect(open(page)).rejects.toMatchObject({ reason })
+    }
+  )
+})
 
 describe('the title of a removed post', () => {
   const titleOf = async (inLog: string | undefined, extra = {}) => {

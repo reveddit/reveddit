@@ -149,6 +149,15 @@ describe('when something fails', () => {
     )
   })
 
+  it('says that a subreddit without a public log is quarantined', async () => {
+    const lookUpSubreddit = await load()
+    const answer = { reason: 'quarantined', error: 403 }
+    given.about = () => Promise.reject(answer)
+    await expect(lookUpSubreddit('a', makeStore())).rejects.toMatchObject({
+      reason: 'quarantined',
+    })
+  })
+
   it('says that the list is missing when Reddit gives no reason', async () => {
     const lookUpSubreddit = await load()
     failList()

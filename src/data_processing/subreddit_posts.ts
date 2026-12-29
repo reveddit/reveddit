@@ -10,6 +10,7 @@ import { retrieveRedditPosts_and_combineWithPushshiftPosts } from 'data_processi
 import {
   copyModlogItemsToArchiveItems,
   finishFromLog,
+  getReason,
   lookUpSubreddit,
 } from 'data_processing/comments'
 import { getEntriesOfKind, getItemsFromLog } from 'data_processing/public_log'
@@ -101,8 +102,11 @@ const getLogs = ({
   subreddit_about_promise = empty_obj_promise,
 }) =>
   Promise.all(modlogs_promises).catch(async error => {
-    const { error: status }: { error?: number } = await subreddit_about_promise
-    throw Object.assign(error, status === 403 && { reason: 'forbidden' })
+    const about: Record<string, any> = await subreddit_about_promise
+    throw Object.assign(
+      error,
+      about.error === 403 && { reason: getReason(about, {}) }
+    )
   })
 
 export const combinedGetItemsBySubredditOrDomain = args => {
@@ -196,18 +200,24 @@ export const combinedGetItemsBySubredditOrDomain = args => {
               })
             copyModlogItemsToArchiveItems(modlogsItems, pushshiftItems)
           }
-          const combinedItems = await postProcessCombine_Fn({
-            [postProcessCombine_ItemsArgName]: pushshiftItems,
-            subreddit_about_promise,
-          }).catch(async error => {
-            const entries = logs.flatMap(log => Object.values(log))
-            if (!entries.length) {
-              throw error
-            }
-            // on an 18+ subreddit, what it removed isn't listed
-            const { over18 } = await subreddit_about_promise
-            return over18 ? [] : getItemsFromLog(entries)
-          })
+          const about: Record<string, any> = await subreddit_about_promise
+          const entries = logs.flatMap(log => Object.values(log))
+          // on an 18+ subreddit, what it removed isn't listed
+          const getFromLog = () =>
+            about.over18 ? [] : getItemsFromLog(entries)
+          // Reddit gives nothing of what is in a subreddit it refuses
+          const combinedItems =
+            about.error === 403
+              ? getFromLog()
+              : await postProcessCombine_Fn({
+                  [postProcessCombine_ItemsArgName]: pushshiftItems,
+                  subreddit_about_promise,
+                }).catch(error => {
+                  if (!entries.length) {
+                    throw error
+                  }
+                  return getFromLog()
+                })
           const allItems = items.concat(combinedItems)
           return global
             .setState({
