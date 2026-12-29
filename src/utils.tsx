@@ -517,9 +517,11 @@ export const itemIsActioned = item =>
   commentIsMissingInThread(item) ||
   item.removedby_evil
 
+// A pinned comment that is folded still leads its thread
 export const itemIsCollapsed = item => {
   return (
     item.collapsed &&
+    !item.stickied &&
     item.score > 0 &&
     !item.removed &&
     !item.deleted &&
