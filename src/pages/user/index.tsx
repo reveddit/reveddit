@@ -81,6 +81,14 @@ const isUnchecked = ({ items, whosePage }) =>
   whosePage.hiddenSince === undefined &&
   !items.some(item => isComment(item) && item.removed && !item.removedby_evil)
 
+// It doesn't check an account that only this window is signed in to, such as a
+// second one in a Firefox private window, nor say that this is its owner's page.
+// Its marks do: it puts them on the owner's items alone, and here on every one.
+const isNeverChecked = (comments, { whosePage }) =>
+  whosePage.own === 'unknown' &&
+  comments.length > 0 &&
+  comments.every(comment => comment.reveddit_unverified)
+
 // The visitor's own account, which nobody else can see, until its owner asks
 // for the list
 const isBehindBox = ({ whosePage, showsHiddenAccount }) =>
@@ -191,9 +199,11 @@ const User = ({
   }
 
   const comments = items.filter(isComment)
+  const neverChecked = isNeverChecked(comments, state)
   const unchecked = isUnchecked(state)
-  const marksComments = !unchecked && showsRemovedComments(state)
-  const isOwn = marksComments || state.whosePage.own === 'yes'
+  const marksComments =
+    !unchecked && !neverChecked && showsRemovedComments(state)
+  const isOwn = marksComments || neverChecked || state.whosePage.own === 'yes'
   const isHidden = state.whosePage.hiddenSince !== undefined
   const showsAll = state.removedFilter === removedFilter_types.all
   const isOneItem = show && (after || before)
@@ -271,6 +281,12 @@ const User = ({
         <Line>
           The extension hasn't checked this account since you signed in. Once it
           has, reload this page to see which comments were removed.
+        </Line>
+      )}
+      {neverChecked && !show && (
+        <Line>
+          The extension hasn't checked this account lately, so it can't tell
+          which of these comments were removed.
         </Line>
       )}
       {!show && (
