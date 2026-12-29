@@ -1,6 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react'
 import { useParams } from 'react-router-dom'
-import { PATH_STR_SUB } from 'utils'
 import { useGlobalStore } from 'state'
 import { ThreadViewProvider, useThreadView } from 'contexts/thread'
 import { getThreadView, withOwnWords } from 'data_processing/threadView'
@@ -21,27 +20,10 @@ import ThreadPost from 'components/thread/ThreadPost'
 import { Icon } from 'components/ui/Icon'
 import { NewWindowLink } from 'components/ui/Links'
 import IncompleteNote, { useMoreComments } from './IncompleteNote'
+import NoThread from './NoThread'
 import Note from './Note'
 
 // ---- nothing to show ----
-
-const NoThread = ({ subreddit }) => (
-  <EmptyBox
-    who={`r/${subreddit}`}
-    icon="search"
-    title="There is no thread at this address"
-    actions={
-      <a className="btn" href={`${PATH_STR_SUB}/${subreddit}/`}>
-        See this subreddit
-      </a>
-    }
-  >
-    <p>
-      Check the address. Reddit gives the same answer for every thread of a
-      subreddit that it has banned.
-    </p>
-  </EmptyBox>
-)
 
 const ThreadRefused = ({ subreddit }) => {
   const { threadID } = useParams()
@@ -72,7 +54,8 @@ const ThreadRefused = ({ subreddit }) => {
       <p>
         Its subreddit may be quarantined, which Reddit shows only after a
         warning, or Reddit may be refusing your network, as it does with some
-        VPNs. Open the thread there to see which it is, then try again.
+        VPNs. Open the thread there to see which it is, then try again. If you
+        see this for every thread, Reddit is refusing this site's requests.
       </p>
     </EmptyBox>
   )
@@ -148,7 +131,8 @@ const StoppedNote = () =>
   ) : null
 
 const NoComments = () => {
-  const { num_comments, permalink } = useGlobalStore().state.threadPost
+  const { threadPost, numLeftOut } = useGlobalStore().state
+  const { num_comments, permalink } = threadPost
   const isLinkedCommentGone = useIsLinkedCommentGone()
   const path = useThreadPath()()
   if (isLinkedCommentGone) {
@@ -163,14 +147,26 @@ const NoComments = () => {
       </div>
     )
   }
+  const total = num_comments.toLocaleString('en-US')
   return num_comments > 0 ? (
     <div className="empty">
-      <b>
-        {num_comments === 1
-          ? 'Reddit counts one comment here, but shows none'
-          : `Reddit counts ${num_comments.toLocaleString('en-US')} comments here, but shows none`}
-      </b>
-      They may have been removed or deleted.
+      {numLeftOut > 0 ? (
+        // Reddit has them, and left them out of its answer
+        <b>
+          {num_comments === 1
+            ? "This page couldn't load the comment here"
+            : `This page could load none of the ${total} comments here`}
+        </b>
+      ) : (
+        <>
+          <b>
+            {num_comments === 1
+              ? 'Reddit counts one comment here, but shows none'
+              : `Reddit counts ${total} comments here, but shows none`}
+          </b>
+          They may have been removed or deleted.
+        </>
+      )}
       <br />
       <NewWindowLink reddit={permalink} className="btn">
         Open on Reddit

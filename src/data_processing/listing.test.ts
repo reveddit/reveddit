@@ -239,6 +239,28 @@ describe('getListing', () => {
   })
 })
 
+// The extension reads Reddit's web pages once Reddit refuses its data. A page
+// doesn't say of every post in a list whether others can see it.
+describe('posts that Reddit says nothing of', () => {
+  it('are counted apart from those that are up or were removed', () => {
+    const items = [
+      post(1, { is_robot_indexable: true }),
+      post(1, { is_robot_indexable: false, ...removed }),
+      post(1, removed),
+      post(1, { is_crosspostable: true }),
+      post(1),
+      post(1),
+      item(1),
+    ]
+    expect(list(state(items))).toMatchObject({
+      numMatching: 7,
+      numMatchingPosts: 6,
+      numRemovedPosts: 2,
+      numUnknownPosts: 2,
+    })
+  })
+})
+
 describe('the words for one flair', () => {
   it('find it and nothing longer', () => {
     const items = ['Zone 7 (b)', 'Zone 7 (b) again', 'Q&amp;A', 'a "b" c'].map(

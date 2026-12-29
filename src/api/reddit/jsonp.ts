@@ -228,23 +228,45 @@ const jsonpResponse = (data: any) => ({
 const BRIDGE_ONLY_PATHS =
   /\/(api\/(user_data_by_account_ids|username_available|morechildren)|user\/[^/]+\/moderated_subreddits|about\/(log|spam))\/?\.json$/
 
+// Where a list goes on, if the extension read it from Reddit's web pages. Only
+// the extension understands such a place: Reddit would start over at the top.
+const REDDITS_PLACE = /^t\d_[a-z0-9]+$/
+const isExtensionsPlace = (url: string) => {
+  const after = new URL(url).searchParams.get('after')
+  return Boolean(after) && !REDDITS_PLACE.test(after)
+}
+
 // JSONP doesn't say what Reddit answered. The bridge's refusal does, so that
 // goes along with the error the caller gets.
-const withAnswer = (error: any, { status, data }: any) =>
-  Promise.reject(Object.assign(error, { status, data }))
+const withAnswer = (
+  error: any,
+  { status, data, gone, fromPages, outcome }: any
+) =>
+  Promise.reject(
+    Object.assign(error, { status, data, gone, fromPages, outcome })
+  )
+
+// What the extension can use besides the address (bridge.ts)
+interface Hints {
+  subreddit?: string
+}
 
 // JSONP, with the extension bridge (bridge.ts) for what JSONP cannot serve
 // and as fallback
-const publicFetch = (url: string): Promise<any> => {
+const publicFetch = (url: string, hints: Hints): Promise<any> => {
   const wwwUrl = toWwwJsonUrl(url)
+  const askBridge = () => bridgeFetch(wwwUrl, hints)
   // No JSONP for these, even when the bridge refuses one or is missing: the
   // try would fail, and with the extension that failure would send every read
   // to the bridge first for 10 minutes
-  if (BRIDGE_ONLY_PATHS.test(new URL(wwwUrl).pathname)) {
-    return bridgeFetch(wwwUrl)
+  if (
+    BRIDGE_ONLY_PATHS.test(new URL(wwwUrl).pathname) ||
+    isExtensionsPlace(wwwUrl)
+  ) {
+    return askBridge()
   }
   if (jsonpRecentlyBlocked() && extensionSupportsBridge()) {
-    return bridgeFetch(wwwUrl).catch(refusal =>
+    return askBridge().catch(refusal =>
       jsonpFetch(wwwUrl)
         .then(jsonpResponse)
         .catch(e => withAnswer(e, refusal))
@@ -252,13 +274,14 @@ const publicFetch = (url: string): Promise<any> => {
   }
   return jsonpFetch(wwwUrl)
     .then(jsonpResponse)
-    .catch(e => bridgeFetch(wwwUrl).catch(refusal => withAnswer(e, refusal)))
+    .catch(e => askBridge().catch(refusal => withAnswer(e, refusal)))
 }
 
-// A 403 can be the read's own answer (a suspended account's listing, a
-// private or quarantined subreddit) or Reddit refusing the key. A read any
-// working key gets tells them apart; refusals that arrive together share one
-// check.
+// A 403 or a 404 can be the read's own answer (a suspended account's listing, a
+// private or quarantined subreddit, a thread that isn't there) or Reddit refusing
+// the key. A read any working key gets tells them apart; refusals that arrive
+// together share one check.
+const CAN_BE_REFUSAL = [403, 404]
 const KEY_CHECK_URL = oauth_reddit + 'api/info?id=t3_1a2b3c'
 let keyCheck: Promise<boolean> | null = null
 const keyRefused = (init: any): Promise<boolean> => {
@@ -268,7 +291,7 @@ const keyRefused = (init: any): Promise<boolean> => {
       .then(
         response => {
           customKeyAnswered()
-          return response.status === 401 || response.status === 403
+          return [401, ...CAN_BE_REFUSAL].includes(response.status)
         },
         () => true
       )
@@ -281,8 +304,8 @@ const keyRefused = (init: any): Promise<boolean> => {
 
 // Drop-in replacement for window.fetch on reddit URLs. With a user-supplied
 // API key (Settings), oauth.reddit.com requests use real fetch until Reddit
-// refuses the key: its token mint (auth.ts), or a read answered 401, or 403
-// when the key check agrees. That read and every later one then go over the
+// refuses the key: its token mint (auth.ts), or a read answered 401, or 403 or
+// 404 when the key check agrees. That read and every later one then go over the
 // public transports. A read that fails as a network error goes over them too.
 // That is how a refusal without CORS headers arrives, but also an offline
 // moment, a network change, or a 429 or 5xx without CORS headers, so the key
@@ -291,7 +314,11 @@ const keyRefused = (init: any): Promise<boolean> => {
 // 429 is a rate limit, not a refusal, and reaches the caller as before.
 // Everything else reddit-bound goes over JSONP, with the extension bridge for
 // what JSONP cannot serve and as fallback. Non-reddit URLs pass through.
-export const redditFetch = (url: string, init: any = {}): Promise<any> => {
+export const redditFetch = (
+  url: string,
+  init: any = {},
+  hints: Hints = {}
+): Promise<any> => {
   const is_oauth = url.startsWith(oauth_reddit)
   const is_www = url.startsWith(www_reddit_slash)
   if (!is_oauth && !is_www) {
@@ -299,10 +326,16 @@ export const redditFetch = (url: string, init: any = {}): Promise<any> => {
   }
   // a dead key (its mint or a read refused) or a resting one goes to the
   // public transports
-  if (is_oauth && getCustomClientID() && !customKeyMintFailed()) {
-    const refused = () => {
+  if (
+    is_oauth &&
+    getCustomClientID() &&
+    !customKeyMintFailed() &&
+    !isExtensionsPlace(url)
+  ) {
+    const refused = (status: number) => {
+      recordTransport('apikey', `refused (${status})`)
       markCustomKeyDead()
-      return publicFetch(url)
+      return publicFetch(url, hints)
     }
     // record the outcome so the connect-error status line can name a key-path
     // failure (dead key, network) instead of showing every transport untried
@@ -314,23 +347,23 @@ export const redditFetch = (url: string, init: any = {}): Promise<any> => {
           'apikey',
           response.ok ? 'ok' : `HTTP ${response.status}`
         )
-        // a 403 that arrives after another read found the key refused needs
-        // no check of its own; one that arrives while the key rests does
+        // one that arrives after another read found the key refused needs no
+        // check of its own; one that arrives while the key rests does
         if (
           response.status === 401 ||
-          (response.status === 403 &&
+          (CAN_BE_REFUSAL.includes(response.status) &&
             (customKeyRefused() || (await keyRefused(init))))
         ) {
-          return refused()
+          return refused(response.status)
         }
         return response
       },
       () => {
         recordTransport('apikey', 'network error')
         pauseCustomKey()
-        return publicFetch(url)
+        return publicFetch(url, hints)
       }
     )
   }
-  return publicFetch(url)
+  return publicFetch(url, hints)
 }

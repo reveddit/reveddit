@@ -51,6 +51,7 @@ const NumAddUserItemsToLoadAtFirst = 10
 const numCommentsWithPost = 200 // lower threshold returns more "more" comment IDs. unclear why
 // What else to ask Reddit for in a long thread, once someone wants more of it.
 // Each answer has up to 500 comments, and about half of those are new.
+// From a web page, up to 100, and the same ones each time for the same order.
 const SORTS_FOR_MORE = ['top', 'new', 'old', 'controversial']
 const MAX_COMMENTS_PER_ANSWER = 500
 const NumPushshiftResultsConsideredAsFull = PUSHSHIFT_MAX_COUNT_PER_QUERY * 0.8
@@ -259,6 +260,7 @@ export const getRevdditThreadItems = async (
   const uModlogs_promise = getUmodlogsThread(subreddit, threadID)
   const reddit_pwc_baseArgs = {
     threadID,
+    subreddit,
     commentID,
     context,
     limit: numCommentsWithPost,
@@ -274,6 +276,7 @@ export const getRevdditThreadItems = async (
       oldestComment,
       moreCommentIDs,
       numLeftOut,
+      fromPages,
     }) => {
       // No token: moderators/ is not Turnstile-gated (the page's one token
       // is single-use and belongs to thread-comments/ below).
@@ -398,6 +401,14 @@ export const getRevdditThreadItems = async (
         root_comment_id,
         combinedComments
       )
+      // Add 100 to threshhold b/c if post.num_comments <= numCommentsWithPost, first call could return
+      // numCommentsWithPost and second call (sort by 'new') might return 50.
+      // In that case you still need to call api/info, getting 100 items per request.
+      // Needs more testing, setting numCommentsWithPost=500 seemed slower than 100
+      const otherSorts =
+        reddit_post.num_comments > numCommentsWithPost + 100 && !commentID
+          ? sortsForRedditCommentThreadQuery
+          : []
       await global
         .setState({
           ...localStateForURLUpdate,
@@ -407,7 +418,11 @@ export const getRevdditThreadItems = async (
           commentTree,
           initialFocusCommentID: commentID,
           numLeftOut,
-          sortsForMore: SORTS_FOR_MORE,
+          // but those whose web page this load has read, or is about to
+          sortsForMore: SORTS_FOR_MORE.filter(
+            sort =>
+              !fromPages || commentID || !['top', ...otherSorts].includes(sort)
+          ),
           quarantined,
         })
         .then(() => {
@@ -418,24 +433,18 @@ export const getRevdditThreadItems = async (
           }
         })
       jumpToLinked({ isFirstView: true })
-      // Add 100 to threshhold b/c if post.num_comments <= numCommentsWithPost, first call could return
-      // numCommentsWithPost and second call (sort by 'new') might return 50.
-      // In that case you still need to call api/info, getting 100 items per request.
-      // Needs more testing, setting numCommentsWithPost=500 seemed slower than 100
-      if (reddit_post.num_comments > numCommentsWithPost + 100 && !commentID) {
-        reddit_comments_promises.push(
-          ...sortsForRedditCommentThreadQuery.map(sort =>
-            getRedditPostWithComments({
-              ...reddit_pwc_baseArgs,
-              sort,
-            }).catch(error => {
-              // the page has the first answer, so it does without this one
-              console.warn('Reddit did not give more comments', error)
-              return NO_COMMENTS
-            })
-          )
+      reddit_comments_promises.push(
+        ...otherSorts.map(sort =>
+          getRedditPostWithComments({
+            ...reddit_pwc_baseArgs,
+            sort,
+          }).catch(error => {
+            // the page has the first answer, so it does without this one
+            console.warn('Reddit did not give more comments', error)
+            return NO_COMMENTS
+          })
         )
-      }
+      )
       return {
         reddit_post,
         root_comment_id,
@@ -903,6 +912,7 @@ export const loadMoreComments = async global => {
   const [sort, ...otherSorts] = sortsForMore
   const { comments, numLeftOut } = await getRedditPostWithComments({
     threadID: threadPost.id,
+    subreddit: threadPost.subreddit,
     limit: MAX_COMMENTS_PER_ANSWER,
     sort,
   })

@@ -44,6 +44,10 @@ export interface LoadProblem {
   isConnection: boolean
   reason?: string
   message?: string
+  // How the extension's request for it ended, as status.ts says it
+  outcome?: string
+  // That is what Reddit's web page said, not only its data
+  fromPages?: boolean
 }
 
 /** Shape of the store's nested `state` object. */

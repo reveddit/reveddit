@@ -127,6 +127,32 @@ const acceptable_sorts = ['new', 'top', 'controversial', 'hot']
 
 const isKnownKind = kind => acceptable_kinds.includes(kind)
 
+// Which list to ask for. A link made for one item names the one before or after
+// it (itemAddresses.ts). Where both are comments, or both posts, the item has the
+// same place among those alone, and once Reddit refuses its data, only there can
+// the extension find it: Reddit's web pages have comments and posts apart.
+const getListKind = (kind, { show, after, before }) => {
+  const [prefix] = /^t[13]_(?=[a-z0-9]+$)/.exec(show) || []
+  const isBoth = !kind || kind === OVERVIEW
+  // an address can have a number in their place (state.ts parseType)
+  if (!isBoth || !prefix || !String(after || before).startsWith(prefix)) {
+    return kind
+  }
+  return prefix === 't1_' ? COMMENTS : SUBMITTED
+}
+
+// Each item's neighbors of its own kind, for the link to it. A pinned post leads
+// its list, whatever stands beside it.
+const setNeighborsOfKind = items => {
+  for (const ofKind of [items.filter(isComment), items.filter(isPost)]) {
+    ofKind.forEach((item, i) => {
+      const prev = ofKind[i - 1]
+      item.prevOfKind = prev?.stickied ? undefined : prev?.name
+      item.nextOfKind = ofKind[i + 1]?.name
+    })
+  }
+}
+
 export const getRevdditUserItems = async (user, kind, global) => {
   const gs = global.getState()
   let { sort } = gs
@@ -224,10 +250,11 @@ export const loadMoreUserItems = async (user, kind, global, all = false) => {
 }
 
 // What each of getItems's problems means for the page
-const getLoadProblem = (userIssueDescription = '') => {
+const getLoadProblem = (userIssueDescription = '', { outcome }: any = {}) => {
   const reasons = {
     'does not exist': 'nobody',
     deleted_shadowbanned: 'gone',
+    not_shown: 'not_shown',
     suspended: 'suspended',
   }
   const reason = reasons[userIssueDescription]
@@ -237,6 +264,7 @@ const getLoadProblem = (userIssueDescription = '') => {
     message: userIssueDescription
       .replace(/^ERROR: /, '')
       .replace('transport_failed', ''),
+    outcome,
   }
 }
 
@@ -274,7 +302,7 @@ const getItems = async (
   let { oldestTimestamp, newestTimestamp } = gs
   const data: any = await queryUserPage({
     user,
-    kind,
+    kind: getListKind(kind, gs),
     sort,
     before,
     after,
@@ -288,11 +316,14 @@ const getItems = async (
       const avail = await usernameAvailable(user)
       if (avail === true) {
         user_issue_description = 'does not exist'
-      } else {
-        // a taken (or uncheckable) name that 404s: deleted or shadowbanned.
+      } else if (avail === false) {
+        // a taken name that 404s: deleted or shadowbanned.
         // Telling those apart needs reddit's HTML profile page, which
         // api.reveddit.com can no longer fetch (reddit blocks its IP)
         user_issue_description = 'deleted_shadowbanned'
+      } else {
+        // it can also be a name that nobody ever had
+        user_issue_description = 'not_shown'
       }
     } else if (data.message?.toLowerCase() == 'forbidden') {
       user_issue_description = 'suspended'
@@ -315,7 +346,7 @@ const getItems = async (
       : 'transport_failed'
     return global.setError({
       userIssueDescription: problem,
-      loadProblem: getLoadProblem(problem),
+      loadProblem: getLoadProblem(problem, data),
     })
   }
   const { comments: missingComments } = await missing_comments_promise
@@ -394,6 +425,10 @@ const getItems = async (
         item.next = array[index - 1].name
       }
     })
+  // gilded ones stand beside others than in the list of comments, or of posts
+  if (kind !== GILDED) {
+    setNeighborsOfKind(items)
+  }
   await global.setState({
     items,
     num_pages,

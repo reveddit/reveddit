@@ -1,13 +1,21 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { findRemovedParents } from './removed_parents'
+
+let findRemovedParents: typeof import('./removed_parents').findRemovedParents
 
 const answers: Record<string, any> = {}
+const asked: string[] = []
 vi.mock('snuownd', () => ({
   default: { getParser: () => ({ render: (s: string) => s }) },
 }))
 vi.mock('components/ui/Links', () => ({ NewWindowLink: () => null }))
 vi.mock('api/reddit', () => ({
-  getPostWithComments: async ({ commentID }) => answers[commentID],
+  getPostWithComments: async ({ commentID }) => {
+    asked.push(commentID)
+    if (answers[commentID] instanceof Error) {
+      throw answers[commentID]
+    }
+    return answers[commentID]
+  },
 }))
 
 const REMOVED = { body: '[removed]', author: '[deleted]' }
@@ -26,6 +34,12 @@ const POST_DELETED = {
   is_robot_indexable: false,
   removed_by_category: 'deleted',
 }
+
+// Each test is a page of its own, which knows nothing of the others' threads
+beforeEach(async () => {
+  vi.resetModules()
+  ;({ findRemovedParents } = await import('./removed_parents'))
+})
 
 let count = 0
 // A reply on a user's page, and what its thread says about what is above it
@@ -84,9 +98,103 @@ describe('what is gone above a reply', () => {
     })
   })
 
+  // Its author's web page doesn't say what a comment replies to. Its thread does.
+  it('is found where the list doesn’t say what the comment replies to', async () => {
+    const unsaid = reply(REMOVED, POST_UP)
+    const toPost = reply(REMOVED, POST_UP)
+    const alone = reply(UP, POST_UP)
+    for (const [item, parent_id] of [
+      [unsaid, 't1_above'],
+      [toPost, 't3_post'],
+      [alone, undefined],
+    ] as const) {
+      const { comments } = answers[item.id]
+      comments[item.id] = { ...comments[item.id], parent_id }
+      delete item.parent_id
+    }
+    expect(await search([unsaid, toPost, alone])).toMatchObject({
+      numChecked: 3,
+      numFound: 1,
+      hasFailed: false,
+    })
+    expect([unsaid, toPost].map(getLabels)).toEqual([{ parent: 'removed' }, {}])
+  })
+
   it('is nothing to report where only authors deleted something', async () => {
     const items = [reply(DELETED, POST_UP), reply(DELETED, POST_DELETED)]
     expect(await search(items)).toMatchObject({ numFound: 0, numUpdates: 0 })
     expect(items.map(getLabels)).toEqual([{}, {}])
+  })
+})
+
+describe('a search whose threads Reddit doesn’t show', () => {
+  const refused = (subreddit: string) => {
+    const item = reply(UP, POST_UP)
+    answers[item.id] = Object.assign(new Error('refused'), { status: 403 })
+    return Object.assign(item, { subreddit })
+  }
+
+  it('stops after three communities, as Reddit refuses them all', async () => {
+    const items = ['a', 'b', 'b', 'c', 'd', 'e'].map(refused)
+    asked.length = 0
+    expect(await search(items)).toMatchObject({
+      numChecked: 0,
+      numFound: 0,
+      hasFailed: true,
+    })
+    expect(asked).toHaveLength(3)
+    // and looks at them again when asked to
+    items.forEach(({ id }) => {
+      answers[id] = { post: POST_UP, comments: { above: REMOVED, [id]: UP } }
+    })
+    expect(await search(items)).toMatchObject({
+      numChecked: 6,
+      numShown: 6,
+      numFound: 6,
+      hasFailed: false,
+    })
+  })
+
+  it('takes a second refusal for the answer, so that it comes to an end', async () => {
+    const items = ['a', 'b', 'c', 'd', 'e'].map(refused)
+    const results = []
+    for (let i = 0; i < 4; i++) {
+      results.push(await search(items))
+    }
+    // three at a time, and first those that it hasn't asked for
+    expect(results.map(({ numChecked }) => numChecked)).toEqual([0, 1, 3, 1])
+    expect(results.map(({ hasFailed }) => hasFailed)).toEqual([
+      true,
+      true,
+      true,
+      false,
+    ])
+    expect(results.every(({ numShown }) => numShown === 0)).toBe(true)
+  })
+
+  it('knows from an earlier search that Reddit shows some', async () => {
+    expect(await search([reply(UP, POST_UP)])).toMatchObject({ numShown: 1 })
+    const items = ['a', 'b', 'c', 'd'].map(refused)
+    expect(await search(items)).toMatchObject({
+      numChecked: 4,
+      numShown: 0,
+      hasFailed: false,
+    })
+  })
+
+  it('goes on where they are of one or two, or it has shown some', async () => {
+    const ofTwo = ['a', 'a', 'b', 'b', 'a'].map(refused)
+    expect(await search(ofTwo)).toMatchObject({
+      numChecked: 5,
+      numShown: 0,
+      hasFailed: false,
+    })
+    const oldest = ['c', 'd', 'e', 'f'].map(refused)
+    expect(await search([...oldest, reply(REMOVED, POST_UP)])).toMatchObject({
+      numChecked: 5,
+      numShown: 1,
+      numFound: 1,
+      hasFailed: false,
+    })
   })
 })

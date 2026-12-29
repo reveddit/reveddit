@@ -30,6 +30,13 @@ import { getSortFn } from 'data_processing/sort'
 export const itemIsRemoved = item =>
   Boolean(item.removed || item.removedby_evil)
 
+// Whether Reddit says if others can see a post. Its web pages, which the extension
+// reads once Reddit refuses its data, don't say it of every post in a list.
+const isPostStateKnown = post =>
+  itemIsRemoved(post) ||
+  'is_robot_indexable' in post ||
+  'is_crosspostable' in post
+
 const HARDER_TO_SEE = {
   [COLLAPSED]: itemIsCollapsed,
   [ORPHANED]: commentIsOrphaned,
@@ -250,6 +257,8 @@ export interface Listing {
   numMatchingPosts: number
   numRemoved: number
   numRemovedPosts: number
+  // the posts that Reddit doesn't say it of
+  numUnknownPosts: number
   // how many "Show all" shows
   numWithAll: number
   // not removed but harder to see, when they stand among the removed ones
@@ -275,6 +284,7 @@ export const getListing = ({
   const inCategory = matching.filter(
     getCategoryTest(gs, category, category_unique_field)
   )
+  const posts = inCategory.filter(isPost)
   const passesStatus = getStatusTest(gs)
 
   const passesReasons = getReasonTest(gs)
@@ -310,9 +320,10 @@ export const getListing = ({
       inCategory.filter(item => harderShown.has(item) || passesStatus(item))
     ),
     numMatching: inCategory.length,
-    numMatchingPosts: inCategory.filter(isPost).length,
+    numMatchingPosts: posts.length,
     numRemoved: inCategory.filter(itemIsRemoved).length,
-    numRemovedPosts: inCategory.filter(isPost).filter(itemIsRemoved).length,
+    numRemovedPosts: posts.filter(itemIsRemoved).length,
+    numUnknownPosts: posts.filter(post => !isPostStateKnown(post)).length,
     numWithAll: asksByReason(gs)
       ? inCategory.length
       : inCategory.filter(passesReasons).length,

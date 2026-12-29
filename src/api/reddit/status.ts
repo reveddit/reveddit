@@ -44,11 +44,12 @@ export const useTransportStatus = (name: TransportName): string =>
   useSyncExternalStore(subscribe, () => status[name])
 
 // What went wrong with the visitor's own API key at its last request. Only a
-// refusal says that the key is bad.
+// refusal says that the key is bad. A key that works gets a 403 or a 404 too, for
+// a private subreddit or a thread that isn't there.
 export const getKeyTrouble = (
   outcome = status.apikey
 ): '' | 'refused' | 'too_many' | 'no_answer' => {
-  if (/^token mint failed|^HTTP 40[13]$/.test(outcome)) {
+  if (/^(token mint failed|refused) /.test(outcome)) {
     return 'refused'
   }
   if (outcome === 'HTTP 429') {
@@ -58,11 +59,21 @@ export const getKeyTrouble = (
 }
 
 // What came of a click that asked Reddit for more
-export const getWhatFailed = () =>
-  /budget_exhausted|rate_limited/.test(status.bridge) ||
-  getKeyTrouble() === 'too_many'
-    ? 'That is as much as Reddit answers for now. Wait a few minutes. '
+export const getWhatFailed = () => {
+  if (
+    /budget_exhausted|rate_limited/.test(status.bridge) ||
+    getKeyTrouble() === 'too_many'
+  ) {
+    return 'That is as much as Reddit answers for now. Wait a few minutes. '
+  }
+  // a key's answer counts where the extension has had no trouble since
+  const outcome = /^(untried|ok)$/.test(status.bridge)
+    ? status.apikey
+    : status.bridge
+  return /^(refused \((40[34]|no_pages)\)|HTTP 40[34])$/.test(outcome)
+    ? 'Reddit refused the request. '
     : "Reddit didn't answer. "
+}
 
 const capitalized = (words: string) => words[0].toUpperCase() + words.slice(1)
 
@@ -71,10 +82,13 @@ const capitalized = (words: string) => words[0].toUpperCase() + words.slice(1)
 export const getTechnicalDetails = ({
   hasApiKey,
   message = '',
+  outcome = status.bridge,
 }: {
   hasApiKey: boolean
   // what the page's own request said
   message?: string
+  // and how it ended over the extension, rather than the last of any
+  outcome?: string
 }): string => {
   const shown = getShownExtensionStatus()
   const version = getKnownExtensionVersion()
@@ -92,7 +106,7 @@ export const getTechnicalDetails = ({
   return [
     `Direct access to Reddit: ${status.jsonp}.`,
     `Extension: ${extension}.`,
-    ...(shown === 'running' ? [`Its request: ${status.bridge}.`] : []),
+    ...(shown === 'running' ? [`Its request: ${outcome}.`] : []),
     `API key: ${apiKey}.`,
     ...(message ? [`This page: ${capitalized(message)}.`] : []),
   ].join(' ')

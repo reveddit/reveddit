@@ -37,6 +37,10 @@ const bridge = vi.hoisted(() => ({
   answer: (_url: string): any => undefined,
   // the status Reddit refuses a read with, which the extension passes on
   refusal: (_url: string): number => 403,
+  // whether it says that Reddit's web page of the same thing is gone too
+  gone: (_url: string): boolean => false,
+  // whether its answer comes from Reddit's web page
+  fromPages: (_url: string): boolean => false,
   urls: [] as string[],
   // what it says of whose user page this is (ownPage.ts)
   whose: null as any,
@@ -57,13 +61,19 @@ vi.mock('./bridge', () => ({
     const data = bridge.answer(url)
     if (data === undefined) {
       const status = bridge.refusal(url)
-      throw Object.assign(new Error(`bridge refused: ${status}`), { status })
+      throw Object.assign(new Error(`bridge refused: ${status}`), {
+        status,
+        gone: bridge.gone(url),
+        fromPages: bridge.fromPages(url),
+        outcome: `refused (${status})`,
+      })
     }
     return {
       ok: true,
       status: 200,
       json: async () => data,
       headers: { get: () => null },
+      fromPages: bridge.fromPages(url),
     }
   },
   extensionSupportsBridge: () => bridge.supported,
@@ -237,6 +247,9 @@ const oauthAnswer = (url: string) => {
   if (path.startsWith('/user/suspended')) {
     return respond(403, { message: 'Forbidden', error: 403 })
   }
+  if (GONE.has(path.split('/')[2])) {
+    return respond(404, { message: 'Not Found', error: 404 })
+  }
   if (path.startsWith('/user/ratelimited/')) {
     return respond(
       429,
@@ -294,7 +307,11 @@ const load = async ({
   bridge.urls = []
   bridge.supported = extension
   bridge.answer = url => content(url)
-  bridge.refusal = () => 403
+  // 404 for an account that's gone, as Reddit answers it
+  bridge.refusal = url =>
+    GONE.has(url.split('/user/')[1]?.split('/')[0]) ? 404 : 403
+  bridge.gone = () => false
+  bridge.fromPages = () => false
   bridge.whose = null
   bridge.asOwner = []
   // which oauth.reddit.com requests fail as network errors: offline, or an
@@ -497,6 +514,7 @@ const WAYS: Array<[string, Refusal]> = [
   ['the token request fails as a network error', { mint: 'network error' }],
   ['the token request answers without a token', { mint: 'no token' }],
   ['reads answer 403', { reads: 403 }],
+  ['reads answer 404', { reads: 404 }],
   ['reads answer 401', { reads: 401 }],
   [
     'reads fail with "Failed to fetch" (Chrome)',
@@ -737,6 +755,22 @@ describe('a refused key', () => {
     ])
   })
 
+  // Reddit can refuse a key with a 404 too, which reads like a missing account
+  it("checks it after a 404 too, and keeps the key's own answer where it works", async () => {
+    GONE.add('missing')
+    const page = await load({ extension: false, jsonp: false })
+    expect(
+      await run(
+        page.reddit.queryUserPage({ user: 'missing', kind: 'comments' })
+      )
+    ).toEqual({ items: [], after: null, error: 404, message: 'Not Found' })
+    expect(page.sent.oauth).toEqual([
+      OAUTH + 'user/missing/comments.json?limit=100',
+      KEY_CHECK,
+    ])
+    expect(page.status.getKeyTrouble()).toBe('')
+  })
+
   it('costs one read and one key check when reads answer 403', async () => {
     const page = await load({ refusal: { reads: 403 } })
     await run(page.reddit.getItems({ ids: ['t1_c1'] }))
@@ -779,8 +813,9 @@ describe('a refused key', () => {
   it.each([
     [{ mint: 'network error' }, 'token mint failed (unreadable or network)'],
     [{ mint: 'no token' }, 'token mint failed (Unauthorized)'],
-    [{ reads: 403 }, 'HTTP 403'],
-    [{ reads: 401 }, 'HTTP 401'],
+    [{ reads: 403 }, 'refused (403)'],
+    [{ reads: 404 }, 'refused (404)'],
+    [{ reads: 401 }, 'refused (401)'],
     [{ reads: new TypeError('Failed to fetch') }, 'network error'],
   ] as Array<[Refusal, string]>)(
     'leaves the connect-error line a reason (%o)',
@@ -835,7 +870,11 @@ describe('a refused key', () => {
 
 // The real user page code (data_processing/user.ts), opened on an account's
 // comments. state() is what the page shows.
-const openUserPage = async (user = 'someone') => {
+const openUserPage = async (
+  user = 'someone',
+  kind = 'comments',
+  address = {}
+) => {
   const { getRevdditUserItems } = await import('data_processing/user')
   let state: any = {
     sort: 'new',
@@ -848,6 +887,7 @@ const openUserPage = async (user = 'someone') => {
     userCommentsByPost: {},
     num_pages: 0,
     userNext: null,
+    ...address,
   }
   const update = async (s: any = {}) => {
     state = { ...state, ...s }
@@ -862,7 +902,7 @@ const openUserPage = async (user = 'someone') => {
     setLoading: update,
   }
   return {
-    done: getRevdditUserItems(user, 'comments', global),
+    done: getRevdditUserItems(user, kind, global),
     state: () => state,
     global,
   }
@@ -984,7 +1024,7 @@ describe('one’s own user page, with a key and the extension', () => {
     expect(keyReads(page)).toEqual([])
     expect(state().loadProblem).toMatchObject({ isConnection: true })
     // no check whether the account is gone: that it is hidden is known
-    expect(bridge.urls.filter(url => url.includes('api/info'))).toEqual([])
+    expect(bridge.urls.join()).not.toContain('/user/reddit/')
   })
 
   it.each([
@@ -998,6 +1038,85 @@ describe('one’s own user page, with a key and the extension', () => {
     expect(bridge.asOwner).toEqual([])
     expect(keyReads(page)).toHaveLength(1)
     expect(state()).toMatchObject({ whosePage: { own }, readAsOwner: false })
+  })
+})
+
+// Once Reddit refuses its data, the extension reads its web pages. They have
+// comments and posts apart, so where a list of both goes on is in the
+// extension's own words, which Reddit doesn't know: it would start over.
+describe('a list that the extension reads from web pages', () => {
+  const PLACE = 'both~c1_t6h8zk~p1_t6h8zj'
+  const lists = (urls: string[]) =>
+    urls
+      .map(url => url.split('/user/someone/')[1])
+      .filter(list => /^(comments|submitted|)\.json/.test(list))
+  const inParts = (url: string) =>
+    url.includes('after=')
+      ? listing([thing('t1_c2')])
+      : {
+          kind: 'Listing',
+          data: { after: PLACE, children: [thing('t1_c1'), thing('t3_p1')] },
+        }
+  const answer = (url: string) =>
+    new URL(url).pathname === '/user/someone/.json'
+      ? inParts(url)
+      : content(url)
+
+  it.each([
+    ['', null, true],
+    [', which JSONP wouldn’t give', null, false],
+    [', or a key', KEY, true],
+  ])(
+    'goes on where the extension says, asking nobody else%s',
+    async (_, key, jsonp) => {
+      const page = await load({ key, jsonp, refusal: { reads: 403 } })
+      bridge.answer = answer
+      const opened = await openUserPage('someone', '')
+      await run(opened.done)
+      await opened.global.setState({ userNext: PLACE })
+      page.sent.oauth.length = page.sent.jsonp.length = bridge.urls.length = 0
+      const { loadMoreUserItems } = await import('data_processing/user')
+      await run(loadMoreUserItems('someone', '', opened.global))
+      expect(lists(bridge.urls)).toEqual([
+        `.json?sort=new&limit=100&after=${PLACE}`,
+      ])
+      expect([...page.sent.jsonp, ...page.sent.oauth]).toEqual([])
+      expect(opened.state().items.at(-1).name).toBe('t1_c2')
+    }
+  )
+
+  it('says its next page didn’t load where the extension can’t go on', async () => {
+    const page = await load({ key: null })
+    const opened = await openUserPage('someone', '', { userNext: PLACE })
+    await run(opened.done)
+    await opened.global.setState({ userNext: PLACE })
+    bridge.answer = () => undefined
+    page.sent.jsonp.length = 0
+    const { loadMoreUserItems } = await import('data_processing/user')
+    await run(loadMoreUserItems('someone', '', opened.global))
+    expect(page.sent.jsonp).toEqual([])
+    expect(opened.state()).toMatchObject({
+      error: true,
+      loadProblem: { isConnection: true },
+    })
+  })
+
+  // A link to one item names the one beside it, which a page finds only among
+  // those of its own kind
+  it.each([
+    ['a comment', { show: 't1_c2', after: 't1_c1' }, 'comments', 'after=t1_c1'],
+    ['a post', { show: 't3_p2', before: 't3_p3' }, 'submitted', 'before=t3_p3'],
+    ['one after the other kind', { show: 't1_c2', after: 't3_p1' }, '', ''],
+    ['several', { show: 't1_c2,t1_c3', after: 't1_c1' }, '', ''],
+    ['none', { after: 't1_c1' }, '', ''],
+    ['no such place', { show: 't1_c2', after: 123 }, '', 'after=123'],
+  ])('has %s where its link says', async (_, address, list, place) => {
+    await load({ key: null, jsonp: false })
+    const opened = await openUserPage('someone', '', { limit: 1, ...address })
+    await run(opened.done)
+    const [asked] = lists(bridge.urls)
+    expect(asked.split('.json')[0]).toBe(list)
+    expect(asked).toContain(place)
   })
 })
 
@@ -1238,7 +1357,7 @@ describe('a key holder with no public route (no extension, JSONP refused)', () =
       await outcome(page.reddit.getItems({ ids: ['t1_c2'] }))
     ).toMatchObject(couldNotConnect)
     expect(page.sent.oauth.slice(oauthBefore)).toEqual([])
-    expect(page.status.getTransportStatus('apikey')).toBe('HTTP 401')
+    expect(page.status.getTransportStatus('apikey')).toBe('refused (401)')
   })
 })
 
@@ -1252,46 +1371,219 @@ describe('a key holder with no public route (no extension, JSONP refused)', () =
 describe('the check whether an account is gone', () => {
   const listing = (user: string) => WWW + `user/${user}/comments.json?limit=100`
   const about = (user: string) => WWW + `user/${user}/about/.json`
-  const CONTROL = WWW + 'api/info.json?id=t3_1a2b3c&raw_json=1'
-  const CONTROL_OVER_KEY = OAUTH + 'api/info?id=t3_1a2b3c&raw_json=1'
+  // the same list of an account that is always there
+  const CONTROL = WWW + 'user/reddit/comments.json?limit=1'
+  const isControl = (url: string) => url.includes('/user/reddit/')
+  const NOT_FOUND = {
+    items: [],
+    after: null,
+    error: 404,
+    message: 'Not Found',
+  }
+  // Reddit closed its user pages' JSON, the way it closed its RSS feeds
+  const closeLists = () => {
+    bridge.answer = url => (url.includes('/user/') ? undefined : content(url))
+    bridge.refusal = () => 404
+  }
 
-  it('reports an account gone for a visitor without a key when only the control read works', async () => {
-    const page = await load({ key: null })
-    expect(
-      await run(
-        page.reddit.queryUserPage({ user: 'suspended', kind: 'comments' })
-      )
-    ).toEqual({ items: [], after: null, error: 404, message: 'Not Found' })
-    expect(page.sent.jsonp).toEqual([listing('suspended'), about('suspended')])
-    expect(bridge.urls).toEqual([
-      listing('suspended'),
-      about('suspended'),
-      CONTROL,
-    ])
-    expect(page.sent.oauth).toEqual([])
-  })
-
-  // Reddit has refused the control read since October 24, 2026
-  it("takes Reddit's 404, which the extension passes on, without the control read", async () => {
+  it("takes Reddit's 404 for it once Reddit serves another account's list", async () => {
     const page = await load({ key: null, jsonp: false })
-    bridge.answer = url => (url === CONTROL ? undefined : content(url))
-    bridge.refusal = url => (url.includes('/user/gone/') ? 404 : 403)
+    bridge.answer = url => (isControl(url) ? content(url) : undefined)
     GONE.add('gone')
     expect(
       await run(page.reddit.queryUserPage({ user: 'gone', kind: 'comments' }))
-    ).toEqual({ items: [], after: null, error: 404, message: 'Not Found' })
-    expect(page.sent.jsonp).not.toContain(CONTROL)
-    expect(bridge.urls).not.toContain(CONTROL)
-    // a 403 is also what a blocked visitor gets
-    bridge.refusal = () => 403
-    GONE.add('other')
+    ).toEqual(NOT_FOUND)
+    expect(bridge.urls).toEqual([listing('gone'), about('gone'), CONTROL])
+  })
+
+  it('takes the 404 of its web page for it too, without that list', async () => {
+    const page = await load({ key: null, jsonp: false })
+    closeLists()
+    bridge.gone = url => url === listing('gone')
+    expect(
+      await run(page.reddit.queryUserPage({ user: 'gone', kind: 'comments' }))
+    ).toEqual(NOT_FOUND)
+    expect(bridge.urls).toEqual([listing('gone'), about('gone')])
+  })
+
+  // Its list and that list's web page can both answer 404 while the account is
+  // fine, once Reddit closes both
+  it('leaves the error when only its list is gone, on its web page too', async () => {
+    const page = await load({ key: null, jsonp: false })
+    closeLists()
+    bridge.answer = url => (url.includes('/about/') ? content(url) : undefined)
+    bridge.gone = url => url.includes('comments.json')
+    const opened = await openUserPage()
+    await run(opened.done)
+    expect(opened.state().loadProblem).toMatchObject({ isConnection: true })
     expect(
       await run(page.reddit.queryUserPage({ user: 'other', kind: 'comments' }))
     ).toBeInstanceOf(Error)
   })
 
-  it('calls an account suspended when its own page says so and its list is refused', async () => {
+  // The extension answers from a web page where Reddit refuses the data. Reddit
+  // can close either of them with a 404 for everyone.
+  describe.each([
+    ['its data', false],
+    ['its web page', true],
+  ])('by the 404 of %s', (_what, fromPages) => {
+    // How Reddit gives others their lists: undefined where it doesn't
+    const load404 = async (others?: boolean) => {
+      const page = await load({ key: null, jsonp: false })
+      GONE.add('gone')
+      bridge.answer = url =>
+        others === undefined && url.includes('comments.json')
+          ? undefined
+          : content(url)
+      bridge.refusal = () => 404
+      bridge.fromPages = url =>
+        isControl(url) || url === listing('fine') ? others : fromPages
+      const ask = (user: string) =>
+        run(page.reddit.queryUserPage({ user, kind: 'comments' }))
+      return ask
+    }
+
+    it('takes a list that came the same way for the proof', async () => {
+      const ask = await load404(fromPages)
+      expect(await ask('gone')).toEqual(NOT_FOUND)
+    })
+
+    it('takes no list that came the other way for it', async () => {
+      const ask = await load404(!fromPages)
+      expect((await ask('fine')).items).toHaveLength(1)
+      expect(await ask('gone')).toBeInstanceOf(Error)
+      // that is its answer, so it isn't asked for again
+      expect(await ask('gone')).toBeInstanceOf(Error)
+      expect(bridge.urls.filter(isControl)).toHaveLength(1)
+    })
+
+    it('has no proof where nobody gets a list', async () => {
+      const ask = await load404()
+      expect(await ask('gone')).toBeInstanceOf(Error)
+    })
+  })
+
+  it('asks for the other list again after no answer came', async () => {
     const page = await load({ key: null, jsonp: false })
+    GONE.add('gone')
+    const ask = () =>
+      run(page.reddit.queryUserPage({ user: 'gone', kind: 'comments' }))
+    bridge.answer = url => (isControl(url) ? undefined : content(url))
+    bridge.refusal = url => (isControl(url) ? 0 : 404)
+    expect(await ask()).toBeInstanceOf(Error)
+    bridge.answer = content
+    expect(await ask()).toEqual(NOT_FOUND)
+    expect(bridge.urls.filter(isControl)).toHaveLength(2)
+  })
+
+  // A thread's page reads the lists of authors, and doesn't show if one is gone
+  it('checks nothing for who only wants the list', async () => {
+    const page = await load({ key: null, jsonp: false })
+    GONE.add('gone')
+    const question = { user: 'gone', kind: 'comments', saysIfGone: false }
+    expect(await run(page.reddit.queryUserPage(question))).toBeInstanceOf(Error)
+    expect(bridge.urls).toEqual([listing('gone')])
+  })
+
+  it('leaves the error when Reddit answers 404 for every list', async () => {
+    const page = await load({ key: null, jsonp: false })
+    closeLists()
+    const opened = await openUserPage()
+    await run(opened.done)
+    expect(opened.state().loadProblem).toMatchObject({ isConnection: true })
+    expect(bridge.urls.filter(isControl)).toHaveLength(1)
+    // nobody's name is looked up for it
+    expect(bridge.urls.join()).not.toContain('username_available')
+    expect(page.sent.oauth).toEqual([])
+  })
+
+  it('asks for the other list once a page, however many accounts fail', async () => {
+    const page = await load({ key: null, jsonp: false })
+    closeLists()
+    const ask = (user: string) =>
+      page.reddit.queryUserPage({ user, kind: 'comments' })
+    const answers = await run(Promise.all(['a', 'b', 'c'].map(ask)))
+    answers.push(await run(ask('d')))
+    answers.forEach(answer => expect(answer).toBeInstanceOf(Error))
+    expect(bridge.urls.filter(isControl)).toHaveLength(1)
+  })
+
+  // A link to one item names the ones beside it, of its own kind. Beside a gilded
+  // one stand others than in the list of comments.
+  it.each([
+    ['comments', [undefined, 't1_a'], ['t1_b', undefined]],
+    ['gilded', [undefined, undefined], [undefined, undefined]],
+  ])('knows what stands beside one of its %s', async (kind, prev, next) => {
+    await load({ key: null, jsonp: false })
+    const things = ['t1_a', 't1_b'].map(name => thing(name))
+    bridge.answer = url =>
+      url.includes(`/${kind}.json`)
+        ? { kind: 'Listing', data: { after: null, children: things } }
+        : content(url)
+    const opened = await openUserPage('someone', kind)
+    await run(opened.done)
+    const { items } = opened.state()
+    expect(items.map(({ name }) => name)).toEqual(['t1_a', 't1_b'])
+    expect(items.map(({ prevOfKind }) => prevOfKind)).toEqual(prev)
+    expect(items.map(({ nextOfKind }) => nextOfKind)).toEqual(next)
+  })
+
+  it('checks each kind of list by itself', async () => {
+    const page = await load({ key: null, jsonp: false })
+    GONE.add('gone')
+    // Reddit closed one of them for everyone
+    const isClosed = (url: string) => url.includes('/gilded.json')
+    bridge.answer = url => (isClosed(url) ? undefined : content(url))
+    bridge.refusal = () => 404
+    const ask = (user: string, kind: string) =>
+      run(page.reddit.queryUserPage({ user, kind }))
+    expect(await ask('gone', 'comments')).toEqual(NOT_FOUND)
+    expect(await ask('gone', 'gilded')).toBeInstanceOf(Error)
+  })
+
+  // A 403 is also what a blocked visitor gets, and JSONP hides the answer
+  it.each([
+    ['refuses it another way', { key: null, jsonp: false }, 403],
+    ['says nothing, without the extension', { key: null, extension: false }, 0],
+  ])('leaves the error when Reddit %s', async (_how, visitor, status) => {
+    const page = await load(visitor)
+    bridge.refusal = () => status
+    GONE.add('gone')
+    expect(
+      await run(page.reddit.queryUserPage({ user: 'gone', kind: 'comments' }))
+    ).toBeInstanceOf(Error)
+    // and asks for nothing more
+    const reads = new Set([...page.sent.jsonp, ...bridge.urls])
+    expect([...reads]).toEqual([listing('gone')])
+  })
+
+  it('leaves the error when Reddit still serves the account’s about', async () => {
+    const page = await load({ key: null, jsonp: false })
+    bridge.answer = url =>
+      url === listing('someone') ? undefined : content(url)
+    bridge.refusal = () => 404
+    expect(
+      await run(
+        page.reddit.queryUserPage({ user: 'someone', kind: 'comments' })
+      )
+    ).toBeInstanceOf(Error)
+    expect(bridge.urls).toEqual([listing('someone'), about('someone')])
+  })
+
+  it('never says it of one’s own account, which loads for its owner', async () => {
+    await load({ key: null, jsonp: false })
+    bridge.whose = { ok: true, own: 'yes' }
+    GONE.add('me')
+    const opened = await openUserPage('me')
+    await run(opened.done)
+    expect(opened.state().loadProblem).toMatchObject({ isConnection: true })
+    // the page's own reads, and no check
+    expect(bridge.urls.filter(url => url === about('me'))).toHaveLength(1)
+    expect(bridge.urls.filter(isControl)).toEqual([])
+  })
+
+  it('calls an account suspended when its own page says so and its list is refused', async () => {
+    await load({ key: null, jsonp: false })
     bridge.answer = url => {
       if (!url.includes('/user/halted/')) return content(url)
       return url.includes('/about/')
@@ -1304,85 +1596,48 @@ describe('the check whether an account is gone', () => {
       isConnection: false,
       reason: 'suspended',
     })
-    expect(page.sent.jsonp).not.toContain(CONTROL)
+    expect(bridge.urls.filter(isControl)).toEqual([])
   })
 
-  it('leaves a visitor without a key the error when the control read fails too', async () => {
-    const page = await load({ key: null, extension: false, jsonp: false })
-    const result: any = await run(
-      page.reddit.queryUserPage({ user: 'someone', kind: 'comments' })
-    )
-    expect(result).toBeInstanceOf(Error)
-    expect(result.message).toMatch(/^Could not connect/)
-    expect(page.sent.jsonp).toEqual([
-      listing('someone'),
-      about('someone'),
-      CONTROL,
-    ])
-    expect(page.sent.oauth).toEqual([])
-  })
-
-  it("doesn't call a healthy account gone when a key read answers during the check", async () => {
-    // no public route, and the account's about fails 1.5 s after it's asked
-    const page = await load({
-      extension: false,
-      jsonp: false,
-      jsonpDelay: url => (url.includes('/about/') ? 1500 : 0),
-    })
-    page.net.fails = url => url.includes('blip')
-    // the slow read is on its way when the other read fails and rests the
-    // key. Its answer at 1 s ends the rest while the page checks the account
-    const inFlight = Promise.all([
-      settle(page.reddit.getItems({ ids: ['t1_slow'] })),
-      settle(page.reddit.getItems({ ids: ['t1_fastblip'] })),
-    ])
-    await vi.advanceTimersByTimeAsync(200)
-    const opened = await openUserPage()
-    await run(Promise.all([opened.done, inFlight]))
-    expect(opened.state().userIssueDescription).toBe('transport_failed')
-    expect(page.sent.jsonp).toContain(CONTROL)
-    expect(page.sent.oauth).not.toContain(CONTROL_OVER_KEY)
-  })
-
-  it("doesn't call a healthy account gone when the key's rest runs out during the check", async () => {
-    // no extension, and JSONP never answers, so each read gives up after 20 s
-    const page = await load({
-      extension: false,
-      jsonpDelay: () => 25 * SECOND,
-    })
-    const start = Date.now()
-    // a read that hides its errors fails: the key rests until 60 s
-    page.net.fails = () => true
-    expect(await run(page.reddit.getSticky('sub', 1))).toBe('')
-    page.net.fails = () => false
-    // opened at 30 s: the listing gives up at 50 s, the account's about at 70 s
-    await at(start, 30 * SECOND)
-    const opened = await openUserPage()
-    await at(start, 2 * MINUTE)
+  // What the page says of an account that is gone
+  it.each([
+    ['nobody has', true, 'nobody'],
+    ['someone took', false, 'gone'],
+    // no answer: it may never have been there
+    ['Reddit doesn’t tell about', undefined, 'not_shown'],
+  ])('tells a name that %s', async (_which, isAvailable, reason) => {
+    await load({ key: null, jsonp: false })
+    GONE.add('gone')
+    bridge.answer = url =>
+      url.includes('username_available') ? isAvailable : content(url)
+    const opened = await openUserPage('gone')
     await run(opened.done)
-    expect(opened.state().userIssueDescription).toBe('transport_failed')
-    expect(page.sent.jsonp).toContain(CONTROL)
-    expect(page.sent.oauth).not.toContain(CONTROL_OVER_KEY)
+    expect(opened.state().loadProblem).toMatchObject({
+      isConnection: false,
+      reason,
+    })
   })
 
-  it('still reports an account gone from the public view when the rest ends before its listing fails', async () => {
-    // Reddit shows u/suspended to no one logged out, and its listing fails
-    // 1.5 s after it's asked
-    const page = await load({
-      jsonpDelay: url => (url.includes('/comments.json') ? 1500 : 0),
-    })
-    page.net.fails = url => url.includes('blip')
-    const inFlight = Promise.all([
-      settle(page.reddit.getItems({ ids: ['t1_slow'] })),
-      settle(page.reddit.getItems({ ids: ['t1_fastblip'] })),
-    ])
-    await vi.advanceTimersByTimeAsync(200)
-    // the listing goes out while the key rests, over the public transports,
-    // and fails after the slow read's answer ended the rest
-    const opened = await openUserPage('suspended')
-    await run(Promise.all([opened.done, inFlight]))
-    // what a visitor without a key gets
-    expect(opened.state().userIssueDescription).toBe('deleted_shadowbanned')
+  it('asks once for the about of an account that the page asked for too', async () => {
+    await load({ key: null, jsonp: false })
+    GONE.add('gone')
+    const opened = await openUserPage('gone')
+    await run(opened.done)
+    expect(opened.state().loadProblem.reason).toBe('gone')
+    expect(bridge.urls.filter(url => url === about('gone'))).toHaveLength(1)
+    expect(bridge.urls.filter(isControl)).toHaveLength(1)
+  })
+
+  it("takes no answer to a key for the public transports' answer", async () => {
+    // the key lists one account, and then Reddit refuses it
+    const refusal: Refusal = {}
+    const page = await load({ refusal, jsonp: false })
+    const ask = (user: string) =>
+      run(page.reddit.queryUserPage({ user, kind: 'comments' }))
+    expect((await ask('someone')).items).toHaveLength(1)
+    refusal.reads = 401
+    closeLists()
+    expect(await ask('another')).toBeInstanceOf(Error)
     expect(bridge.urls).toContain(CONTROL)
   })
 
@@ -1394,7 +1649,6 @@ describe('the check whether an account is gone', () => {
     const HOUR = 60 * MINUTE
     const VISITORS: Array<[string, Parameters<typeof load>[0]]> = [
       ['without a key', { key: null }],
-      ['without a key or the extension', { key: null, extension: false }],
       ['whose key Reddit refuses', { refusal: { reads: 403 } }],
       [
         'whose key rests after a network error',
@@ -1449,35 +1703,12 @@ describe('the check whether an account is gone', () => {
       })
       expect(state.userIssueDescription).toBe('transport_failed')
     })
-
-    it('still leaves the error, with no control read, when only the listing fails', async () => {
-      // no extension, and the listing takes longer than JSONP waits
-      const { state, later } = await visitTwice({
-        first: { key: null },
-        again: {
-          key: null,
-          extension: false,
-          jsonpDelay: url => (url.includes('/comments.json') ? 25 * SECOND : 0),
-        },
-        gone: false,
-      })
-      expect(state.userIssueDescription).toBe('transport_failed')
-      expect(later.sent.jsonp).toContain(about('flipper'))
-      expect(later.sent.jsonp).not.toContain(CONTROL)
-    })
   })
 
   // Reads that fail minutes after Reddit served the account to this page, its
   // listing or its about, are failed reads: the page leaves the error and
   // checks nothing. Past 10 minutes it checks again.
   describe('of an account Reddit served to this page minutes ago', () => {
-    const NOT_FOUND = {
-      items: [],
-      after: null,
-      error: 404,
-      message: 'Not Found',
-    }
-
     // The page asks for an account's comments, by default u/flipper's next
     // page: what it gets, and the reads it sends for them
     const ask = async (
@@ -1521,39 +1752,29 @@ describe('the check whether an account is gone', () => {
     })
 
     it('leaves the error, with no check, when its listing fails after the page read its about', async () => {
-      // no extension. The listing takes longer than JSONP waits, and so does
-      // every read of the about after the page's own
-      let abouts = 0
-      const page = await load({
-        key: null,
-        extension: false,
-        jsonpDelay: url =>
-          url.includes('/comments.json') ||
-          (url.includes('/about/') && abouts++ > 0)
-            ? 25 * SECOND
-            : 0,
-      })
+      const page = await load({ key: null, jsonp: false })
+      bridge.answer = url =>
+        url.includes('/user/flipper/comments.json') ? undefined : content(url)
+      bridge.refusal = () => 404
       const opened = await openUserPage('flipper')
-      // past a check's reads, each given up on after 20 s
-      await vi.advanceTimersByTimeAsync(2 * MINUTE)
       await run(opened.done)
       expect(opened.state().userIssueDescription).toBe('transport_failed')
-      expect(page.sent.jsonp.filter(url => url === about('flipper'))).toEqual([
-        about('flipper'),
-      ])
+      expect(bridge.urls.filter(url => url === about('flipper'))).toHaveLength(
+        1
+      )
       expect(page.sent.jsonp).not.toContain(CONTROL)
+      expect(bridge.urls).not.toContain(CONTROL)
     })
 
     it("doesn't check again minutes after a check read its about", async () => {
-      // no extension, and the listing takes longer than JSONP waits
-      const page = await returning({
-        extension: false,
-        jsonpDelay: url => (url.includes('/comments.json') ? 25 * SECOND : 0),
-      })
+      const page = await returning({ jsonp: false })
+      bridge.answer = url =>
+        url.includes('/user/flipper/comments.json') ? undefined : content(url)
+      bridge.refusal = () => 404
       const opened = await openUserPage('flipper')
       await run(opened.done)
       expect(opened.state().userIssueDescription).toBe('transport_failed')
-      expect(page.sent.jsonp).toContain(about('flipper'))
+      expect(bridge.urls).toContain(about('flipper'))
       GONE.add('flipper')
       await vi.advanceTimersByTimeAsync(5 * MINUTE)
       const { result, reads } = await ask(page, { after: '' })
@@ -1599,7 +1820,9 @@ describe('the check whether an account is gone', () => {
       expect(opened.state().items.map(item => item.name)).toEqual(['t1_c1'])
       GONE.add('flipper')
       await vi.advanceTimersByTimeAsync(11 * MINUTE)
-      expect((await ask(page)).result).toEqual(NOT_FOUND)
+      const { result, reads } = await ask(page)
+      expect(result).toEqual(NOT_FOUND)
+      expect(reads).toContain(about('flipper'))
     })
 
     it('still reports an account gone when asked again minutes later', async () => {
@@ -1607,27 +1830,32 @@ describe('the check whether an account is gone', () => {
       GONE.add('flipper')
       expect((await ask(page, { after: '' })).result).toEqual(NOT_FOUND)
       await vi.advanceTimersByTimeAsync(5 * MINUTE)
-      expect((await ask(page, { after: '' })).result).toEqual(NOT_FOUND)
+      const { result, reads } = await ask(page, { after: '' })
+      expect(result).toEqual(NOT_FOUND)
+      // the other account's list, minutes ago, still counts
+      expect(reads).not.toContain(CONTROL)
     })
 
-    it('remembers each account apart', async () => {
+    it('remembers each account apart, and takes any list for the other account’s', async () => {
       const page = await load({ key: null })
       const opened = await openUserPage('flipper')
       await run(opened.done)
       expect(opened.state().items.map(item => item.name)).toEqual(['t1_c1'])
       GONE.add('another')
       await vi.advanceTimersByTimeAsync(5 * MINUTE)
-      const { result } = await ask(page, { user: 'another', after: '' })
+      const { result, reads } = await ask(page, { user: 'another', after: '' })
       expect(result).toEqual(NOT_FOUND)
+      expect(reads).not.toContain(CONTROL)
     })
   })
 
   it('finishes checks that run inside the queue of reads, however many run together', async () => {
     // thread pages and Search all open accounts inside redditLimiter's jobs.
     // As many as it runs at once, every one of them gone
-    const page = await load({ key: null, extension: false })
+    const page = await load({ key: null })
     const { redditLimiter } = await import('api/common')
-    const users = Array.from({ length: 30 }, (_, i) => `suspended${i}`)
+    const users = Array.from({ length: 30 }, (_, i) => `gone${i}`)
+    users.forEach(user => GONE.add(user))
     const results: any[] = []
     users.forEach(user =>
       redditLimiter
@@ -1635,17 +1863,8 @@ describe('the check whether an account is gone', () => {
         .then(result => results.push(result))
     )
     await vi.advanceTimersByTimeAsync(2 * MINUTE)
-    expect(results).toEqual(
-      users.map(() => ({
-        items: [],
-        after: null,
-        error: 404,
-        message: 'Not Found',
-      }))
-    )
-    // each check's own control read, outside the queue
-    expect(page.sent.jsonp.filter(url => url === CONTROL)).toHaveLength(
-      users.length
-    )
+    expect(results).toEqual(users.map(() => NOT_FOUND))
+    // outside the queue, and one for all of them
+    expect(bridge.urls.filter(isControl)).toHaveLength(1)
   })
 })

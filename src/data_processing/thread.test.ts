@@ -270,6 +270,41 @@ describe('a thread, while the check for bots runs', () => {
   })
 })
 
+// Reddit's web pages, which the extension reads once Reddit refuses its data,
+// don't say what a comment on its author's page replies to
+describe('comments of an author’s page that name no parent', () => {
+  const unplaced = (id: string, extra = {}) => {
+    const { parent_id: _, ...comment } = makeComment(id, extra)
+    return comment
+  }
+
+  it('take their place from the thread, or stay out of it', async () => {
+    reddit.threads = [
+      async () =>
+        answer([
+          makeComment('a'),
+          makeComment('b', {
+            ...REMOVED,
+            parent_id: 't1_a',
+            edited: 1765000200,
+          }),
+        ]),
+    ]
+    reddit.userPage = [unplaced('b'), unplaced('elsewhere')]
+    const { state, loaded, endCheck } = await open({
+      add_user: 'someone..c.new..',
+    })
+    endCheck.resolve('a-token')
+    await loaded
+    expect(Object.keys(state.itemsLookup).sort()).toEqual(['a', 'b'])
+    const { b } = state.itemsLookup
+    expect(b).toMatchObject({ parent_id: 't1_a', body: 'words of b' })
+    // which the page doesn't say either
+    expect(b.edited).toBe(1765000200)
+    expect(state.commentTree[0].replies.map(({ id }) => id)).toEqual(['b'])
+  })
+})
+
 describe('more of a long thread, for whoever asks', () => {
   const post = makePost({ num_comments: 278 })
   const gives = (comments: any[], numLeftOut: number) => async () => ({
@@ -315,7 +350,12 @@ describe('more of a long thread, for whoever asks', () => {
 
     await askForMore()
     expect(reddit.asked).toHaveLength(2)
-    expect(reddit.asked[1]).toEqual({ threadID: 'p1', limit: 500, sort: 'top' })
+    expect(reddit.asked[1]).toEqual({
+      threadID: 'p1',
+      subreddit: 'sub',
+      limit: 500,
+      sort: 'top',
+    })
     expect(archive.asked).toHaveLength(1)
     expect(getIDs(state as any)).toEqual(['a', 'b', 'c', 'mod', 'reply'])
     expect(state.itemsLookup.b.body).toBe('archived words')
@@ -340,6 +380,51 @@ describe('more of a long thread, for whoever asks', () => {
       'controversial',
     ])
     expect(getIDs(state as any)).toEqual(ids)
+  })
+
+  // The extension reads a thread's web page once Reddit refuses its data. A page
+  // gives the same comments again for the same order.
+  it.each([
+    ['', 278, ['top'], ['new', 'old', 'controversial']],
+    [
+      ', or for more of it at first',
+      900,
+      ['top', 'new'],
+      ['old', 'controversial'],
+    ],
+  ])(
+    'is not asked for again in an order that a web page was%s',
+    async (_, num_comments, atFirst, later) => {
+      const ofPage = (id: string) => async () => ({
+        ...answer([makeComment(id)], makePost({ num_comments })),
+        numLeftOut: 88,
+        fromPages: true,
+      })
+      reddit.threads = ['a', 'b', 'c', 'd'].map(ofPage)
+      const { state, askForMore } = await openLoaded()
+      expect(reddit.asked.map(({ sort }) => sort)).toEqual(atFirst)
+      while (state.sortsForMore.length) {
+        await askForMore()
+      }
+      expect(reddit.asked.map(({ sort }) => sort)).toEqual([
+        ...atFirst,
+        ...later,
+      ])
+    }
+  )
+
+  // That page had only the comment and what is around it
+  it('is asked for in the first order too after a page of one comment', async () => {
+    window.location.pathname = ADDRESS + 'a/'
+    reddit.threads = [
+      async () => ({
+        ...answer([makeComment('a')]),
+        numLeftOut: 88,
+        fromPages: true,
+      }),
+    ]
+    const { state } = await openLoaded({ commentID: 'a' })
+    expect(state.sortsForMore).toEqual(['top', 'new', 'old', 'controversial'])
   })
 
   it('is asked for in the next order at once when all of it is here', async () => {

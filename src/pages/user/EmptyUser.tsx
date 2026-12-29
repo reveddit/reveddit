@@ -29,17 +29,21 @@ const EMPTY_TABS = {
 // a new account's first few votes means it had posts or comments.
 const HAS_WRITTEN = 10
 
-const getKarma = ({ link_karma = 0, comment_karma = 0 }) =>
-  link_karma + comment_karma
+// Reddit's web page of an account can leave it out
+const getKarma = ({ link_karma = undefined, comment_karma = undefined }) =>
+  link_karma === undefined && comment_karma === undefined
+    ? undefined
+    : (link_karma || 0) + (comment_karma || 0)
 
 export const getAccountFacts = user_about => {
   const { created_utc, is_suspended } = user_about
   if (!created_utc || is_suspended) {
     return []
   }
+  const karma = getKarma(user_about)
   return [
     `${getTimeSpan(now - created_utc)} old`,
-    `${getKarma(user_about).toLocaleString('en-US')} karma`,
+    ...(karma === undefined ? [] : [`${karma.toLocaleString('en-US')} karma`]),
   ]
 }
 
@@ -81,12 +85,17 @@ export const EmptyUser = ({ user, kind, global }) => {
       </EmptyBox>
     )
   }
-  if (reason === 'gone') {
+  if (reason === 'gone' || reason === 'not_shown') {
+    const isTaken = reason === 'gone'
     return (
       <EmptyBox
         {...box}
         icon="cross"
-        title="This account is deleted or shadowbanned"
+        title={
+          isTaken
+            ? 'This account is deleted or shadowbanned'
+            : 'Reddit shows no account with this name'
+        }
         actions={
           <>
             <OpenOnReddit user={user} />
@@ -97,14 +106,17 @@ export const EmptyUser = ({ user, kind, global }) => {
         }
       >
         <p>
-          Reddit gives the same answer for both. If it is yours and you can
-          still sign in, it is shadowbanned: only you see what you write.
+          {isTaken
+            ? 'Reddit gives the same answer for both.'
+            : 'It may be deleted or shadowbanned, or the name may be misspelled.'}{' '}
+          If the account is yours and you can still sign in, it is shadowbanned:
+          only you see what you write.
         </p>
       </EmptyBox>
     )
   }
   if (show && userNext && !after && !before) {
-    const trouble = error && getTrouble(loadProblem?.message)
+    const trouble = error && getTrouble(loadProblem)
     return (
       <EmptyBox
         {...box}
@@ -187,8 +199,9 @@ export const EmptyUser = ({ user, kind, global }) => {
       </EmptyBox>
     )
   }
+  const karma = getKarma(user_about)
   // no answer about the account, so nothing to tell the two apart by
-  if (!user_about.created_utc) {
+  if (!user_about.created_utc || karma === undefined) {
     return (
       <EmptyBox
         {...box}
@@ -203,7 +216,7 @@ export const EmptyUser = ({ user, kind, global }) => {
       </EmptyBox>
     )
   }
-  if (getKarma(user_about) <= HAS_WRITTEN) {
+  if (karma <= HAS_WRITTEN) {
     return (
       <EmptyBox
         {...box}

@@ -12,41 +12,62 @@ const getItemBeforeAndAfter = (item, { after, before }: GlobalState) => {
   return { prev: item.prev || after, next: item.next || before }
 }
 
-// To this one item on its author's page
+// To this one item on its author's page, by the one before or after it, of its own
+// kind where there is one (user.ts getListKind)
 export const getDirectLink = (item, state: GlobalState) => {
   const { prev, next } = getItemBeforeAndAfter(item, state)
   if (!prev && !next) {
     return ''
   }
-  const from = prev ? `after=${prev}` : `before=${next}`
+  const { prevOfKind, nextOfKind } = item
+  const from =
+    prevOfKind || (prev && !nextOfKind)
+      ? `after=${prevOfKind || prev}`
+      : `before=${nextOfKind || next}`
   return `?${from}&limit=1&sort=${state.sort}&show=${item.name}&removal_status=all`
 }
 
 // Names the part of the author's page where a thread finds the words of their
-// comments in it, in case the thread itself no longer has them
+// comments in it, in case the thread itself no longer has them. That part is one
+// of their list of comments, where this page shows a comment beside them: once
+// Reddit refuses its data, its web pages have comments and posts apart.
 const getAuthorPageParam = (item, state: GlobalState) => {
   const { prev, next } = getItemBeforeAndAfter(item, state)
   if (!prev && !next) {
     return ''
   }
-  const { rev_position, author, kind } = item
+  const { rev_position, author } = item
   const { userCommentsByPost, sort, t } = state
   const inSameThread =
     userCommentsByPost[isPost(item) ? item.name : item.link_id] || []
-  const [first = {}] = inSameThread
-  const last = inSameThread.at(-1) || {}
-  let range: { before?: string; after?: string } = {}
-  if (last.rev_position - rev_position < 100 && last.next) {
-    range = { before: last.next }
-  } else if (rev_position - first.rev_position < 100 && first.prev) {
-    range = { after: first.prev }
-  } else {
-    range = next ? { before: next } : { after: prev }
+  // The newest first, from the top, and none are in this post's thread
+  const hasNone =
+    isPost(item) &&
+    !inSameThread.length &&
+    Object.keys(userCommentsByPost).length > 0 &&
+    sort === 'new' &&
+    !state.after &&
+    !state.before
+  if (hasNone) {
+    return ''
   }
+  // those that one answer can have along with this item
+  const near = inSameThread.filter(
+    comment => Math.abs(comment.rev_position - rev_position) < 100
+  )
+  const after = near[0]?.prevOfKind
+  const before = near.at(-1)?.nextOfKind
+  // What comes after an item takes one request to find. For what comes before one,
+  // the extension may have to go through Reddit's web pages from the top.
+  const inComments = after ? { after } : before && { before }
+  const range = inComments
+    ? { kind: 'c', ...inComments }
+    : next
+      ? { before: next }
+      : { after: prev }
   const param = new AddUserParam()
   param.addItems({
     author,
-    ...(kind && { kind }),
     ...(sort && { sort }),
     ...(t && { time: t }),
     ...range,

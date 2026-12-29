@@ -262,6 +262,8 @@ export class AddUserItem {
       after: this.after,
       t: this.time,
       limit: this.limit || 100,
+      // the thread doesn't show it
+      saysIfGone: false,
     }).catch(_e => {
       console.error('USER PAGE LOOKUP FAILED:', this.author || '[]')
       return { ...EmptyUserPageResult, isFailure: true }
@@ -346,7 +348,9 @@ export const addUserComments = (user_comments, commentsLookup) => {
           changed.push(user_comment)
           changedAuthors[user_comment.author] = user_comment
         }
-        copyFields(addUserFields, user_comment, comment)
+        // the ones the list gives: a web page has fewer than Reddit's data
+        const given = addUserFields.filter(field => field in user_comment)
+        copyFields(given, user_comment, comment)
       }
     } else {
       user_comment.is_unconfirmed = true
@@ -427,7 +431,11 @@ export const getUserCommentsForPost = (post, existingIDs, userPages) => {
       if (i + 1 < comments.length) {
         c.next = comments[i + 1].name
       }
-      if (post.name === c.link_id) {
+      // Reddit's web pages, which the extension reads once Reddit refuses its
+      // data, don't say what a listed comment replies to. The thread does, for
+      // those it has. The others have no place in it.
+      c.parent_id ||= existingIDs[c.id]?.parent_id
+      if (post.name === c.link_id && c.parent_id) {
         initializeComment(c, post)
         user_comments.push(c)
         this_user_this_link_comments.push(c)

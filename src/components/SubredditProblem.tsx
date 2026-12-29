@@ -33,7 +33,7 @@ const REASONS: Record<
     icon: 'shield',
     title: 'Reddit refused to show this subreddit',
     words:
-      'It may be private or quarantined. If you see this for every subreddit, Reddit is refusing this browser for now.',
+      "It may be private or quarantined. If you see this for every subreddit, Reddit is refusing this site's requests.",
   },
 }
 
@@ -56,7 +56,8 @@ export const SubredditProblem = ({
         <p>
           Check the spelling. Reddit gives the same answer for one that it
           banned. In that case its <HistoryLink subreddit={subreddit} />, may
-          still be here.
+          still be here. If you see this for every subreddit, Reddit is refusing
+          this site's requests.
         </p>
       </EmptyBox>
     )

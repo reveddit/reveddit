@@ -64,24 +64,31 @@ export const getModeratedSubreddits = async user => {
 
 const userAboutUrl = user => www_reddit_slash + `user/${user}/about/.json`
 
-export const getUserAbout = async user => {
-  const auth = await getAuth(www_reddit_slash)
-  return fetchWithCache(userAboutUrl(user), auth, 60 * 60 * 24, () =>
-    markServed(user)
-  ).then(data => data.data)
+// The page's own read of each account's about, by the account's key below
+const pageAbouts = new Map<string, Promise<any>>()
+
+export const getUserAbout = user => {
+  const about = getAuth(www_reddit_slash)
+    .then(auth =>
+      fetchWithCache(userAboutUrl(user), auth, 60 * 60 * 24, () =>
+        markServed(user)
+      )
+    )
+    .then(data => data.data)
+  pageAbouts.set(accountKey(user), about)
+  return about
 }
 
-// When Reddit last served each account's listing or about to this page. A
-// read that fails minutes after that says more about the read than about the
+// When Reddit last served each account's list or about to this page. A read
+// that fails minutes after that says more about the read than about the
 // account, so queryUserPage doesn't check whether the account is gone then.
 // Names are kept lowercased and as strings: thread pages pass an all-digit
 // name as a number (ifNumParseInt).
 const servedAt = new Map<string, number>()
 const SERVED_RECENTLY_MS = 10 * 60 * 1000
-const servedKey = user => String(user).toLowerCase()
-const markServed = user => servedAt.set(servedKey(user), Date.now())
-const servedRecently = user =>
-  Date.now() - (servedAt.get(servedKey(user)) ?? -Infinity) < SERVED_RECENTLY_MS
+const isRecent = (at = -Infinity) => Date.now() - at < SERVED_RECENTLY_MS
+const accountKey = user => String(user).toLowerCase()
+const markServed = user => servedAt.set(accountKey(user), Date.now())
 
 // An account's about as Reddit serves it now, or null when the read fails.
 // getUserAbout can't say: it keeps the about for a day, and hands back that
@@ -101,18 +108,55 @@ const getUserAboutNow = async user => {
     .catch(() => null)
 }
 
-// Whether Reddit serves a known post over www now, as an account's listing
-// goes: a key that answers says nothing of those transports. Not through
-// redditLimiter: the check also runs inside that queue's jobs (thread.ts,
-// RestoreComment.tsx), and jobs that wait for a place in the queue while
-// holding one can end up holding them all.
-const redditServesPosts = () => {
-  const params = { id: 't3_1a2b3c', raw_json: 1 }
-  const url = www_reddit_slash + 'api/info.json?' + paramString(params)
+// Whether Reddit serves an account's about, once it has answered 404 for the
+// account's list. The page asks for the about along with the list (user.ts), and
+// gets nothing only if Reddit refused it just now. Anything else can be the copy
+// from an earlier visit.
+const servesAbout = async user => {
+  const asked = pageAbouts.get(accountKey(user))
+  const isRefused = asked && !(await asked.catch(() => null))
+  return (
+    !isRefused &&
+    (isRecent(servedAt.get(accountKey(user))) ||
+      Boolean(await getUserAboutNow(user)))
+  )
+}
+
+// Whether Reddit serves each kind of list to anyone, in the way that it answered
+// 404: as data, or as the web page that the extension reads where Reddit refuses
+// the data. Once Reddit closes an address, it can answer 404 there for everyone,
+// as it does for its RSS feeds since November 2026. Any account's list says that
+// it hasn't, and without one, that of Reddit's own account, which is always
+// there. The page asks for that one once, unless no answer came.
+const servedWays = new Set<string>()
+const getWay = (kind: string, fromPages: boolean) =>
+  `${kind} ${fromPages ? 'page' : 'data'}`
+const kindChecks = new Map<string, Promise<void>>()
+const servesKind = async (kind: string, fromPages: boolean) => {
+  const way = getWay(kind, fromPages)
+  if (!servedWays.has(way)) {
+    if (!kindChecks.has(kind)) {
+      kindChecks.set(kind, checkKind(kind))
+    }
+    await kindChecks.get(kind)
+  }
+  return servedWays.has(way)
+}
+
+const checkKind = (kind: string) => {
+  const url = www_reddit_slash + `user/reddit/${kind}.json?limit=1`
   return getAuth(www_reddit_slash)
-    .then(auth => query(url, auth, 'name', {}))
-    .then(results => Object.keys(results).length > 0)
-    .catch(() => false)
+    .then(auth => fetchJson(url, auth))
+    .then(({ json, fromPages }) => {
+      if (json.data?.children) {
+        servedWays.add(getWay(kind, fromPages))
+      }
+    })
+    .catch(error => {
+      if (!error?.status) {
+        kindChecks.delete(kind)
+      }
+    })
 }
 
 // A subreddit's page and its history both go by this, and one can take the
@@ -205,8 +249,10 @@ const groupRequests = async (func, items, params, localMaxNumItems) => {
   return Promise.all(promises)
 }
 
+// subreddit: the thread's, where the page knows it
 export const getPostWithComments = ({
   threadID,
+  subreddit = '',
   commentID: comment = undefined,
   context = 0,
   sort = 'old',
@@ -224,8 +270,8 @@ export const getPostWithComments = ({
   const host = getHost()
   const url = host + `comments/${threadID}.json` + '?' + paramString(params)
   return getAuth(host)
-    .then(auth => fetchJsonAndValidate(url, auth))
-    .then(results => {
+    .then(auth => fetchJson(url, auth, { subreddit }))
+    .then(({ json: results, fromPages }) => {
       if (!Array.isArray(results)) {
         throw results
       }
@@ -261,6 +307,8 @@ export const getPostWithComments = ({
         numLeftOut,
         oldestComment,
         //newestComment, // not currently used
+        // Reddit's web page gives up to 100 comments, however many are asked for
+        fromPages,
       }
     })
 }
@@ -344,6 +392,8 @@ const readUserPage = (json, user) => {
 
 // asOwner: 'first' for the first page of the visitor's own list, 'only' for a
 // page that must come the same way or not at all.
+// saysIfGone: whether to find out if the account is gone, once Reddit answers 404
+// for the list. That can take two requests more.
 export const queryUserPage = async ({
   user,
   kind,
@@ -353,6 +403,7 @@ export const queryUserPage = async ({
   t = '',
   limit = 100,
   asOwner = '' as '' | 'first' | 'only',
+  saysIfGone = true,
 }) => {
   const params: Record<string, any> = {
     ...(sort && { sort }),
@@ -381,34 +432,35 @@ export const queryUserPage = async ({
   }
   const host = getHost()
   const auth: any = await getAuth(host)
-  let json
   try {
-    json = await fetchJsonAndValidate(host + path, auth)
+    const { json, fromPages } = await fetchJson(host + path, auth)
+    // a key's answer says nothing of the public transports
+    if (json.data?.children && host === www_reddit_slash) {
+      servedWays.add(getWay(kinds[kind], fromPages))
+    }
+    return readUserPage(json, user)
   } catch (e: any) {
     // Only a failure of the public transports gets here. redditFetch sends a
     // read to them when the key is refused, resting, or fails on the network.
     // So the check below reads over them too, with a key or without one,
     // whatever the key's rest says by now.
-    // JSONP hides the HTTP status, so distinguish "account gone" (about.json
-    // also fails: nonexistent, suspended, or shadowbanned) from a transient
-    // failure (about.json succeeds) to keep the shadowban-check flow working.
-    if (servedRecently(user)) {
-      return e
-    }
-    // Read now: getUserAbout's copy can be from before the account was
-    // shadowbanned or deleted.
-    const about = await getUserAboutNow(user)
-    // A 404 is Reddit's own answer, passed on by the extension. Without one, a
-    // control request: only report account-gone when reddit is otherwise
-    // reachable, else a rate-limited IP (e.g. CGNAT/cellular) would
-    // misreport every account as possibly shadowbanned. Reddit has refused
-    // that request to everyone without a key since October 24, 2026.
-    if (!about && (e?.status === 404 || (await redditServesPosts()))) {
-      return { ...EmptyUserPageResult, error: 404, message: 'Not Found' }
-    }
-    return e
+    // An account is gone (deleted, shadowbanned or never there) when Reddit
+    // answers 404 for its list, which the extension passes on and JSONP hides,
+    // and serves no about for it either, but gives others their lists. It needs
+    // no other list where its web page answers 404 as well as its data, which the
+    // extension says (gone).
+    // Its owner gets the list even while others don't, so for them a 404 says
+    // nothing about the account.
+    const isGone =
+      e?.status === 404 &&
+      !asOwner &&
+      saysIfGone &&
+      !(await servesAbout(user)) &&
+      (e.gone || (await servesKind(kinds[kind], Boolean(e.fromPages))))
+    return isGone
+      ? { ...EmptyUserPageResult, error: 404, message: 'Not Found' }
+      : e
   }
-  return readUserPage(json, user)
 }
 
 export const usernameAvailable = user => {
@@ -472,19 +524,21 @@ export const fetchRatelimitHeaders = async () => {
   return { reset: 600, used: 0, remaining: 100 }
 }
 
-const fetchJsonAndValidate = async (url, init: any = {}) => {
+const fetchJson = async (url, init: any = {}, hints = {}) => {
   if (getCustomClientID() || url.startsWith(www_reddit_slash)) {
     init.cache = 'reload'
   }
-  const response = await redditFetch(url, init)
+  const response = await redditFetch(url, init, hints)
   let json
   try {
     json = await response.json()
   } catch (e) {
-    console.error('fetchJsonAndValidate:', e)
+    console.error('fetchJson:', e)
   }
-  return json || {}
+  return { json: json || {}, fromPages: Boolean(response.fromPages) }
 }
+const fetchJsonAndValidate = async (url, init: any = {}) =>
+  (await fetchJson(url, init)).json
 
 const query = async (url, auth, key, results = {}) => {
   return fetchJsonAndValidate(url, auth).then(json =>

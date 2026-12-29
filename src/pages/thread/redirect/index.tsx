@@ -4,6 +4,7 @@ import { useGlobalStore } from 'state'
 import { Loading } from 'components/LoadState'
 import { Problem } from 'components/Problem'
 import NotFound from 'pages/404'
+import NoThread from 'pages/thread/NoThread'
 
 // Nearly every thread's short name has a digit in it. A word without one is
 // most likely a wrong address, such as /contact
@@ -34,6 +35,8 @@ export const ThreadRedirect = ({ match }) => {
           loadProblem: {
             isConnection: !isUnknown && canBeThread(threadID),
             message: error?.message,
+            outcome: error?.outcome,
+            fromPages: error?.fromPages,
           },
         })
       })
@@ -43,7 +46,10 @@ export const ThreadRedirect = ({ match }) => {
   if (!error) {
     return <Loading words="Looking for this thread" />
   }
-  return loadProblem?.isConnection ? <Problem /> : <NotFound />
+  if (loadProblem?.isConnection) {
+    return <Problem />
+  }
+  return canBeThread(threadID) ? <NoThread /> : <NotFound />
 }
 
 export default ThreadRedirect

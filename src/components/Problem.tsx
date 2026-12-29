@@ -1,6 +1,6 @@
 import React, { useContext, useEffect, useState } from 'react'
 import { getCustomClientID } from 'utils'
-import { useGlobalStore } from 'state'
+import { LoadProblem, useGlobalStore } from 'state'
 import ModalContext from 'contexts/modal'
 import { usePageType } from 'contexts/page'
 import {
@@ -46,6 +46,7 @@ const TechnicalDetails = ({ isFold = false }) => {
   const words = getTechnicalDetails({
     hasApiKey: Boolean(getCustomClientID()),
     message: loadProblem?.message,
+    outcome: loadProblem?.outcome,
   })
   return isFold ? (
     <Fold title="Technical details">{words}</Fold>
@@ -131,7 +132,18 @@ const RUNS_AGAIN: Trouble = {
   words: 'It is now, so try again.',
 }
 
+// Reddit's own answer, which the extension passes on
+const REFUSED: Trouble = {
+  title: 'Reddit refused this request',
+  words:
+    "The extension asked for this page, and Reddit refused. It may work again in a few minutes. If you see this on every page, Reddit is refusing this site's requests.",
+}
+
 const TROUBLES: Record<string, Trouble> = {
+  'refused (403)': REFUSED,
+  'refused (404)': REFUSED,
+  // Reddit's web pages, once it refuses its data (0.0.6.10)
+  'refused (no_pages)': REFUSED,
   'not running': RUNS_AGAIN,
   'not detected': RUNS_AGAIN,
   'no response': {
@@ -204,7 +216,8 @@ const NEEDS_UPDATE: Trouble = {
   ),
 }
 
-export const getTrouble = (message = ''): Trouble => {
+export const getTrouble = (problem?: LoadProblem | null): Trouble => {
+  const { message = '', outcome = getTransportStatus('bridge') } = problem || {}
   if (isOwnServerError(message)) {
     return message === NO_BOT_CHECK ? BOT_CHECK : OWN_SERVER
   }
@@ -225,12 +238,12 @@ export const getTrouble = (message = ''): Trouble => {
   if (!extensionSupportsBridge()) {
     return NEEDS_UPDATE
   }
-  return TROUBLES[getTransportStatus('bridge')] || NO_ANSWER
+  return TROUBLES[outcome] || NO_ANSWER
 }
 
 const NoAnswer = ({ who }) => {
   const { loadProblem } = useGlobalStore().state
-  const { title, words } = getTrouble(loadProblem?.message || '')
+  const { title, words } = getTrouble(loadProblem)
   return (
     <>
       <Headline who={who}>{title}</Headline>

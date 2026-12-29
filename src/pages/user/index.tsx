@@ -7,7 +7,6 @@ import {
   now,
 } from 'utils'
 import { removedFilter_types } from 'state'
-import { Listing } from 'data_processing/listing'
 import { loadMoreUserItems } from 'data_processing/user'
 import { useExtensionStatus } from 'api/reddit/extensionStatus'
 import { useSettings } from 'hooks/useSettings'
@@ -18,17 +17,16 @@ import {
   SavedFiltersLine,
 } from 'components/ItemList'
 import { Loading } from 'components/LoadState'
-import { count, getFound } from 'components/found'
+import { count } from 'components/found'
 import { Problem } from 'components/Problem'
 import { withFetch } from 'components/RevdditFetcher'
 import { Icon } from 'components/ui/Icon'
 import { CopyButton } from 'components/ui/Links'
 import { EmptyUser, getAccountFacts } from './EmptyUser'
 import { EndOfList } from './EndOfList'
+import { POSTS, getFoundWithoutComments, getUnknownPosts } from './foundPosts'
 import { HiddenAccount, getFoundHidden } from './HiddenAccount'
 import { useSearchUnderRemoved } from './SearchUnderRemoved'
-
-const POSTS = { one: 'post', many: 'posts' }
 
 const toDay = (seconds: number) =>
   new Date(seconds * 1000).toLocaleDateString('en-US', {
@@ -87,21 +85,6 @@ const isUnchecked = ({ items, whosePage }) =>
 // for the list
 const isBehindBox = ({ whosePage, showsHiddenAccount }) =>
   whosePage.hiddenSince !== undefined && !showsHiddenAccount
-
-// On another page, the headline is about the posts
-const getFoundWithoutComments = (listing: Listing, numItems: number) => {
-  const { numMatching, numMatchingPosts, numRemovedPosts } = listing
-  if (numMatchingPosts) {
-    return getFound(
-      { numMatching: numMatchingPosts, numRemoved: numRemovedPosts },
-      0,
-      POSTS
-    )
-  }
-  return numMatching
-    ? `${count(numMatching)} ${numMatching === 1 ? 'comment' : 'comments'}`
-    : getFound(listing, numItems)
-}
 
 const getAddressWithout = (param: string) =>
   window.location.pathname +
@@ -280,6 +263,9 @@ const User = ({
         <Line>
           Reddit no longer shows which of someone else's comments were removed.
         </Line>
+      )}
+      {listing.numUnknownPosts > 0 && !show && (
+        <Line>{getUnknownPosts(listing, marksComments)}</Line>
       )}
       {unchecked && comments.length > 0 && !show && (
         <Line>

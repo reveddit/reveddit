@@ -23,6 +23,13 @@ export const noneMatch = (total: number, many = '') =>
     ? 'Nothing matches'
     : `${noneOf(total, many)} ${total === 2 ? 'matches' : 'match'}`
 
+// "8 comments and 3 posts", without what there is none of
+export const howMany = (...things: [number, Nouns][]) =>
+  things
+    .filter(([num]) => num)
+    .map(([num, { one, many }]) => `${count(num)} ${num === 1 ? one : many}`)
+    .join(' and ')
+
 // "3 of 24 were removed"
 export const getFound = (
   { numRemoved, numMatching }: Pick<Listing, 'numRemoved' | 'numMatching'>,

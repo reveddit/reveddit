@@ -114,7 +114,14 @@ export const getLoadProblem = (error): LoadProblem => {
     String(given || message).match(
       /\b(private|banned|quarantined|forbidden|no_subreddit|no_thread)\b/
     ) || []
-  return { isConnection: !reason, ...(reason && { reason }), message }
+  const { outcome, fromPages } = error || {}
+  return {
+    isConnection: !reason,
+    ...(reason && { reason }),
+    message,
+    outcome,
+    fromPages,
+  }
 }
 
 // The store holds one page at a time

@@ -102,7 +102,7 @@ export const EndOfList = ({
     )
   }
   if (error) {
-    const { title, words } = getTrouble(loadProblem?.message)
+    const { title, words } = getTrouble(loadProblem)
     return (
       <div className="end-line" ref={root} role="alert">
         <p>

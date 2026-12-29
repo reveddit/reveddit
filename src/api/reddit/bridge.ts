@@ -234,13 +234,27 @@ export const askExtension = async (
 // work unchanged; rejects on refusal or absence so callers can fall back
 const BRIDGE_BUSY_RETRY_MAX_MS = 20000
 
+// The error says how its own request ended. By the time a page tells of it, the
+// last outcome on record can be another request's.
+const failWith = (outcome: string, error: Error, answer = {}) => {
+  recordTransport('bridge', outcome)
+  throw Object.assign(error, { ...answer, outcome })
+}
+
 // asOwner: a page of the visitor's own list, which the extension then also
 // passes on while others can't see the account (0.0.6.6; older ones answer 404)
+// subreddit: a thread's, where the page knows it. Once Reddit refuses the site's
+// address, which has none, the extension opens the thread's web page, and the
+// name spares it a redirect.
 export const bridgeFetch = async (
   url: string,
-  { asOwner = false, isRetry = false } = {}
+  { asOwner = false, subreddit = '', isRetry = false } = {}
 ): Promise<any> => {
-  const fields = { url, ...(asOwner && { own: true }) }
+  const fields = {
+    url,
+    ...(asOwner && { own: true }),
+    ...(subreddit && { subreddit }),
+  }
   // Wait for the live check unless it expects no extension at all, which skips
   // the timeout when the extension is off
   let extensionStatus = getExtensionStatus()
@@ -251,15 +265,13 @@ export const bridgeFetch = async (
     extensionStatus = await extensionStatusSettled()
   }
   if (extensionStatus !== 'running') {
-    recordTransport(
-      'bridge',
-      extensionStatus === 'not-running' ? 'not running' : 'not detected'
+    failWith(
+      extensionStatus === 'not-running' ? 'not running' : 'not detected',
+      new Error('bridge unavailable')
     )
-    throw new Error('bridge unavailable')
   }
   if (!extensionVersionAtLeast(BRIDGE_MIN_VERSION)) {
-    recordTransport('bridge', 'needs update')
-    throw new Error('bridge unavailable')
+    failWith('needs update', new Error('bridge unavailable'))
   }
   if (Date.now() < bridgeAbsentUntil) {
     throw new Error('bridge unavailable')
@@ -271,13 +283,12 @@ export const bridgeFetch = async (
       'reveddit-bridge',
       fields
     )
-  } catch (e) {
+  } catch (e: any) {
     const isOff = getExtensionStatus() !== 'running'
     if (!isOff) {
       bridgeAbsentUntil = Date.now() + BRIDGE_ABSENT_RETRY_MS
     }
-    recordTransport('bridge', isOff ? 'not running' : 'no response')
-    throw e
+    failWith(isOff ? 'not running' : 'no response', e)
   }
   bridgeAbsentUntil = 0
   if (!resp.ok) {
@@ -292,18 +303,22 @@ export const bridgeFetch = async (
       resp.retryAfterMs <= BRIDGE_BUSY_RETRY_MAX_MS
     ) {
       await new Promise(r => setTimeout(r, resp.retryAfterMs))
-      return bridgeFetch(url, { asOwner, isRetry: true })
+      return bridgeFetch(url, { asOwner, subreddit, isRetry: true })
     }
     // rate_limited | busy | budget_exhausted | not_logged_in (no reddit login
     // in this browser; ConnectError says so) | no_identity (older versions) |
     // invalid url | http failure — the extension exists but declined; the
     // caller falls back to JSONP where JSONP can serve the read
-    recordTransport('bridge', `refused (${resp.error || resp.status})`)
-    // with what Reddit answered, for a caller that can tell more from it
-    throw Object.assign(
-      new Error(`bridge refused: ${resp.error || resp.status}`),
-      { status: resp.status, data: resp.data }
-    )
+    const reason = resp.error || resp.status
+    // With what Reddit answered, for a caller that can tell more from it.
+    // fromPages: the answer is that of Reddit's web page. gone: its data and its
+    // web page both answered 404.
+    failWith(`refused (${reason})`, new Error(`bridge refused: ${reason}`), {
+      status: resp.status,
+      data: resp.data,
+      gone: resp.gone === true,
+      fromPages: resp.from === 'pages',
+    })
   }
   recordTransport('bridge', 'ok')
   return {
@@ -311,5 +326,7 @@ export const bridgeFetch = async (
     status: resp.status,
     json: async () => resp.data,
     headers: { get: (_name: string) => null },
+    // read from Reddit's web pages, which show less
+    fromPages: resp.from === 'pages',
   }
 }

@@ -7,6 +7,20 @@ import {
   getUncheckedReplies,
 } from 'data_processing/removed_parents'
 
+const NOTHING_YET = { numChecked: 0, numShown: 0, numFound: 0 }
+
+// numShown: how many of them have a thread that Reddit shows
+export const getWhatCameOfIt = ({ numChecked, numShown, numFound }) => {
+  if (!numChecked) {
+    return ''
+  }
+  const isOne = numChecked === 1
+  const replies = isOne ? 'newest reply' : `${numChecked} newest replies`
+  return numShown
+    ? `Found ${numFound || 'none'} in the ${replies}.`
+    : `Reddit doesn't show the ${isOne ? 'thread' : 'threads'} of the ${replies}.`
+}
+
 // A reply is hard to find once the comment above it is removed, and nobody
 // tells its author. Finding out takes one request per reply, so it starts with
 // a click and goes 20 at a time.
@@ -18,11 +32,12 @@ export const useSearchUnderRemoved = (
   onStart: () => void
 ) => {
   const [progress, setProgress] = useState(null)
-  const [found, setFound] = useState({ numChecked: 0, numFound: 0 })
+  const [found, setFound] = useState(NOTHING_YET)
   const [hasFailed, setHasFailed] = useState(false)
   const isStopped = useRef(false)
   const numLeft = getUncheckedReplies(global.state.items).length
-  const { numChecked, numFound } = found
+  // those refused twice are done with
+  const canTryAgain = hasFailed && numLeft > 0
 
   useEffect(
     () => () => {
@@ -47,6 +62,7 @@ export const useSearchUnderRemoved = (
     setHasFailed(result.hasFailed)
     setFound(before => ({
       numChecked: before.numChecked + result.numChecked,
+      numShown: before.numShown + result.numShown,
       numFound: before.numFound + result.numFound,
     }))
   }
@@ -78,7 +94,7 @@ export const useSearchUnderRemoved = (
     )
     return { search, staysInView: true }
   }
-  if (!numChecked && !hasFailed) {
+  if (!found.numChecked && !hasFailed) {
     const search = numLeft > 0 && (
       <span className="search">
         {button('Look for replies under removed comments')}
@@ -89,11 +105,10 @@ export const useSearchUnderRemoved = (
   const search = (
     <span className="search">
       <span role="status">
-        {hasFailed && getWhatFailed()}
-        {numChecked > 0 &&
-          `Found ${numFound || 'none'} in the ${numChecked === 1 ? 'newest reply' : `${numChecked} newest replies`}.`}
+        {canTryAgain && getWhatFailed()}
+        {getWhatCameOfIt(found)}
       </span>
-      {hasFailed
+      {canTryAgain
         ? button('Try again')
         : numLeft > 0 &&
           button(`Look at ${Math.min(numLeft, REPLIES_PER_SEARCH)} more`)}
