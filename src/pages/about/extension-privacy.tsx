@@ -19,6 +19,10 @@ const About_extensionPrivacy = () => (
       <li>Your settings.</li>
       <li>Your Reddit username, and any others you follow or watch.</li>
       <li>
+        From version 0.0.6.10, up to 50 names of accounts and subreddits you
+        look up on reveddit.com, until you close your browser.
+      </li>
+      <li>
         The posts and comments it checks for you, with their text and a history
         of what happened to them.
       </li>
@@ -37,9 +41,9 @@ const About_extensionPrivacy = () => (
         cookies, not your login, and they're kept apart from your browser's.
       </li>
       <li>
-        A diagnostic log of its checks. Copies of it leave out your username
-        unless you include it, and list the ids of your recent posts and
-        comments unless you hide them.
+        A diagnostic log of its checks and of lookups from reveddit.com. Copies
+        of it leave out your username unless you include it, and list the ids of
+        your recent posts and comments unless you hide them.
       </li>
     </ul>
     <h2>Where it goes</h2>
