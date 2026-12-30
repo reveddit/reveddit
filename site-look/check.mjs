@@ -154,8 +154,29 @@ const STEPS = [
   ['F.A.Q. from the menu', ({ page }) => link(page, 'F.A.Q.').click(), /What is this\?.*Moderators can send you a message/, '/about/faq/'],
   ['Add-ons from the menu', ({ page }) => link(page, 'Add-ons').click(), /extension/i, '/add-ons/'],
   ['Back', ({ page }) => page.goBack(), /What is this\?.*Moderators can send you a message/, '/about/faq/'],
+  [
+    'two links in its answers, one after the other',
+    async ({ page }) => {
+      await page.locator('#true a[href$="#shadowban"]').first().click()
+      await page.locator('#shadowban[open]').waitFor()
+      await page.waitForTimeout(300)
+      await page.locator('#true a[href*="#reddit-does-not-say"]').first().click()
+    },
+    /A shadowban hides all.*Reddit itself tells you in two ways/,
+    '/about/faq/',
+  ],
   ["the extension's copy of a removed post", v => showCopy(v, REMOVED), /Local copy, kept by.*How deep do you plant tomatoes\?.*example\.com.*deeper than that/, REMOVED],
   ["the same on its author's page", v => showCopy(v, '/y/potting_shed_test/'), /Local copy, kept by.*How deep do you plant tomatoes\?.*deeper than that/, '/y/potting_shed_test/'],
+  [
+    "the address of a topic on the F.A.Q.",
+    async v => {
+      await v.go('/about/faq/#removals')
+      const top = await v.page.locator('#removals').evaluate(topic => Math.round(topic.getBoundingClientRect().top))
+      if (top < 0 || top > 60) throw new Error(`the topic is ${top} px down the window`)
+    },
+    /Can I be notified of removals\?/,
+    '/about/faq/',
+  ],
 ]
 
 // The words on the page, and where each thing is and how it looks

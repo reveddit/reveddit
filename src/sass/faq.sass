@@ -68,8 +68,11 @@
     &:has(input:focus)
       +goes-along
     // what a link inside an answer leads to isn't covered by it
-    &.stays + div details
-      scroll-margin-top: 126px
+    &.stays + div
+      details
+        scroll-margin-top: 126px
+      section
+        scroll-margin-top: 130px
   .found
     display: flex
     align-items: center
@@ -195,6 +198,8 @@
       font-size: 15px
     .said, .foot
       margin-left: 0
+    .foot
+      white-space: nowrap
   .notification
     margin: 14px 0 18px
 

@@ -31,6 +31,10 @@ const getNamedAnswer = (hash: string) => {
   return Object.hasOwn(ANSWERS, id) ? id : ''
 }
 
+// The topic one names: /about/faq/#removals
+const getNamedTopic = (hash: string) =>
+  GROUPS.find(({ name }) => `#${name}` === hash)?.name
+
 const isTouch = () => window.matchMedia('(pointer: coarse)').matches
 
 // A hit closer than this to the end of the window counts as out of sight
@@ -54,8 +58,15 @@ const Fold = memo(
         id={id}
         open={isOpen}
         hidden={isHidden}
-        // also when the browser's own search opens it
-        onToggle={e => setOpen(id, e.currentTarget.open)}
+        // Someone clicked it, or the browser's own search opened it. It also runs
+        // after this page opened it: a call that changes nothing stays in React's
+        // queue, and React then forgets what the next link opens.
+        onToggle={e => {
+          const isOpenNow = e.currentTarget.open
+          if (isOpenNow !== isOpen) {
+            setOpen(id, isOpenNow)
+          }
+        }}
       >
         <summary>
           <h3>{question}</h3>
@@ -149,6 +160,14 @@ const Faq = () => {
       }
     }
   }, [key, named])
+  // The browser goes to a topic by itself, but not while the page is opened: it
+  // looks for the topic before anything is there
+  const [firstTopic] = useState(() => getNamedTopic(hash))
+  useLayoutEffect(() => {
+    if (firstTopic) {
+      document.getElementById(firstTopic).scrollIntoView()
+    }
+  }, [firstTopic])
 
   const hits = search?.hits
   useLayoutEffect(() => {
@@ -279,7 +298,10 @@ const Faq = () => {
     hasStepped.current = true
     flushSync(() => {
       setAt(next)
-      setOpen(idsOfHits[next], true)
+      // as for a fold: no call that changes nothing
+      if (!openIds.has(idsOfHits[next])) {
+        setOpen(idsOfHits[next], true)
+      }
     })
     showHit(next)
   }

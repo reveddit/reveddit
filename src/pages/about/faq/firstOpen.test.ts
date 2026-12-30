@@ -43,8 +43,18 @@ describe('getFirstOpen', () => {
     expect(getFirstOpen('#removals', '')).toEqual([])
   })
 
+  it('keeps the first answers open when someone went to a topic and reloads', () => {
+    getFirstOpen('', '')
+    vi.advanceTimersByTime(5 * MINUTE)
+    expect(getFirstOpen('#removals', '')).toEqual(FIRST_IDS)
+    expect(getFirstOpen('#errors', 'errors')).toEqual(['errors'])
+    vi.advanceTimersByTime(60 * MINUTE)
+    expect(getFirstOpen('#removals', '')).toEqual([])
+  })
+
   it("doesn't take a visit by such a link for the first one", () => {
     getFirstOpen('#errors', 'errors')
+    getFirstOpen('#removals', '')
     vi.advanceTimersByTime(120 * MINUTE)
     expect(getFirstOpen('', '')).toEqual(FIRST_IDS)
   })
@@ -56,5 +66,6 @@ describe('getFirstOpen', () => {
       },
     })
     expect(getFirstOpen('', '')).toEqual(FIRST_IDS)
+    expect(getFirstOpen('#removals', '')).toEqual([])
   })
 })
