@@ -16,15 +16,34 @@
     pointer-events: none
 
 .faq
-  max-width: 760px
-  margin: 0 auto
+  display: grid
+  grid-template-columns: 176px minmax(0, 1fr)
+  column-gap: 56px
   padding-top: 8px
-  > h1
+  > .site-footer
+    grid-column: 1 / -1
+
+  // ---- the topics, beside the questions all the way down ----
+  .side
+    position: sticky
+    top: 20px
+    align-self: start
+  h1
     font-size: 27px
-    line-height: 1.5
+    // as high as the search beside it
+    line-height: 48px
     letter-spacing: -0.02em
     font-weight: 700
-    margin-bottom: 14px
+  nav
+    margin-top: 14px
+    a
+      display: block
+      padding: 7px 0
+      font-size: 14.5px
+      line-height: 1.4
+      color: var(--text-secondary)
+      &:hover
+        color: var(--text-primary)
 
   // ---- search ----
   .bar
@@ -55,10 +74,12 @@
     display: flex
     align-items: center
     gap: 4px
-    min-height: 44px
-    margin: 12px 2px 0
     font-size: 14.5px
     color: var(--text-secondary)
+    // while something is looked for
+    &:has(button)
+      min-height: 44px
+      margin: 12px 2px 0
     > span
       margin-right: 6px
     b
@@ -69,25 +90,32 @@
 
   // ---- groups ----
   section
-    margin-top: 22px
+    margin-top: 34px
+    scroll-margin-top: 18px
     &:first-child
-      margin-top: 6px
+      margin-top: 18px
+  .heading
+    display: flex
+    align-items: center
+    justify-content: space-between
+    gap: 12px
+    min-height: 34px
+    margin-bottom: 4px
   h2
-    font-size: 14px
-    font-weight: 600
-    color: var(--text-secondary)
-    margin-bottom: 7px
+    font-size: 18px
+    line-height: 1.35
+    font-weight: 700
+    letter-spacing: -0.01em
   .empty
     margin-top: 6px
 
   // ---- one question ----
   details
     position: relative
-    border: 1px solid var(--border)
-    border-radius: 11px
-    background: var(--bg-card)
-    margin-bottom: 8px
+    border-top: 1px solid var(--border)
     scroll-margin-top: 14px
+    &:last-child
+      border-bottom: 1px solid var(--border)
     &[open] > summary > .icon
       transform: rotate(180deg)
   summary
@@ -97,8 +125,7 @@
     align-items: flex-start
     gap: 12px
     min-height: 48px
-    padding: 12px 15px
-    border-radius: 10px
+    padding: 12px 0
     &::-webkit-details-marker
       display: none
     &:hover .icon
@@ -116,7 +143,7 @@
     // doesn't break its question anew
     margin-right: 28px
   .inside
-    padding: 0 15px 13px
+    padding: 0 0 18px
     font-size: 15px
     line-height: 1.6
     overflow-wrap: anywhere
@@ -124,7 +151,7 @@
     > .copy-link
       position: absolute
       top: 5px
-      right: 39px
+      right: 24px
       flex-direction: row-reverse
 
   // ---- an answer ----
@@ -149,11 +176,6 @@
       padding-left: 14px
       border-left: 2px solid var(--border-strong)
       color: var(--text-secondary)
-    img
-      display: block
-      height: auto
-      margin: 10px auto
-      border-radius: 8px
     // what someone wrote elsewhere, and when
     .mentions
       i, .when
@@ -161,6 +183,20 @@
       .when
         font-size: 14px
         color: var(--text-secondary)
+
+  // ---- the home page's picture, in less room ----
+  .two-views
+    height: auto
+    margin: 14px 0 18px
+    .sides
+      gap: 20px
+      padding: 24px 24px 30px
+    .caption, .said
+      font-size: 15px
+    .said, .foot
+      margin-left: 0
+  .notification
+    margin: 14px 0 18px
 
   // ---- what the search found ----
   mark
@@ -172,6 +208,26 @@
       background: var(--mark-on)
       box-shadow: 0 0 0 2px var(--mark-on)
 
+@media (max-width: 860px)
+  .faq
+    display: block
+    .side
+      position: static
+    h1
+      line-height: 1.5
+    // the first one is right below
+    nav
+      display: flex
+      flex-wrap: wrap
+      gap: 0 18px
+      margin: 2px 0 10px
+      a
+        padding: 8px 0
+        &:first-child
+          display: none
+
 @media (max-width: 700px)
   .faq
     padding-top: 6px
+    .two-views .sides
+      padding: 18px 11px 14px

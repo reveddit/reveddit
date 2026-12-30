@@ -72,7 +72,7 @@ const AddOn = ({ icon, name, site = '', get, children }) => (
 )
 
 // Worded as the extension's own
-const Notification = () => (
+export const Notification = () => (
   <div
     className="notification"
     role="img"

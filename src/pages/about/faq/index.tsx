@@ -19,6 +19,7 @@ import {
   markHits,
   readPassage,
 } from './find'
+import { getFirstOpen } from './firstOpen'
 
 type Ids = ReadonlySet<string>
 
@@ -87,7 +88,9 @@ const Faq = () => {
   // the key stays the same when someone changes the # in the address by hand
   const place = key + hash
   const [seenPlace, setSeenPlace] = useState(place)
-  const [openIds, setOpenIds] = useState<Ids>(() => new Set(named && [named]))
+  const [openIds, setOpenIds] = useState<Ids>(
+    () => new Set(getFirstOpen(hash, named))
+  )
   const [text, setText] = useState('')
   const [search, setSearch] = useState<Search | null>(null)
   const [at, setAt] = useState(0)
@@ -301,110 +304,119 @@ const Faq = () => {
 
   const isInVain = Boolean(search) && !count
   const areAllOpen = openIds.size === ALL_IDS.length
+  const groups = GROUPS.map(group => ({
+    ...group,
+    isHidden: Boolean(search) && !group.ids.some(id => idsOfHits.includes(id)),
+  }))
   return (
     <div className="faq">
-      <h1>F.A.Q.</h1>
-      <div ref={bar} className={`bar ${search ? 'stays' : ''}`}>
-        <label className="field">
-          <Icon name="search" />
-          <input
-            ref={input}
-            type="text"
-            value={text}
-            onChange={e => lookFor(e.target.value)}
-            onKeyDown={handleKeyDown}
-            placeholder="Search questions and answers"
-            aria-label="Search questions and answers"
-            autoCapitalize="none"
-            autoComplete="off"
-            enterKeyHint="search"
-          />
-        </label>
-        <div className="found">
-          <span role="status" className={isInVain ? 'hide-element' : ''}>
-            {!search ? (
-              `${ALL_IDS.length} questions`
-            ) : count ? (
+      <div className="side">
+        <h1>F.A.Q.</h1>
+        <nav aria-label="Topics">
+          {groups.map(({ name, title, isHidden }) => (
+            <a key={name} href={`#${name}`} hidden={isHidden}>
+              {title}
+            </a>
+          ))}
+        </nav>
+      </div>
+      <div className="questions">
+        <div ref={bar} className={`bar ${search ? 'stays' : ''}`}>
+          <label className="field">
+            <Icon name="search" />
+            <input
+              ref={input}
+              type="text"
+              value={text}
+              onChange={e => lookFor(e.target.value)}
+              onKeyDown={handleKeyDown}
+              placeholder="Search questions and answers"
+              aria-label="Search questions and answers"
+              autoCapitalize="none"
+              autoComplete="off"
+              enterKeyHint="search"
+            />
+          </label>
+          <div className="found">
+            <span role="status" className={isInVain ? 'hide-element' : ''}>
+              {isInVain && 'Nothing found'}
+              {count > 0 && (
+                <>
+                  <b>
+                    {at + 1} of {count}
+                  </b>{' '}
+                  in {numAnswers} answer{numAnswers !== 1 && 's'}
+                </>
+              )}
+            </span>
+            {count > 0 && (
               <>
-                <b>
-                  {at + 1} of {count}
-                </b>{' '}
-                in {numAnswers} answer{numAnswers !== 1 && 's'}
+                <button
+                  type="button"
+                  className="icon-button"
+                  aria-label="The match before"
+                  title="The match before (Shift + Enter)"
+                  onClick={() => step(-1)}
+                >
+                  <Icon name="up" />
+                </button>
+                <button
+                  type="button"
+                  className="icon-button"
+                  aria-label="The next match"
+                  title="The next match (Enter)"
+                  onClick={() => step(1)}
+                >
+                  <Icon name="down" />
+                </button>
+                <button
+                  type="button"
+                  className="btn small text"
+                  onClick={clear}
+                >
+                  Clear
+                </button>
               </>
-            ) : (
-              'Nothing found'
             )}
-          </span>
-          {count > 0 && (
-            <>
-              <button
-                type="button"
-                className="icon-button"
-                aria-label="The match before"
-                title="The match before (Shift + Enter)"
-                onClick={() => step(-1)}
-              >
-                <Icon name="up" />
+          </div>
+        </div>
+        <div ref={list}>
+          {groups.map(({ name, title, ids, isHidden }, i) => (
+            <section key={name} id={name} hidden={isHidden}>
+              <div className="heading">
+                <h2>{title}</h2>
+                {i === 0 && !search && (
+                  <button
+                    type="button"
+                    className="btn small text"
+                    onClick={() =>
+                      setOpenIds(new Set(areAllOpen ? [] : ALL_IDS))
+                    }
+                  >
+                    {areAllOpen ? 'Close all' : 'Open all'}
+                  </button>
+                )}
+              </div>
+              {ids.map(id => (
+                <Fold
+                  key={id}
+                  id={id}
+                  isOpen={openIds.has(id)}
+                  isHidden={Boolean(search) && !idsOfHits.includes(id)}
+                  setOpen={setOpen}
+                />
+              ))}
+            </section>
+          ))}
+          {isInVain && (
+            <div className="empty">
+              <b>No answer has "{text.trim()}" in it</b>
+              <button type="button" className="btn" onClick={clear}>
+                Show all questions
               </button>
-              <button
-                type="button"
-                className="icon-button"
-                aria-label="The next match"
-                title="The next match (Enter)"
-                onClick={() => step(1)}
-              >
-                <Icon name="down" />
-              </button>
-            </>
-          )}
-          {search && !isInVain && (
-            <button
-              key="clear"
-              type="button"
-              className="btn small text"
-              onClick={clear}
-            >
-              Clear
-            </button>
-          )}
-          {!search && (
-            <button
-              key="all"
-              type="button"
-              className="btn small text"
-              onClick={() => setOpenIds(new Set(areAllOpen ? [] : ALL_IDS))}
-            >
-              {areAllOpen ? 'Close all' : 'Open all'}
-            </button>
+            </div>
           )}
         </div>
-      </div>
-      <div ref={list}>
-        {GROUPS.map(({ title, ids }) => (
-          <section
-            key={title}
-            hidden={Boolean(search) && !ids.some(id => idsOfHits.includes(id))}
-          >
-            <h2>{title}</h2>
-            {ids.map(id => (
-              <Fold
-                key={id}
-                id={id}
-                isOpen={openIds.has(id)}
-                isHidden={Boolean(search) && !idsOfHits.includes(id)}
-                setOpen={setOpen}
-              />
-            ))}
-          </section>
-        ))}
-        {isInVain && (
-          <div className="empty">
-            <b>No answer has "{text.trim()}" in it</b>
-            <button type="button" className="btn" onClick={clear}>
-              Show all questions
-            </button>
-          </div>
-        )}
       </div>
       <FullFooter />
     </div>

@@ -151,9 +151,9 @@ const STEPS = [
   ],
   ["a subreddit whose log isn't there", v => v.go('/v/gonelogtest/'), /log is no longer public.*What still works here/, '/v/gonelogtest/'],
   ['a user', v => v.go('/y/sample_reader/'), /sample_reader/, '/y/sample_reader/'],
-  ['F.A.Q. from the menu', ({ page }) => link(page, 'F.A.Q.').click(), /question/i, '/about/faq/'],
+  ['F.A.Q. from the menu', ({ page }) => link(page, 'F.A.Q.').click(), /What is this\?.*Moderators can send you a message/, '/about/faq/'],
   ['Add-ons from the menu', ({ page }) => link(page, 'Add-ons').click(), /extension/i, '/add-ons/'],
-  ['Back', ({ page }) => page.goBack(), /question/i, '/about/faq/'],
+  ['Back', ({ page }) => page.goBack(), /What is this\?.*Moderators can send you a message/, '/about/faq/'],
   ["the extension's copy of a removed post", v => showCopy(v, REMOVED), /Local copy, kept by.*How deep do you plant tomatoes\?.*example\.com.*deeper than that/, REMOVED],
   ["the same on its author's page", v => showCopy(v, '/y/potting_shed_test/'), /Local copy, kept by.*How deep do you plant tomatoes\?.*deeper than that/, '/y/potting_shed_test/'],
 ]

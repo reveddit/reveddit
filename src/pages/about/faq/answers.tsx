@@ -1,15 +1,15 @@
 import React from 'react'
 import { Link } from 'react-router-dom'
-import { www_reddit } from 'api/reddit'
 import { MessageMods } from 'components/Misc'
 import Time from 'components/common/Time'
 import { TwitterLink } from 'components/common/svg'
 import { ExtensionLink } from 'components/ui/Extensions'
 import { NewWindowLink } from 'components/ui/Links'
 import { HelpButton } from 'components/ui/Modals'
+import { FULL_STORY_PATH } from 'components/WhyExtension'
 import { LOOK_FOR_COPY } from 'data_processing/RestoreComment'
-import { bookmarklet } from 'pages/about/AddOns'
-import { shuffle } from 'utils'
+import { bookmarklet, Notification } from 'pages/about/AddOns'
+import TwoViews from 'pages/about/home/TwoViews'
 
 const pinPostLink =
   '/user/me/submit?title=See+which+comments+of+yours+have+been+removed&url=https%3A%2F%2Fwww.reveddit.com%2Fabout%2F'
@@ -74,53 +74,16 @@ const Mention = ({
   </li>
 )
 
-// In another order at every visit
-const reasons = shuffle([
-  <li key="m">
-    In many cases, Reddit sends no message about removals. Messages can{' '}
-    <i>optionally</i> be sent by subreddit moderators.
-  </li>,
-  <li key="i">
-    Reddit shows you your removed comments, and sometimes posts
-    <AnswerLink id="reddit-does-not-say-post-removed">
-      <sup>3</sup>
-    </AnswerLink>
-    , as if they are not removed.
-    <img
-      src="/images/removed-views.png"
-      alt="Two removed comments on Reddit. Their author sees them as usual. Other users see one line: Comment removed by moderator. Moderators see them in red boxes."
-      width="1067"
-      height="753"
-      loading="lazy"
-    />
-  </li>,
-])
-const cantSayAnything_modlogConfig = '/r/CantSayAnything/wiki/modlog_config'
 const publicmodlogs = (
   <NewWindowLink reddit="/user/publicmodlogs">u/publicmodlogs</NewWindowLink>
 )
-const modlogs = <NewWindowLink reddit="/user/modlogs">u/modlogs</NewWindowLink>
-const modlogs_example = (
-  <NewWindowLink reddit={cantSayAnything_modlogConfig}>
-    {cantSayAnything_modlogConfig}
-  </NewWindowLink>
-)
-const add_mod = 'add this bot as a moderator'
-const control = 'lets you fine-tune what is shared'
-const modlogs_example_string = `[${cantSayAnything_modlogConfig}](${www_reddit}${cantSayAnything_modlogConfig})`
-const modlogs_detail = `${add_mod}, give it wiki permissions, and create a config page such as`
-const modlogs_detail_suffix =
-  'The bot will not have access to the AutoModerator config as that requires the "Manage Settings" permission.'
-const publicmodlogs_detail = `${add_mod} with no permissions.`
-const add_modlogs_message = (
+const ask_for_log_message = (
   <MessageMods
     message_subject="Will you show context for removed content?"
     message_body={
       'Dear mods,\n\n' +
-      `Would you turn on mod logs so users can see the context of removed content? There are two ways to do this, u/publicmodlogs and u/modlogs. The latter ${control},\n\n` +
-      `* for u/publicmodlogs: ${publicmodlogs_detail}\n` +
-      `* for u/modlogs: ${modlogs_detail} ${modlogs_example_string}. ${modlogs_detail_suffix}\n` +
-      '\nThank you.'
+      'Would you make your mod log public, so that users can see the context of removed content? To do so, add u/publicmodlogs as a moderator with no permissions.\n\n' +
+      'Thank you.'
     }
   >
     pre-filled message
@@ -137,6 +100,10 @@ const botban = (
   </NewWindowLink>
 )
 
+const HELP = 'https://support.reddithelp.com/hc/en-us/articles/'
+const POST_REMOVAL_PUSH = HELP + '56522817019156-Changelog-December-10-2026'
+const LATER_REPLY_NOTICES = HELP + '53416317564820-Changelog-September-10-2026'
+
 const removed_replies_key = 'removed-replies'
 const removed_replies = {
   question: 'How can I see replies to me that were removed?',
@@ -149,34 +116,27 @@ const removed_replies = {
         </NewWindowLink>{' '}
         turn on "Replies to your comments" and "Comments on your posts". You may
         need to first uncheck "Unsubscribe from all emails" at the bottom.
-        Checking "Inbox messages" has no impact on this. That will send an email
-        containing the content and author of every reply. As of September of
-        2022, this still includes auto-removed content*.
+        Reddit then emails you the content and author of each reply, so you
+        still have them after a moderator removes it.
       </p>
       <p>
-        To stop getting notifications for a certain post, uncheck "Send Me Reply
-        Notifications" under the "..." on new Reddit, or hit "disable inbox
-        replies" on old Reddit. That stops both the emails and in-app
-        notifications. Replies that aren't removed will still be recorded in
-        your /message/inbox.
-      </p>
-      <p>
-        Regarding, Why do reply notifications link to pages that say "That
-        Comment Is Missing" or "there doesn't seem to be anything here"? In such
-        cases, the comment may have been removed before it was viewed, and
-        subscribing to emails for replies may provide some insight.
-      </p>
-      <p>
-        *Around July-September 2022, some moderators asked Reddit to stop
-        sending emails for auto-removed comments. I shared my opinion about that{' '}
-        <NewWindowLink reddit="/r/ModSupport/comments/vsbspa/is_there_even_a_point_to_trying_to_moderate_a/if61wff/">
-          here
+        Some replies never reach you. Since September 2026, Reddit{' '}
+        <NewWindowLink href={LATER_REPLY_NOTICES}>
+          waits a few seconds
         </NewWindowLink>{' '}
-        and{' '}
-        <NewWindowLink reddit="/r/ModSupport/comments/x6brkx/its_been_two_months_and_people_are_still_being/iniyp0g/">
-          here
-        </NewWindowLink>
-        .
+        before it notifies you in subreddits that use its content filters. If a
+        filter removes the reply in that time, you get no notification and no
+        email.
+      </p>
+      <p>
+        To stop the notifications for one post, turn them off under the "..." on
+        new Reddit, or hit "disable inbox replies" on old Reddit. That stops the
+        emails too.
+      </p>
+      <p>
+        When a notification leads to a page that says "That Comment Is Missing"
+        or "there doesn't seem to be anything here", the reply may have been
+        removed before you opened it. The email may still have its words.
       </p>
     </>
   ),
@@ -207,10 +167,9 @@ export const ANSWERS: Record<string, Answer> = {
           </AnswerLink>
         </p>
         <p>
-          Most of it happens in <ExtensionLink />, a free extension for Chrome,
-          Edge and Firefox. It watches your account and tells you when something
-          of yours is removed. Reddit often doesn't: it shows you your own
-          removed comments as if nothing happened.
+          To use it, install <ExtensionLink />, a free extension for Chrome,
+          Edge and Firefox. It watches your account and tells you when a comment
+          or post of yours is removed.
         </p>
         <p>
           This website needs the extension too. With it, change{' '}
@@ -223,48 +182,58 @@ export const ANSWERS: Record<string, Answer> = {
           compliant and mods are less abusive. The community plays a more active
           role, and users are given a chance to either alter behavior or migrate
           elsewhere.
-          <NewWindowLink
-            old={true}
-            reddit="/r/reddit/comments/12qwagm/an_update_regarding_reddits_api/jguz1di/?context=1"
-          >
-            <sup>2</sup>
-          </NewWindowLink>
         </p>
       </>
     ),
   },
   need: {
-    question: 'Why should I look up my username?',
+    question: 'Why should I install the extension?',
     content: (
       <>
-        <p>Two reasons,</p>
-        <ol>{reasons}</ol>
+        <p>
+          Because Reddit doesn't tell you when a moderator removes your comment.
+          It keeps showing you the comment as if nothing happened, but other
+          people can't read it.
+        </p>
+        <TwoViews />
+        <p>
+          <ExtensionLink /> compares what you see with what everyone else sees,
+          and notifies you when something of yours is removed.
+        </p>
+        <Notification />
+        <p>
+          The extension can also save what you read, so you still see other
+          people's posts and comments after they're removed.
+        </p>
       </>
     ),
   },
   true: {
-    question: 'Is that true?',
+    question: "Is it true that Reddit doesn't tell me?",
     content: (
       <>
         <p>
-          Yes, try it! Visit{' '}
+          Yes, try it! Write any comment in{' '}
           <NewWindowLink reddit="/r/CantSayAnything/about/sticky">
             r/CantSayAnything
-          </NewWindowLink>{' '}
-          and create any comment or post. It will be removed, you will not
-          receive a message, and it will appear to you as if it is not removed
-          while you are logged in.
+          </NewWindowLink>
+          . It will be removed, you will not receive a message, and while you
+          are logged in it will look as if nothing happened.
         </p>
         <p>
-          You can verify this by opening the link to your content in an
-          incognito window or while logged out. Your comment (or post's body)
-          will not appear.
+          You can verify this by opening the link to your comment in an
+          incognito window or while logged out. Your comment will not appear.
+        </p>
+        <p>
+          Moderators can send you a message about a removal, but they don't have
+          to. Reddit itself tells you about some removed posts, but{' '}
+          <AnswerLink id={id_doesntSayPostRemoved}>not all of them</AnswerLink>.
         </p>
         <p>
           Moderators may also silently ban users from a subreddit using what
           Reddit's Automoderator docs once called a "shadowban"
           <AnswerLink id="shadowban">
-            <sup>4</sup>
+            <sup>2</sup>
           </AnswerLink>{' '}
           and now call a {botban}:
         </p>
@@ -274,13 +243,32 @@ export const ANSWERS: Record<string, Answer> = {
       </>
     ),
   },
+  username: {
+    question: "Can't I just look up my username?",
+    content: (
+      <>
+        <p>
+          Not since September 2025. Until then, comments that moderators removed
+          stayed on your public profile, so this website could find them by your
+          username alone. Now Reddit shows them only to you and the moderators.
+        </p>
+        <p>
+          The extension can still find them, because it works from your browser,
+          signed in to Reddit as you. Your user page here marks the removals the
+          extension found. <Link to={FULL_STORY_PATH}>The full story</Link>
+        </p>
+      </>
+    ),
+  },
   extension: {
     question: 'Can I be notified of removals?',
     content: (
       <>
         <p>
-          Yes, <ExtensionLink /> notifies you when any of your content on Reddit
-          has been removed.
+          Yes, <ExtensionLink /> tells you when a post or comment of yours is
+          removed. It can't tell when moderators remove your comments in
+          private, quarantined or 18+ subreddits or on 18+ posts, because Reddit
+          doesn't show those to everyone.
         </p>
       </>
     ),
@@ -397,11 +385,7 @@ export const ANSWERS: Record<string, Answer> = {
         </p>
         <p>
           In 2020, Reddit's Automoderator documentation was changed to refer to
-          the subreddit shadowban as a {botban}. For more details, see{' '}
-          <NewWindowLink reddit="/r/reveddit/comments/sxpk15/fyi_my_thoughts_on_the_new_true_block_and_the/ieozb29/">
-            the history of automoderator and subreddit shadowbans
-          </NewWindowLink>
-          .
+          the subreddit shadowban as a {botban}.
         </p>
         <p>
           Examples of site-wide shadowbanned users may be found in{' '}
@@ -431,11 +415,8 @@ export const ANSWERS: Record<string, Answer> = {
     content: (
       <>
         <p>
-          Javascript is required so the site can operate with minimal costs. See{' '}
-          <NewWindowLink reddit="/r/reveddit/comments/n3q106/new_features_added_umodlogs_data_and_a_date/h2dmcrq?context=1">
-            reducing time and money
-          </NewWindowLink>
-          .
+          Your browser puts this site's pages together itself. That keeps the
+          site cheap to run.
         </p>
       </>
     ),
@@ -444,17 +425,7 @@ export const ANSWERS: Record<string, Answer> = {
     question: 'Does Reveddit show user-deleted content?',
     content: (
       <>
-        <p>
-          User-deleted content never appears on Reveddit user pages. See{' '}
-          <NewWindowLink reddit="/r/reveddit/comments/ih86wk/whats_it_mean_when_a_comment_has_been_restored/g75nxjx/">
-            this discussion on r/Reveddit
-          </NewWindowLink>{' '}
-          and{' '}
-          <NewWindowLink reddit="/r/removeddit/comments/ir1oyw/rip_removeddit_ceddit_reveddit/g5fgxgl/?context=3#thing_t1_g5fgxgl">
-            this one on r/removeddit
-          </NewWindowLink>{' '}
-          for more info.
-        </p>
+        <p>User-deleted content never appears on Reveddit user pages.</p>
         <p>
           An exception was made for titles and links of user-deleted submissions
           on thread pages. That means someone would need the link to the content
@@ -488,73 +459,47 @@ export const ANSWERS: Record<string, Answer> = {
     content: (
       <>
         <p>
-          <ExtensionLink /> always shows post removal notices on both old and
+          <ExtensionLink /> puts a notice on your removed posts, on both old and
           new Reddit.
         </p>
         <p>
-          Reddit does not ping authors when their posts (links) are removed. In
-          addition, Reddit does not display the post removal notice on removed
-          posts if:
+          Reddit itself tells you in two ways, and both leave out some posts.
+        </p>
+        <p>
+          <b>A push notification.</b> Since December 2026, Reddit{' '}
+          <NewWindowLink href={POST_REMOVAL_PUSH}>sends one</NewWindowLink> when
+          moderators remove your post. It sends none when:
+        </p>
+        <ul>
+          <li>they added a removal reason.</li>
+          <li>AutoModerator or Reddit removed the post.</li>
+          <li>the post or your account is marked as spam.</li>
+          <li>the subreddit is 18+.</li>
+        </ul>
+        <p>
+          <b>A notice on the post's own page.</b> It is missing when:
         </p>
         <ul>
           <li>
-            Reddit's spam filter removed the post, and the post is{' '}
+            you use <code>old.reddit.com</code>, which doesn't show these
+            notices.
+          </li>
+          <li>
+            Reddit's spam filter removed the post a short while ago. In 2019,
+            Reddit{' '}
             <NewWindowLink reddit={suppressedRemovalNoticeLink}>
-              less than 24 hours old.
-            </NewWindowLink>
-            <ul>
-              <li>
-                A subreddit's "spam filter strength" setting may impact how
-                often this occurs. Some subreddits set this to remove all posts
-                up front.
-              </li>
-              <li>
-                You can{' '}
-                <NewWindowLink
-                  reddit={
-                    '/r/CantSayAnything/submit?title=A post that will be auto-removed without showing a removal notice.' +
-                    '&text=' +
-                    encodeURIComponent(
-                      `Reddit's removal notice will not appear on this post [for 24 hours](${www_reddit + suppressedRemovalNoticeLink}). No evidence of its removal will be presented to the logged-in author. For the author:\n\n* It will appear in r/CantSayAnything/new\n* Its contents will be visible. Other users would see ` +
-                        '`[removed]` if they could find the link to the post.' +
-                        `\n\nThis post was created via https://www.reveddit.com/about/faq/#${id_doesntSayPostRemoved}`
-                    )
-                  }
-                >
-                  post in r/CantSayAnything
-                </NewWindowLink>{' '}
-                to see how this works.
-              </li>
-              <li>
-                <NewWindowLink reddit="/r/reveddit/comments/ndbwag/reveddit_logs_me_out_winchromereveddit_realtime/gyaphsb/#thing_t1_gyaphsb">
-                  See here
-                </NewWindowLink>{' '}
-                for more info.
-              </li>
-            </ul>
+              planned to hold back that notice
+            </NewWindowLink>{' '}
+            for about 24 hours, to give moderators time to approve the post.
           </li>
           <li>
-            you visit the page using a link to a comment,{' '}
-            <NewWindowLink
-              redesign={true}
-              reddit="/r/CantSayAnything/comments/oiizmf/a_removed_post/h4vrp2v/"
-            >
-              here for example
-            </NewWindowLink>
-            .
-          </li>
-          <li>
-            the post was removed prior to December 2019 when Reddit announced{' '}
+            the post was removed before December 2019, when Reddit{' '}
             <NewWindowLink reddit="/r/changelog/comments/e66fql/post_removal_details_on_the_new_design_redesign/">
-              Post removal details
+              announced these notices
             </NewWindowLink>
-            . Here is an example of an old removed post{' '}
+            . Here is an old removed post{' '}
             <NewWindowLink reddit={old_removed_post}>on Reddit</NewWindowLink>{' '}
             and <a href={old_removed_post}>on Reveddit</a>.
-          </li>
-          <li>
-            you visit the page using <code>old.reddit.com</code>. Only{' '}
-            <code>new.reddit.com</code> shows post removal notices.
           </li>
         </ul>
       </>
@@ -568,29 +513,19 @@ export const ANSWERS: Record<string, Answer> = {
           You can inquire about a specific post or comment using the{' '}
           <code>Message the mods</code> button. This prepares a pre-filled
           message to the subreddit's moderators. A post's removal reason may
-          appear in its flair or in a message on the new Reddit layout.
+          appear in its flair or in a moderator's comment on the post.
         </p>
         <p>
-          In addition, some subreddits publish their mod logs through {modlogs}{' '}
-          or {publicmodlogs}. Reveddit merges information from these sources
-          when possible. Clicking the label on Reveddit, such as{' '}
-          <code>Removed by a moderator</code>, may show more details such as the
-          mod's name and a reason.
+          In addition, some subreddits publish their moderators' log through a
+          bot called {publicmodlogs}. For those, clicking the label on Reveddit,
+          such as <code>Removed by a moderator</code>, may show more details
+          such as the moderator's name and a reason.
         </p>
         <p>
-          Using this {add_modlogs_message}, you can ask mods to make logs
-          available. {modlogs} {control}. To set it up on a subreddit you
-          moderate,
+          You can ask moderators to make their log public with this{' '}
+          {ask_for_log_message}. To do so for a subreddit you moderate, add{' '}
+          {publicmodlogs} as a moderator with no permissions.
         </p>
-        <ul>
-          <li>
-            for {publicmodlogs}: {publicmodlogs_detail}
-          </li>
-          <li>
-            for {modlogs}: {modlogs_detail} {modlogs_example}.{' '}
-            {modlogs_detail_suffix}
-          </li>
-        </ul>
       </>
     ),
   },
@@ -606,6 +541,12 @@ export const ANSWERS: Record<string, Answer> = {
         <p>
           <AnswerLink id="restore">"{LOOK_FOR_COPY}"</AnswerLink> asks the
           Internet Archive, which has copies of some threads.
+        </p>
+        <p>
+          <ExtensionLink /> can keep a private copy of the posts and comments
+          you read. When one of them is removed later, you can still read it
+          here and on Reddit. Turn that on in the extension's options, under
+          "Copies of what you read".
         </p>
         <p>
           Your own removed comments are marked on your user page when the
@@ -663,31 +604,15 @@ export const ANSWERS: Record<string, Answer> = {
     content: (
       <>
         <p>
-          Reddit restricts websites' access to its data. Since 2026, Reveddit's
-          website can't reach Reddit by itself for most visitors. It loads
-          Reddit data through the <ExtensionLink /> extension instead, which
-          makes those requests with your own Reddit login in that browser. What
-          to do depends on what the error message said:
+          Reddit refuses the site's own requests, so <ExtensionLink /> makes
+          them from your browser, signed in to Reddit as you. When a page
+          doesn't load, its headline says why:
         </p>
         <ul>
           <li>
-            <b>The extension is on, but the page didn't load.</b> The extension
-            works, but this page's data didn't come through it.
-            <ul>
-              <li>
-                If it says this browser isn't logged in to Reddit, log in at
-                www.reddit.com and reload the page.
-              </li>
-              <li>
-                If Reddit refused or rate-limited the request, wait a few
-                minutes and try again. The extension checks your own account
-                first and serves this site in between.
-              </li>
-              <li>
-                If the extension didn't answer, reload the page. If that keeps
-                happening, restart your browser.
-              </li>
-            </ul>
+            <b>This page needs the free extension.</b> Install <ExtensionLink />{' '}
+            in Chrome, Edge or Firefox on a computer, then reload the page. Most
+            browsers on phones can't run it.
           </li>
           <li>
             <b>Reveddit Real-Time is turned off.</b> It ran here before but is
@@ -700,13 +625,20 @@ export const ANSWERS: Record<string, Answer> = {
             website. See <Link to="/update-help/">update help</Link>.
           </li>
           <li>
-            <b>This page needs the free extension.</b> Install the{' '}
-            <ExtensionLink /> extension for Chrome, Edge or Firefox on a
-            computer, then reload the page.
+            <b>This window isn't signed in to Reddit.</b> Sign in at
+            www.reddit.com in this window, then try again.
           </li>
           <li>
-            <b>On a phone.</b> The extension runs in desktop browsers, so
-            there's currently no way to connect from most mobile browsers.
+            <b>Reddit refused this request.</b> Wait a few minutes, then try
+            again.
+          </li>
+          <li>
+            <b>Reddit asked this browser to slow down.</b> Wait a few minutes,
+            then try again.
+          </li>
+          <li>
+            <b>The extension didn't answer.</b> Reload the page. If that doesn't
+            help, restart your browser.
           </li>
         </ul>
         <p>
@@ -753,8 +685,11 @@ export const ANSWERS: Record<string, Answer> = {
         </ul>
         <h4>II. The words of removed comments</h4>
         <p>
-          A thread shows where comments were removed, but not what they said.
-          The archive that had their words is no longer open to Reveddit.
+          A thread shows where comments were removed, but Reddit doesn't give
+          out what they said. See{' '}
+          <AnswerLink id="unarchived">
+            Why is removed content sometimes not visible?
+          </AnswerLink>
         </p>
         <h4>III. Lost in 2026</h4>
         <p>
@@ -784,13 +719,6 @@ export const ANSWERS: Record<string, Answer> = {
     question: "Why haven't I heard about this?",
     content: (
       <>
-        <p>
-          See my post,{' '}
-          <NewWindowLink reddit="/r/revddit/comments/c5i000/state_of_marketing/">
-            State of Marketing
-          </NewWindowLink>
-          , from <Time created_utc={1561507743} />.
-        </p>
         <p>
           Subreddits such as LifeProTips, todayilearned, and YouShouldKnow
           rarely approve submissions about Reveddit because of rules against
@@ -829,7 +757,7 @@ export const ANSWERS: Record<string, Answer> = {
       <>
         <p>
           Tell people that <em>reviewable moderation</em> is important. You can{' '}
-          <TwitterLink>tweet</TwitterLink> about it,{' '}
+          <TwitterLink>post on X</TwitterLink> about it,{' '}
           <NewWindowLink old={true} reddit={pinPostLink}>
             pin it
           </NewWindowLink>{' '}
@@ -844,7 +772,7 @@ export const ANSWERS: Record<string, Answer> = {
     content: (
       <>
         <p>
-          As of January 2022, "blocking" allows users to prevent other users
+          Since January 2022, "blocking" allows users to prevent other users
           from seeing or replying to their content. See the following posts for
           more information:
         </p>
@@ -892,12 +820,6 @@ export const ANSWERS: Record<string, Answer> = {
             reddit="/r/help/comments/sglh3q/block_feature_constantly_being_abused_how_do_we"
           />
           <Mention
-            created_utc={1643818294}
-            timePrefix="r/skeptic "
-            title="...reddit's new block feature is a nightmare that trolls can use"
-            reddit="/r/skeptic/comments/sisg8l/given_reddits_new_block_feature_is_a_nightmare"
-          />
-          <Mention
             created_utc={1642972951}
             timePrefix="r/Scotland "
             title="This sub is about to devolve into two echo Chambers"
@@ -915,12 +837,15 @@ export const ANSWERS: Record<string, Answer> = {
   },
 }
 
+// Each one's name is its address too: /about/faq/#removals
 export const GROUPS = [
   {
+    name: 'about',
     title: 'About Reveddit',
-    ids: ['description', 'need', 'true', 'react', 'heard'],
+    ids: ['description', 'need', 'true', 'username', 'react', 'heard'],
   },
   {
+    name: 'removals',
     title: 'Removals',
     ids: [
       'extension',
@@ -933,8 +858,13 @@ export const GROUPS = [
     ],
   },
   {
+    name: 'problems',
     title: 'When something looks wrong',
     ids: ['errors', 'unarchived', 'restore', 'limits', 'javascript'],
   },
-  { title: 'More', ids: ['linker-extension', 'share', 'altered'] },
+  {
+    name: 'more',
+    title: 'More',
+    ids: ['linker-extension', 'share', 'altered'],
+  },
 ]

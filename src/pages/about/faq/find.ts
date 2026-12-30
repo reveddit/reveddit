@@ -67,6 +67,8 @@ export interface Passage {
 }
 
 const BLOCKS = 'p, li, h3, h4, blockquote'
+// The words in a drawing are part of the picture
+const DRAWING = '[role="img"]'
 // Between two blocks, so that nothing is found across them
 const BLOCK_END = '\0'
 
@@ -77,6 +79,9 @@ export const readPassage = (elements: Iterable<Element>): Passage => {
     const texts = document.createTreeWalker(element, NodeFilter.SHOW_TEXT)
     while (texts.nextNode()) {
       const node = texts.currentNode as Text
+      if (node.parentElement.closest(DRAWING)) {
+        continue
+      }
       const itsBlock = node.parentElement.closest(BLOCKS)
       if (itsBlock !== block) {
         passage.text += BLOCK_END

@@ -1,5 +1,6 @@
-import { describe, expect, it } from 'vitest'
-import { cleanText, findHits } from './find'
+import { parseHTML } from 'linkedom'
+import { describe, expect, it, vi } from 'vitest'
+import { cleanText, findHits, readPassage } from './find'
 
 const PASSAGES = [
   'What is a shadowban? A shadowban hides all of a user’s content.',
@@ -65,5 +66,19 @@ describe('findHits', () => {
   it('finds nothing that ends one block and begins the next', () => {
     expect(find('one two', ['one\0two'])).toEqual([['one', 'two']])
     expect(find('ne tw', ['one\0two'])).toEqual([['ne', 'tw']])
+  })
+})
+
+describe('readPassage', () => {
+  it('leaves out the words of a drawing', () => {
+    const { document } = parseHTML(
+      '<summary><h3>Why?</h3></summary><div class="words">' +
+        '<p>To see removals.</p><div role="img"><p>Made up</p></div></div>'
+    )
+    vi.stubGlobal('document', document)
+    vi.stubGlobal('NodeFilter', { SHOW_TEXT: 4 })
+    const { text } = readPassage(document.querySelectorAll('summary, .words'))
+    vi.unstubAllGlobals()
+    expect(text).toBe('\0Why?\0To see removals.')
   })
 })
